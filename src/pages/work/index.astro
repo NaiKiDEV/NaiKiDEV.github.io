@@ -1,0 +1,179 @@
+---
+import { url } from "../../lib/url";
+import { hasScene } from "../../scenes";
+import Base from "../../layouts/Base.astro";
+import Diagram from "../../components/Diagram.astro";
+import { getProjects } from "../../lib/content";
+import { PRIVATE_WORK } from "../../data/site";
+
+const projects = await getProjects();
+---
+
+<Base title="Work" current="work" description="Projects by Paulius Čepovič, and how each one is put together.">
+  <section class="wrap head">
+    <h1>Work</h1>
+    <a href={url("/work/gallery/")} data-astro-reload>Screenshot gallery</a>
+  </section>
+
+  <ul class="wrap set">
+    {
+      projects.map((p) => (
+        <li>
+          <a class="sheet glass" href={url(`/work/${p.id}/`)} data-sheet data-pulse data-astro-reload={hasScene(p) || undefined}>
+            <span class="plate">
+              {p.data.diagram && (
+                <Diagram
+                  nodes={p.data.diagram.nodes}
+                  edges={p.data.diagram.edges}
+                  title={`${p.data.title}, outline`}
+                  legend={false}
+                  silhouette
+                />
+              )}
+            </span>
+            <span class="caption">
+              <span class="name">{p.data.title}</span>
+              <span class="kind">{p.data.kind}</span>
+            </span>
+            <span class="stack">{p.data.stack.join(", ")}</span>
+          </a>
+        </li>
+      ))
+    }
+    {
+      PRIVATE_WORK.map((w) => (
+        <li>
+          <div class="sheet sealed">
+            <span class="plate" aria-hidden="true">
+              <span class="seal" />
+            </span>
+            <span class="caption">
+              <span class="name">{w.title}</span>
+              <span class="kind">Private</span>
+            </span>
+            <span class="stack">{w.text}</span>
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</Base>
+
+<script>
+  document.addEventListener("astro:page-load", () => {
+    document.querySelectorAll<HTMLElement>("[data-sheet]").forEach((sheet) => {
+      const svg = sheet.querySelector<SVGElement>("[data-diagram]");
+      if (!svg) return;
+      const all = svg.querySelectorAll<SVGElement>("[data-node], [data-from]");
+      const set = (on: boolean): void => {
+        svg.classList.toggle("is-focused", on);
+        all.forEach((el) => el.classList.toggle("on", on));
+      };
+      sheet.addEventListener("pointerenter", () => set(true));
+      sheet.addEventListener("pointerleave", () => set(false));
+      sheet.addEventListener("focus", () => set(true));
+      sheet.addEventListener("blur", () => set(false));
+    });
+  });
+</script>
+
+<style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding-block: clamp(3rem, 8vw, 6rem) clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .head a {
+    color: var(--muted);
+    text-decoration-color: var(--accent);
+  }
+
+  .set {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+    gap: clamp(1rem, 2vw, 1.5rem);
+    margin-block: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .sheet {
+    display: grid;
+    grid-template-rows: auto auto 1fr;
+    gap: 0.35rem;
+    height: 100%;
+    padding: 1rem 1rem 1.1rem;
+    border-radius: var(--radius);
+    text-decoration: none;
+    transition: outline-color 200ms ease, transform 300ms var(--ease-out);
+  }
+
+  a.sheet:hover,
+  a.sheet:focus-visible {
+    outline-color: rgb(255 178 62 / 0.5);
+  }
+
+  .plate {
+    display: grid;
+    place-items: center;
+    height: 11rem;
+    margin-bottom: 0.6rem;
+    overflow: hidden;
+  }
+
+  .plate :global(.figure) {
+    width: 100%;
+    height: 100%;
+    place-items: center;
+  }
+
+  .plate :global(.diagram) {
+    max-height: 11rem;
+    width: auto;
+  }
+
+  .caption {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.75rem;
+    align-items: baseline;
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .kind,
+  .stack {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .sealed .stack {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .sealed {
+    outline: 1px dashed var(--line-strong);
+    outline-offset: -1px;
+  }
+
+  .seal {
+    width: 60%;
+    height: 60%;
+    border: 1px dashed var(--line-strong);
+    border-radius: 3px;
+    background: repeating-linear-gradient(-45deg, transparent 0 7px, rgb(255 255 255 / 0.035) 7px 8px);
+  }
+</style>

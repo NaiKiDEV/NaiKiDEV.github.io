@@ -1,0 +1,121 @@
+---
+import { url } from "../../lib/url";
+import Base from "../../layouts/Base.astro";
+import PostThumb from "../../components/PostThumb.astro";
+import { formatDate, getPosts } from "../../lib/content";
+
+const posts = await getPosts();
+---
+
+<Base title="Writing" current="writing" description="Guides and notes by Paulius Čepovič.">
+  <section class="wrap head">
+    <h1>Writing</h1>
+    <a href={url("/rss.xml")}>RSS feed</a>
+  </section>
+
+  {
+    posts.length > 0 ? (
+      <ul class="wrap posts">
+        {posts.map((post) => (
+          <li>
+            <a class="post glass" href={url(`/writing/${post.id}/`)} data-pulse>
+              {post.data.figure && (
+                <span class="plate">
+                  <PostThumb figure={post.data.figure} />
+                </span>
+              )}
+              <span class="title">{post.data.title}</span>
+              <span class="summary">{post.data.summary}</span>
+              <span class="meta">
+                <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+                {post.data.draft && <span class="draft">Draft</span>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p class="wrap muted">The first posts are on their way.</p>
+    )
+  }
+</Base>
+
+<style>
+  .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding-block: clamp(3rem, 8vw, 6rem) clamp(1.5rem, 3vw, 2.25rem);
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .head a {
+    color: var(--muted);
+    text-decoration-color: var(--accent);
+  }
+
+  .posts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+    gap: clamp(1rem, 2vw, 1.5rem);
+    margin-block: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .post {
+    display: grid;
+    gap: 0.45rem;
+    align-content: start;
+    height: 100%;
+    padding: 1.1rem 1.2rem 1.25rem;
+    border-radius: var(--radius);
+    text-decoration: none;
+    transition: outline-color 200ms ease;
+  }
+
+  .post:hover,
+  .post:focus-visible {
+    outline-color: rgb(255 178 62 / 0.5);
+  }
+
+  .plate {
+    margin-bottom: 0.5rem;
+    padding: 0.75rem 0.5rem;
+  }
+
+  .title {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+  }
+
+  .summary {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .meta {
+    display: flex;
+    gap: 0.75rem;
+    align-items: baseline;
+    margin-top: 0.3rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .draft {
+    padding: 0 0.4rem;
+    border: 1px dashed var(--accent);
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: var(--text-xs);
+  }
+</style>

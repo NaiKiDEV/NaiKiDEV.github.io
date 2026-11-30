@@ -1,0 +1,372 @@
+---
+import { layoutDiagram, type DiagramEdge, type DiagramNode, type LayoutOptions } from "../lib/diagram";
+
+interface Props {
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  title: string;
+  options?: LayoutOptions;
+  legend?: boolean;
+  zones?: { label: string; nodes: string[] }[];
+  silhouette?: boolean;
+}
+
+const { nodes, edges, title, options, legend = true, zones = [], silhouette = false } = Astro.props;
+const layout = layoutDiagram(nodes, edges, options);
+const ZONE_PAD = 14;
+const frames = zones.flatMap((zone) => {
+  const members = layout.nodes.filter((n) => zone.nodes.includes(n.id));
+  if (members.length === 0) return [];
+  const x = Math.min(...members.map((n) => n.x)) - ZONE_PAD;
+  const y = Math.min(...members.map((n) => n.y)) - ZONE_PAD - 18;
+  const right = Math.max(...members.map((n) => n.x + n.w)) + ZONE_PAD;
+  const bottom = Math.max(...members.map((n) => n.y + n.h)) + ZONE_PAD;
+  return [{ label: zone.label, x, y, w: right - x, h: bottom - y }];
+});
+const id = `dia-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+const CYL = 7;
+
+const flow = JSON.stringify({
+  w: layout.width,
+  h: layout.height,
+  edges: layout.edges.map((e) => ({ points: e.points, event: e.kind === "event" })),
+});
+
+const used = new Set(layout.nodes.map((n) => n.shape));
+const hasEvents = layout.edges.some((e) => e.kind === "event");
+const key = [
+  { glyph: "box", text: "component", show: true },
+  { glyph: "core", text: "core", show: used.has("core") },
+  { glyph: "store", text: "storage", show: used.has("store") },
+  { glyph: "external", text: "outside service", show: used.has("external") },
+  { glyph: "call", text: "call or data", show: true },
+  { glyph: "event", text: "event", show: hasEvents },
+].filter((k) => k.show);
+---
+
+<figure class:list={["figure", { silhouette }]}>
+  <div class="stage">
+  <svg
+    class="diagram"
+    viewBox={`0 0 ${layout.width} ${layout.height}`}
+    width={layout.width}
+    height={layout.height}
+    role="img"
+    aria-labelledby={`${id}-title`}
+    data-diagram
+  >
+    <title id={`${id}-title`}>{title}</title>
+    <defs>
+      <pattern id={`${id}-grid`} width={layout.unit} height={layout.unit} patternUnits="userSpaceOnUse">
+        <path d={`M ${layout.unit} 0 L 0 0 0 ${layout.unit}`} class="grid-line"></path>
+      </pattern>
+      <marker id={`${id}-arrow`} viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0.5 1 L7.5 4 L0.5 7" class="arrow"></path>
+      </marker>
+    </defs>
+
+    <rect class="paper" width="100%" height="100%" fill={`url(#${id}-grid)`}></rect>
+
+    <g class="zones">
+      {
+        frames.map((f) => (
+          <g class="zone">
+            <rect x={f.x} y={f.y} width={f.w} height={f.h} rx="5" />
+            <text x={f.x + 12} y={f.y + 17}>
+              {f.label}
+            </text>
+          </g>
+        ))
+      }
+    </g>
+
+    <g class="edges">
+      {
+        layout.edges.map((e) => (
+          <g class:list={["edge", e.kind]} data-from={e.from} data-to={e.to}>
+            <path d={e.d} marker-end={`url(#${id}-arrow)`} />
+            {e.label && (
+              <text x={e.labelX} y={e.labelY} text-anchor={e.labelAnchor} dominant-baseline="middle">
+                {e.label}
+              </text>
+            )}
+          </g>
+        ))
+      }
+    </g>
+
+    <g class="nodes">
+      {
+        layout.nodes.map((n) => {
+          const textTop = n.shape === "store" ? n.y + 4 : n.y;
+          const body = (
+            <Fragment>
+              {n.shape === "store" ? (
+                <Fragment>
+                  <path
+                    class="shape"
+                    d={`M${n.x} ${n.y + CYL} L${n.x} ${n.y + n.h - CYL} A${n.w / 2} ${CYL} 0 0 0 ${n.x + n.w} ${n.y + n.h - CYL} L${n.x + n.w} ${n.y + CYL}`}
+                  />
+                  <ellipse class="shape" cx={n.x + n.w / 2} cy={n.y + CYL} rx={n.w / 2} ry={CYL} />
+                </Fragment>
+              ) : (
+                <rect class="shape" x={n.x} y={n.y} width={n.w} height={n.h} rx="3" />
+              )}
+              <text class="name" x={n.x + 14} y={textTop + 27}>
+                {n.label}
+              </text>
+              {n.sub && (
+                <text class="sub" x={n.x + 14} y={textTop + 45}>
+                  {n.sub}
+                </text>
+              )}
+            </Fragment>
+          );
+          return n.href ? (
+            <a class:list={["node", n.shape]} data-node={n.id} href={n.href}>
+              {body}
+            </a>
+          ) : (
+            <g class:list={["node", n.shape]} data-node={n.id}>
+              {body}
+            </g>
+          );
+        })
+      }
+    </g>
+  </svg>
+  <canvas class="flow" aria-hidden="true" data-flow={flow}></canvas>
+  </div>
+
+  {
+    legend && (
+      <figcaption class="legend" aria-label="How to read the drawing">
+        {key.map((k) => (
+          <span class="key">
+            <svg viewBox="0 0 28 16" width="28" height="16" aria-hidden="true">
+              {k.glyph === "box" && <rect x="2" y="2" width="24" height="12" rx="2" class="k-box" />}
+              {k.glyph === "core" && <rect x="2" y="2" width="24" height="12" rx="2" class="k-core" />}
+              {k.glyph === "store" && (
+                <Fragment>
+                  <path d="M3 5 L3 12 A11 3 0 0 0 25 12 L25 5" class="k-box" />
+                  <ellipse cx="14" cy="5" rx="11" ry="3" class="k-box" />
+                </Fragment>
+              )}
+              {k.glyph === "external" && <rect x="2" y="2" width="24" height="12" rx="2" class="k-ext" />}
+              {k.glyph === "call" && <path d="M2 8 H24 M20 5 L24 8 L20 11" class="k-line" />}
+              {k.glyph === "event" && <path d="M2 8 H24 M20 5 L24 8 L20 11" class="k-line k-dash" />}
+            </svg>
+            {k.text}
+          </span>
+        ))}
+      </figcaption>
+    )
+  }
+</figure>
+
+<script>
+  import { startFlow } from "../lib/flow";
+  document.addEventListener("astro:page-load", () => {
+    document.querySelectorAll<HTMLCanvasElement>("canvas[data-flow]").forEach(startFlow);
+  });
+</script>
+
+<style>
+  .figure {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  .diagram {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+
+  .grid-line {
+    fill: none;
+    stroke: rgb(255 255 255 / 0.04);
+    stroke-width: 1;
+  }
+
+  .zone rect {
+    fill: rgb(255 255 255 / 0.012);
+    stroke: var(--line);
+    stroke-width: 1;
+  }
+
+  .zone text {
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    fill: var(--muted);
+  }
+
+  .edge path {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.25;
+    stroke-linejoin: round;
+    transition: stroke 200ms ease, opacity 200ms ease;
+  }
+
+  .edge.event path {
+    stroke-dasharray: 5 4;
+  }
+
+  .arrow {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke: context-stroke;
+    stroke-width: 1.25;
+  }
+
+  .edge text {
+    font-family: var(--mono);
+    font-size: 11px;
+    fill: var(--muted);
+    paint-order: stroke;
+    stroke: var(--surface);
+    stroke-width: 5px;
+    stroke-linejoin: round;
+    transition: opacity 200ms ease, fill 200ms ease;
+  }
+
+  .shape {
+    fill: var(--surface);
+    stroke: var(--line-strong);
+    stroke-width: 1;
+    transition: stroke 200ms ease, fill 200ms ease, opacity 200ms ease;
+  }
+
+  .core .shape {
+    stroke: var(--text);
+    stroke-width: 1.75;
+  }
+
+  .external .shape {
+    fill: transparent;
+    stroke-dasharray: 4 3;
+  }
+
+  .name {
+    font-family: var(--sans);
+    font-size: 14px;
+    font-weight: 600;
+    fill: var(--text);
+    transition: opacity 200ms ease;
+  }
+
+  .sub {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    fill: var(--muted);
+    transition: opacity 200ms ease;
+  }
+
+  a.node {
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  a.node:focus-visible {
+    outline: none;
+  }
+
+  a.node:focus-visible .shape {
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+  :global(.diagram.is-focused) .node:not(.on) :is(.shape, text) {
+    opacity: 0.35;
+  }
+
+  :global(.diagram.is-focused) .edge:not(.on) {
+    opacity: 0.3;
+  }
+
+  :global(.diagram.is-focused) .node.on .shape {
+    stroke: var(--accent);
+  }
+
+  :global(.diagram.is-focused) .node.on .shape:not(ellipse) {
+    fill: var(--accent-wash);
+  }
+
+  :global(.diagram.is-focused) .edge.on path {
+    stroke: var(--accent);
+  }
+
+  :global(.diagram.is-focused) .edge.on text {
+    fill: var(--text);
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+    color: var(--muted);
+    font-size: var(--text-xs);
+  }
+
+  .key {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .k-box,
+  .k-core,
+  .k-ext,
+  .k-line {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.25;
+  }
+
+  .k-core {
+    stroke: var(--text);
+    stroke-width: 1.75;
+  }
+
+  .k-ext,
+  .k-dash {
+    stroke-dasharray: 3 2.5;
+  }
+  .silhouette :is(.name, .sub, .edge text, .zone text) {
+    display: none;
+  }
+
+  .silhouette .edge path {
+    stroke-width: 2.5;
+  }
+
+  .silhouette .shape {
+    stroke-width: 2;
+  }
+
+  .silhouette .core .shape {
+    stroke-width: 3;
+  }
+
+  .stage {
+    position: relative;
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  .flow {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    mix-blend-mode: screen;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flow {
+      display: none;
+    }
+  }
+</style>

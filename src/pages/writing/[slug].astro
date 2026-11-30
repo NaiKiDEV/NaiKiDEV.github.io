@@ -1,0 +1,138 @@
+---
+import { url } from "../../lib/url";
+import type { GetStaticPaths } from "astro";
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { formatDate, getPosts, type Post } from "../../lib/content";
+
+export const getStaticPaths = (async () => {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+---
+
+<Base title={post.data.title} description={post.data.summary} current="writing" type="article" backdrop={0.45}>
+  <article class="wrap post">
+    <header class="head">
+      <a class="back" href={url("/writing/")}>All writing</a>
+      {post.data.draft && <p class="draft">Draft. This post isn't published yet.</p>}
+      <h1>{post.data.title}</h1>
+      <p class="summary">{post.data.summary}</p>
+      <p class="meta">
+        <time datetime={post.data.date.toISOString()}>{formatDate(post.data.date)}</time>
+      </p>
+    </header>
+
+    <div class="prose">
+      <Content />
+    </div>
+  </article>
+</Base>
+
+<style>
+  .post {
+    --measure: 44rem;
+  }
+
+  .head {
+    display: grid;
+    gap: 1.25rem;
+    max-width: var(--measure);
+    margin-inline: auto;
+    padding-block: clamp(2.5rem, 6vw, 4rem) clamp(1.5rem, 3vw, 2.5rem);
+  }
+
+  .back {
+    justify-self: start;
+    color: var(--muted);
+  }
+
+  .draft {
+    justify-self: start;
+    padding: 0.25rem 0.6rem;
+    border: 1px dashed var(--accent);
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: var(--text-sm);
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    letter-spacing: -0.04em;
+    line-height: 0.98;
+  }
+
+  .summary {
+    max-width: 44ch;
+    font-size: var(--text-lg);
+    color: var(--muted);
+  }
+
+  .meta {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  .prose {
+    max-width: var(--measure);
+    margin-inline: auto;
+    line-height: 1.7;
+  }
+
+  .prose :global(h2) {
+    font-size: var(--text-xl);
+    letter-spacing: -0.02em;
+    margin: 2.75rem 0 0.75rem;
+  }
+
+  .prose :global(p),
+  .prose :global(ul),
+  .prose :global(ol) {
+    margin: 0 0 1.2rem;
+  }
+
+  .prose :global(li) {
+    margin-bottom: 0.4rem;
+  }
+
+  .prose :global(strong) {
+    font-weight: 620;
+  }
+  .prose :global(:not(pre) > code:not(.fig code)) {
+    font-family: var(--mono);
+    font-size: 0.86em;
+    padding: 0.1em 0.35em;
+    border-radius: 3px;
+    background: var(--surface-raised);
+  }
+  .prose :global(pre) {
+    margin: 1.5rem 0 1.75rem;
+    padding: 1.1rem 1.25rem;
+    border-radius: var(--radius);
+    background: rgb(12 14 16 / 0.72) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    outline: 1px solid rgb(255 255 255 / 0.06);
+    outline-offset: -1px;
+    font-family: var(--mono);
+    font-size: 0.84rem;
+    line-height: 1.65;
+    overflow-x: auto;
+    text-shadow: none;
+  }
+
+  .prose :global(pre code) {
+    font-family: inherit;
+  }
+
+  .prose :global(a) {
+    text-decoration-color: var(--accent);
+  }
+</style>

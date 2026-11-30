@@ -1,0 +1,199 @@
+---
+import Diagram from "./Diagram.astro";
+import type { DiagramEdge, DiagramNode } from "../lib/diagram";
+
+interface Props {
+  title: string;
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  decisions: { title: string; body: string; touches: string[] }[];
+  intro?: string;
+}
+
+const { title, nodes, edges, decisions, intro } = Astro.props;
+const base = `exp-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+---
+
+<div class="explainer" data-explainer>
+  <div class="drawing glass">
+    <Diagram nodes={nodes} edges={edges} title={`How ${title} fits together`} />
+  </div>
+  <div class="panel glass">
+    {intro && <p class="intro">{intro}</p>}
+    <ul class="decisions">
+      {
+        decisions.map((d, i) => (
+          <li data-touches={d.touches.join(" ")}>
+            <h3>
+              <button type="button" aria-expanded="false" aria-controls={`${base}-${i}`} data-pulse>
+                {d.title}
+              </button>
+            </h3>
+            <div class="body" id={`${base}-${i}`} inert>
+              <p>{d.body}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</div>
+
+<script>
+  function wire(root: HTMLElement): void {
+    const svg = root.querySelector<SVGElement>("[data-diagram]");
+    const items = Array.from(root.querySelectorAll<HTMLElement>("[data-touches]"));
+    if (!svg) return;
+    let open: HTMLElement | null = null;
+
+    const highlight = (item: HTMLElement | null): void => {
+      svg.classList.toggle("is-focused", item !== null);
+      const touched = new Set(item?.dataset.touches?.split(" ") ?? []);
+      svg.querySelectorAll<SVGElement>("[data-node]").forEach((n) => {
+        n.classList.toggle("on", touched.has(n.dataset.node ?? ""));
+      });
+      svg.querySelectorAll<SVGElement>("[data-from]").forEach((e) => {
+        e.classList.toggle("on", touched.has(e.dataset.from ?? "") && touched.has(e.dataset.to ?? ""));
+      });
+    };
+
+    const setOpen = (item: HTMLElement | null): void => {
+      open = item;
+      for (const i of items) {
+        const isOpen = i === item;
+        i.classList.toggle("is-open", isOpen);
+        i.querySelector("button")?.setAttribute("aria-expanded", String(isOpen));
+        i.querySelector(".body")?.toggleAttribute("inert", !isOpen);
+      }
+      highlight(item);
+    };
+
+    for (const item of items) {
+      const button = item.querySelector("button");
+      button?.addEventListener("click", () => setOpen(open === item ? null : item));
+      button?.addEventListener("pointerenter", () => highlight(item));
+      button?.addEventListener("pointerleave", () => highlight(open));
+    }
+  }
+
+  document.addEventListener("astro:page-load", () => {
+    document.querySelectorAll<HTMLElement>("[data-explainer]").forEach(wire);
+  });
+</script>
+
+<style>
+  .explainer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 21rem);
+    gap: clamp(1.5rem, 3vw, 2.5rem);
+    align-items: start;
+  }
+
+  .drawing {
+    min-width: 0;
+    overflow-x: auto;
+    padding: 1rem;
+    border-radius: var(--radius);
+  }
+
+  .drawing :global(.diagram) {
+    margin-inline: auto;
+  }
+
+  .panel {
+    padding: 0.25rem 1.25rem;
+    border-radius: var(--radius);
+  }
+
+  .intro {
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+
+  .decisions {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li + li {
+    border-top: 1px solid var(--line);
+  }
+
+  h3 {
+    font-size: var(--text-base);
+    font-weight: 600;
+  }
+
+  button {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    width: 100%;
+    padding: 0.8rem 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  button::after {
+    content: "+";
+    color: var(--muted);
+    font-weight: 400;
+    transition: color 160ms ease;
+  }
+
+  button:hover::after,
+  .is-open button::after {
+    color: var(--accent);
+  }
+
+  .is-open button::after {
+    content: "−";
+  }
+  .body {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 320ms var(--ease-out);
+  }
+
+  .is-open .body {
+    grid-template-rows: 1fr;
+  }
+
+  .body > p {
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 240ms ease;
+  }
+
+  .is-open .body > p {
+    opacity: 1;
+  }
+
+  li p {
+    margin: 0;
+    padding-bottom: 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+
+  .is-open .body > p {
+    padding-bottom: 1rem;
+  }
+
+  @media (max-width: 900px) {
+    .explainer {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .drawing :global(:is(.diagram, .stage)) {
+      max-width: none;
+    }
+  }
+</style>

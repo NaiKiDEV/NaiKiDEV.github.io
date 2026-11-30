@@ -1,0 +1,138 @@
+---
+import { url } from "../../lib/url";
+import Diagram from "../Diagram.astro";
+import SceneHeader from "./SceneHeader.astro";
+import type { Project } from "../../lib/content";
+import { SITE } from "../../data/site";
+
+interface Props {
+  project: Project;
+  next: Project;
+}
+
+const { project, next } = Astro.props;
+const { data } = project;
+const diagram = data.diagram!;
+const base = `dec-${project.id}`;
+const factLine = data.facts.join(", ");
+const facts = factLine ? `${factLine[0].toUpperCase()}${factLine.slice(1)}.` : "";
+const pageData = JSON.stringify({
+  nodes: diagram.nodes.map((n) => ({ id: n.id, label: n.label, sub: n.sub, role: n.role })),
+  decisions: data.decisions.map((d) => ({ touches: d.touches })),
+  shots: data.shots.map((s) => ({ src: url(s.src), width: s.width, height: s.height, alt: s.alt })),
+}).replace(/</g, "\\u003c");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{data.title} · {SITE.name}</title>
+    <meta name="description" content={data.summary} />
+    <meta name="theme-color" content="#121416" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href={url("/favicon.svg")} type="image/svg+xml" />
+  </head>
+  <body>
+    <div class="scene" data-scene={project.id}>
+      <canvas id="scene" aria-hidden="true"></canvas>
+      <svg class="leaders" aria-hidden="true">
+        <g class="leader" data-leader="chapter"><path></path><circle r="2.5"></circle></g>
+        <g class="leader" data-leader="inspector"><path></path><circle r="2.5"></circle></g>
+      </svg>
+
+      <SceneHeader />
+
+      <main class="notes">
+        <section class="lede" data-lede aria-labelledby="scene-title">
+          <div class="lede-head" data-lede-head>
+            <h1 id="scene-title">{data.title}</h1>
+            <p class="summary">{data.summary}</p>
+          </div>
+          <div class="slot" data-slot>
+            <div class="slot-layer is-shown" data-layer="rest">
+              {data.intro && <p>{data.intro}</p>}
+            </div>
+            {
+              data.decisions.map((d, i) => (
+                <section class="slot-layer" id={`${base}-${i}`} data-layer={i} aria-labelledby={`${base}-${i}-title`}>
+                  <h2 id={`${base}-${i}-title`} data-layer-title>
+                    <span>{d.title}</span>
+                  </h2>
+                  <p>{d.body}</p>
+                </section>
+              ))
+            }
+          </div>
+        </section>
+
+        <div class="rail" data-rail>
+          <div class="rail-row rail-decisions is-shown" data-rail-decisions>
+            <ul class="rail-list" aria-label="Decisions">
+              {
+                data.decisions.map((d, i) => (
+                  <li>
+                    <button type="button" class="rail-item" data-chapter={i} aria-expanded="false" aria-controls={`${base}-${i}`}>
+                      <span class="rail-text">{d.title}</span>
+                    </button>
+                  </li>
+                ))
+              }
+            </ul>
+            <button type="button" class="rail-item rail-end" data-preview="open">
+              <span class="rail-text">Screenshots</span>
+            </button>
+            <a class="rail-item rail-end rail-link" href={url(`/work/gallery/#${project.id}`)}>
+              <span class="rail-text">Screenshots</span>
+            </a>
+          </div>
+          <div class="rail-row rail-preview" data-rail-preview hidden>
+            <button type="button" class="rail-item" data-preview="prev" aria-label="Previous screenshot">
+              <span class="rail-text">Previous</span>
+            </button>
+            <span class="ticks" data-ticks aria-hidden="true"></span>
+            <button type="button" class="rail-item" data-preview="next" aria-label="Next screenshot">
+              <span class="rail-text">Next</span>
+            </button>
+            <button type="button" class="rail-item rail-end" data-preview="close" aria-label="Close screenshots">
+              <span class="rail-text">Close</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="labels" data-labels role="group" aria-label="Parts"></div>
+
+        <aside class="inspector" id="scene-inspector" data-inspector hidden aria-labelledby="inspector-label">
+          <h2 id="inspector-label" data-i-label tabindex="-1"></h2>
+          <p class="sub" data-i-sub></p>
+          <p class="note" data-i-note></p>
+          <ul class="visually-hidden" data-i-inside></ul>
+          <button type="button" class="close" data-close>Close</button>
+        </aside>
+
+        <section class="details" aria-label="Details">
+          <p class="details-stack">{data.kind}. Built with {data.stack.join(", ")}.</p>
+          {facts && <p class="details-facts">{facts}</p>}
+          {data.note && <p class="details-facts">{data.note}</p>}
+          <p class="details-links">
+            {data.links.source && <a class="source" href={data.links.source}>Source code</a>}
+            <a class="next" href={url(`/work/${next.id}/`)}><span>Next</span> {next.data.title}</a>
+          </p>
+        </section>
+      </main>
+
+      <p class="visually-hidden" data-live aria-live="polite"></p>
+
+      <div class="fallback">
+        <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`How ${data.title} fits together`} />
+      </div>
+
+      <script type="application/json" id="scene-data" set:html={pageData} />
+    </div>
+
+    <script>
+      import "../../scene/boot.ts";
+    </script>
+  </body>
+</html>

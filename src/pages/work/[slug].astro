@@ -1,0 +1,164 @@
+---
+import { url } from "../../lib/url";
+import type { GetStaticPaths } from "astro";
+import Base from "../../layouts/Base.astro";
+import Explainer from "../../components/Explainer.astro";
+import { hasScene } from "../../scenes";
+import { getProjects, type Project } from "../../lib/content";
+
+export const getStaticPaths = (async () => {
+  const projects = await getProjects();
+  return projects.flatMap((project, i) =>
+    hasScene(project) ? [] : [{ params: { slug: project.id }, props: { project, next: projects[(i + 1) % projects.length] } }],
+  );
+}) satisfies GetStaticPaths;
+
+interface Props {
+  project: Project;
+  next: Project;
+}
+
+const { project, next } = Astro.props;
+const { data } = project;
+const factLine = data.facts.join(", ");
+const facts = factLine ? `${factLine[0].toUpperCase()}${factLine.slice(1)}.` : "";
+const linkLabels = { source: "Source code", docs: "Documentation", npm: "npm package" } as const;
+const links = (Object.keys(linkLabels) as (keyof typeof linkLabels)[]).flatMap((key) =>
+  data.links[key] ? [{ label: linkLabels[key], href: data.links[key] }] : [],
+);
+---
+
+<Base title={data.title} description={data.summary} current="work">
+  <article class="wrap">
+    <header class="head">
+      <a class="back" href={url("/work/")}>All work</a>
+      <h1>{data.title}</h1>
+      <p class="summary">{data.summary}</p>
+    </header>
+
+    {
+      data.diagram && data.decisions.length > 0 && (
+        <Explainer
+          title={data.title}
+          nodes={data.diagram.nodes}
+          edges={data.diagram.edges}
+          decisions={data.decisions}
+          intro={data.intro}
+        />
+      )
+    }
+
+    <div class="details">
+      <p>{data.kind}. Built with {data.stack.join(", ")}.</p>
+      {facts && <p class="muted">{facts}</p>}
+      {data.note && <p class="muted">{data.note}</p>}
+      <ul class="links">
+        {
+          links.map((l) => (
+            <li>
+              <a href={l.href}>{l.label}</a>
+            </li>
+          ))
+        }
+        <li><a href={url(`/work/gallery/#${project.id}`)} data-astro-reload>Screenshots</a></li>
+      </ul>
+    </div>
+
+    <nav class="block next" aria-label="Next project">
+      <a href={url(`/work/${next.id}/`)} data-pulse data-astro-reload={hasScene(next) || undefined}>
+        <span class="muted">Next</span>
+        <strong>{next.data.title}</strong>
+      </a>
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "back back"
+      "title summary";
+    align-items: end;
+    gap: 0.75rem 3rem;
+    padding-block: clamp(2.5rem, 6vw, 4rem) clamp(1.5rem, 3vw, 2rem);
+  }
+
+  .back {
+    grid-area: back;
+    justify-self: start;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+
+  h1 {
+    grid-area: title;
+    font-size: var(--text-display);
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+
+  .summary {
+    grid-area: summary;
+    justify-self: end;
+    max-width: 40ch;
+    color: var(--muted);
+  }
+
+  .details {
+    display: grid;
+    gap: 0.3rem;
+    margin-top: 1.25rem;
+    font-size: var(--text-sm);
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 0.4rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .links a {
+    text-decoration-color: var(--accent);
+  }
+
+  .next a {
+    display: flex;
+    align-items: baseline;
+    gap: 1rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+    text-decoration: none;
+  }
+
+  .next strong {
+    font-size: var(--text-2xl);
+    letter-spacing: -0.03em;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 0.15em;
+    transition: text-decoration-color 160ms ease;
+  }
+
+  .next a:hover strong {
+    text-decoration-color: var(--accent);
+  }
+
+  @media (max-width: 800px) {
+    .head {
+      grid-template-columns: 1fr;
+      grid-template-areas:
+        "back"
+        "title"
+        "summary";
+    }
+
+    .summary {
+      justify-self: start;
+    }
+  }
+</style>

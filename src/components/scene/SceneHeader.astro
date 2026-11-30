@@ -1,0 +1,27 @@
+---
+import { url } from "../../lib/url";
+import { SITE } from "../../data/site";
+
+const items = [
+  { href: url("/work/"), label: "Work", current: true },
+  { href: url("/writing/"), label: "Writing", current: false },
+  { href: url("/#contact"), label: "Contact", current: false },
+] as const;
+---
+
+<header class="site" data-site>
+  <a class="home" href={url("/")}>{SITE.name}</a>
+  <nav aria-label="Main">
+    <ul>
+      {
+        items.map((item) => (
+          <li>
+            <a href={item.href} aria-current={item.current ? "true" : undefined}>
+              {item.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</header>

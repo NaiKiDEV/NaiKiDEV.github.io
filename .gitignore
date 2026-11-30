@@ -1,0 +1,8 @@
+node_modules
+dist
+scripts/.cache
+# Raw captures (large, some from private repos); only public/shots is published
+shots-raw
+# Source material, contains contact details
+linkedin-profile.pdf
+.astro

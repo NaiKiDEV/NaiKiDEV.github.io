@@ -1,0 +1,177 @@
+---
+title: "A Result type for TypeScript"
+short: "Result type"
+figure: pipeline
+date: 2026-11-29
+summary: "Make failure part of a function's return type, so the compiler reminds you to handle it. About forty lines, and the mistakes that are easy to make on the way."
+tags: [typescript, error-handling]
+draft: true
+---
+
+import PipelineFigure from "../../figures/PipelineFigure.tsx";
+
+In TypeScript, a function that can fail usually throws. Nothing in its signature
+says so, and the compiler won't remind you to catch it. A `Result` type moves the
+failure into the return value: you get back either a value or an error, and you
+have to look before you can use the value.
+
+Rust has this built in. In TypeScript it takes about forty lines.
+
+## The type
+
+A result is one of two shapes, told apart by a boolean tag:
+
+```ts
+type Ok<T> = { readonly ok: true; readonly value: T };
+type Err<E> = { readonly ok: false; readonly error: E };
+type Result<T, E = Error> = Ok<T> | Err<E>;
+
+const ok = <T>(value: T): Ok<T> => ({ ok: true, value });
+const err = <E>(error: E): Err<E> => ({ ok: false, error });
+```
+
+Because `ok` is a literal type, checking it narrows the union. After the check,
+TypeScript knows which side you're on:
+
+```ts
+const result = parseUser(input);
+
+if (!result.ok) {
+  showError(result.error);
+  return;
+}
+
+greet(result.value.name); // result is Ok<User> here
+```
+
+There are no casts and no classes. It's plain data, so it serializes, compares
+and logs like any other object.
+
+## Wrapping code that throws
+
+Most of the code you call will still throw, so you need a bridge:
+
+```ts
+function toError(thrown: unknown): Error {
+  if (thrown instanceof Error) return thrown;
+  return new Error(`Non-error thrown: ${String(thrown)}`, { cause: thrown });
+}
+
+function attempt<T>(fn: () => T): Result<T> {
+  try {
+    return ok(fn());
+  } catch (thrown) {
+    return err(toError(thrown));
+  }
+}
+
+async function attemptAsync<T>(fn: () => Promise<T>): Promise<Result<T>> {
+  try {
+    return ok(await fn());
+  } catch (thrown) {
+    return err(toError(thrown));
+  }
+}
+```
+
+`toError` exists because JavaScript lets you throw anything, including strings
+and `undefined`. Everything that comes out of `attempt` is a real `Error`, and
+the original value is kept as its `cause`.
+
+## Errors you can switch on
+
+`Error` is fine at the edges, where you call code you don't own. Inside your own
+code, give errors a shape the caller can act on:
+
+```ts
+type ParseError =
+  | { kind: "invalid-json"; message: string }
+  | { kind: "missing-field"; field: string };
+
+function parseJson(input: string): Result<unknown, ParseError> {
+  return mapErr(attempt(() => JSON.parse(input)), (e) => ({
+    kind: "invalid-json",
+    message: e.message,
+  }));
+}
+```
+
+A `switch` on `error.kind` is checked for exhaustiveness. Add a new kind of
+error and every place that handles them stops compiling until you deal with it.
+
+## Chaining steps
+
+Checking `ok` after every step gets old quickly. A few small helpers keep the
+happy path short:
+
+```ts
+const map = <T, U, E>(r: Result<T, E>, f: (value: T) => U): Result<U, E> =>
+  r.ok ? ok(f(r.value)) : r;
+
+const mapErr = <T, E, F>(r: Result<T, E>, f: (error: E) => F): Result<T, F> =>
+  r.ok ? r : err(f(r.error));
+
+const andThen = <T, U, E, F>(
+  r: Result<T, E>,
+  f: (value: T) => Result<U, F>,
+): Result<U, E | F> => (r.ok ? f(r.value) : r);
+
+const unwrapOr = <T, E>(r: Result<T, E>, fallback: T): T =>
+  r.ok ? r.value : fallback;
+```
+
+`map` changes the value, `andThen` runs another step that can fail, and the
+first failure short-circuits the rest:
+
+```ts
+const parseUser = (input: string) => andThen(parseJson(input), toUser);
+
+const name = unwrapOr(map(parseUser(input), (u) => u.name), "anonymous");
+```
+
+The error type grows as you chain: `andThen` returns `E | F`, so the caller
+sees every way the pipeline can fail.
+
+<PipelineFigure client:visible />
+
+## Things that go wrong in a first version
+
+**Guessing which side you're on.** A tempting shortcut is one `wrap(value)`
+that checks `value instanceof Error`, or whether it has `name` and `message`,
+and decides for you. Then a perfectly good value like
+`{ name: "Ada", message: "hi" }` comes back as a failure, and you can never
+return an error object as a successful value. Use explicit `ok` and `err`
+constructors. Only the `catch` block should decide that something failed.
+
+**Using a class with `isOk(): boolean`.** It reads nicely, but a method that
+returns `boolean` tells the compiler nothing. You check `isOk()` and still can't
+touch the value without a cast or an `unwrap()` that throws. A plain union with
+a literal tag narrows for free. If you really want methods, declare them as
+type guards: `isOk(): this is Ok<T>`.
+
+**Pretending caught errors are typed.** A signature like
+`attempt<User, NotFoundError>(fn)` looks precise, but `catch` always receives
+`unknown`. At runtime the error is whatever was thrown. Type what you caught as
+`Error`, then convert it to a domain error on purpose with `mapErr`.
+
+**Returning without awaiting.** In the async wrapper, `return ok(fn())` without
+`await` gives you an `Ok` holding a promise. The function reports success, and
+the rejection turns up later, outside the `try`. Always `await` inside the
+`try`.
+
+**Unwrapping everywhere.** An `unwrap()` that throws on failure is handy in
+tests. In application code it puts back exactly the hidden throw you were trying
+to remove. Prefer `map`, `andThen` and `unwrapOr`, and keep `unwrap` for the
+places where a failure really is a bug.
+
+## Where it fits
+
+Not every function needs this. Exceptions are still the right tool for bugs and
+broken invariants, the things nobody should handle. `Result` is for failures that
+are part of normal operation: bad input, a missing record, a network request that
+times out. Those are the cases where you want the compiler to make sure someone
+decided what happens.
+
+If you'd rather not maintain your own, `neverthrow` and Effect take the same idea
+much further. Writing the small version once is still worth it, because it shows
+how much of the safety comes from a single literal tag.

@@ -1,0 +1,88 @@
+---
+interface Props {
+  figure: "pipeline" | "renders";
+}
+
+const { figure } = Astro.props;
+---
+
+<svg class="thumb" viewBox="0 0 320 150" aria-hidden="true">
+  {
+    figure === "pipeline" && (
+      <g>
+        <rect class="box ok" x="14" y="55" width="58" height="40" rx="3" />
+        <path class="wire" d="M72 75 H92" />
+        <rect class="box err" x="92" y="55" width="58" height="40" rx="3" />
+        <path class="wire faint" d="M150 75 H170" />
+        <rect class="box skip" x="170" y="55" width="58" height="40" rx="3" />
+        <path class="wire faint" d="M228 75 H248" />
+        <rect class="box final" x="248" y="55" width="58" height="40" rx="3" />
+        <path class="mark-err" d="M114 68 L128 82 M128 68 L114 82" />
+      </g>
+    )
+  }
+  {
+    figure === "renders" && (
+      <g>
+        <rect class="box core" x="100" y="18" width="120" height="34" rx="3" />
+        <path class="wire" d="M160 52 V70 H52 V92 M160 70 V92 M160 70 H268 V92" />
+        <rect class="box flash" x="14" y="92" width="76" height="40" rx="3" />
+        <rect class="box" x="122" y="92" width="76" height="40" rx="3" />
+        <rect class="box flash" x="230" y="92" width="76" height="40" rx="3" />
+      </g>
+    )
+  }
+</svg>
+
+<style>
+  .thumb {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .box {
+    fill: var(--surface);
+    stroke: var(--line-strong);
+    stroke-width: 1.5;
+  }
+
+  .core {
+    stroke: var(--text);
+    stroke-width: 2;
+  }
+
+  .ok {
+    stroke: var(--text);
+  }
+
+  .err {
+    stroke: var(--error);
+  }
+
+  .skip {
+    stroke-dasharray: 4 3;
+    opacity: 0.5;
+  }
+
+  .final,
+  .flash {
+    stroke: var(--accent);
+    fill: var(--accent-wash);
+  }
+
+  .wire {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.5;
+  }
+
+  .faint {
+    opacity: 0.4;
+  }
+
+  .mark-err {
+    stroke: var(--error);
+    stroke-width: 1.5;
+  }
+</style>
