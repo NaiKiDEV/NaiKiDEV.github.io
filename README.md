@@ -1,32 +1,31 @@
 # naikidev-aboutme
 
-Personal site of Paulius Čepovič: projects as short case studies (problem,
-architecture, decisions), writing, and a 3D halftone gallery of every screenshot.
+Personal site of Paulius Čepovič: projects as case studies and writing.
 
-Design: the architecture idea is the site. The home page leads with a short about,
-lists work and writing, and shows the drawing of the project you point at. Each case study pairs a drawing of the
-project with its decisions; opening a decision lights up the parts it touches.
-Drawings use real notation: cylinders for storage, dashed boxes for outside
-services, dashed lines for events. Posts are MDX with live figures (src/figures/)
-that run the post's own code. Screenshots live only in the 3D gallery, which
-/work/gallery/#<slug> opens at a given project.
+Each case study is a 3D drawing of the project's architecture. The pieces sit on
+a drafting board, data moves between them as packets, and each decision is a
+camera shot with its own animation. Opening a piece shows what it does.
+Screenshots open inside the scene, as a window or a phone, and develop from a
+halftone print into the real image. Without WebGL the page shows a flat drawing
+and the screenshots instead.
 
 ## Stack
 
-Astro (static), TypeScript, three.js for the gallery only. No framework runtime
-on the content pages.
+Astro (static), TypeScript, three.js for the case studies. React only hydrates
+the live figures in posts.
 
 ```
 src/content/projects/*.md   one file per project: summary, stack, links, shots,
-                            intro, facts, diagram (nodes/edges), decisions
+                            intro, facts, diagram (nodes with a role), decisions
 src/content/posts/*.mdx     writing, with live figures from src/figures/ (React islands)
 src/content.config.ts       schemas for both collections
 src/data/site.ts            name, role, links, and the anonymised private work
-src/pages/                  /, /work/, /work/[slug]/, /work/gallery/, /writing/...
-src/lib/diagram.ts          diagram layout: 16px grid, right-angle connectors routed
-                            through the gaps between boxes
-src/components/Explainer.astro  diagram + decisions, with the highlight behaviour
-src/gallery/                the halftone fly-through (three.js), used by /work/gallery/
+src/pages/                  /, /work/, /work/[slug]/, /writing/...
+src/scene/                  the 3D engine: print pipeline, shape kit, flows,
+                            camera, the annotation UI and the screenshot preview
+src/scenes/<slug>.ts        one scene per project: pieces, routes, shots, beats
+src/lib/diagram.ts          the flat drawing (home page, /work, no-WebGL fallback)
+src/lib/url.ts              internal links, with the deploy base path in front
 src/styles/global.css       design tokens and shared primitives
 public/shots/               optimised screenshots (WebP)
 ```
@@ -34,10 +33,12 @@ public/shots/               optimised screenshots (WebP)
 ## Adding a project
 
 Add `src/content/projects/<slug>.md` with the frontmatter fields from
-`content.config.ts`. `diagram` nodes sit on a small grid (`col`, `row`). Connectors
-turn in the gap next to their source, so avoid edges that would run across a box
-in the same row or column. Each decision lists the node ids it `touches`. Keep
-claims to what the code and docs show.
+`content.config.ts`. Each diagram node has a `role`: what that piece does for the
+system. Each decision says what was chosen, why, and what it cost, and lists the
+node ids it `touches`. Keep claims to what the code and docs show.
+
+Then add `src/scenes/<slug>.ts` and register it in `src/scenes/index.ts`. A
+project without a scene gets the flat case study.
 
 ## Adding a post
 

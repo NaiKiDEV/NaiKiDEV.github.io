@@ -83,7 +83,7 @@ const pageData = JSON.stringify({
             <button type="button" class="rail-item rail-end" data-preview="open">
               <span class="rail-text">Screenshots</span>
             </button>
-            <a class="rail-item rail-end rail-link" href={url(`/work/gallery/#${project.id}`)}>
+            <a class="rail-item rail-end rail-link" href="#shots">
               <span class="rail-text">Screenshots</span>
             </a>
           </div>
@@ -126,6 +126,9 @@ const pageData = JSON.stringify({
 
       <div class="fallback">
         <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`How ${data.title} fits together`} />
+        <div class="fallback-shots" id="shots">
+          {data.shots.map((shot) => <img src={url(shot.src)} width={shot.width} height={shot.height} alt={shot.alt} loading="lazy" decoding="async" />)}
+        </div>
       </div>
 
       <script type="application/json" id="scene-data" set:html={pageData} />

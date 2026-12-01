@@ -530,8 +530,24 @@ h1 {
   position: absolute;
   inset: 4rem var(--edge) calc(var(--rail-h) + 6.5rem) calc(var(--column) + 2 * var(--edge) + 2rem);
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-content: start;
+  gap: 2.5rem;
   overflow: auto;
+  scroll-behavior: smooth;
+}
+
+.fallback-shots {
+  display: grid;
+  gap: 1.25rem;
+  width: min(100%, 60rem);
+}
+
+.fallback-shots img {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
 }
 
 .no-gl #scene,

@@ -21,33 +21,73 @@ shots:
     width: 1280
     height: 800
     alt: "The doctrines skill tree."
-intro: "Each tier of the cosmos produces the tier below it, fourteen tiers up from pebbles, and when growth slows you collapse everything into dark matter and start again stronger. There's no clicking; progress comes from what you build."
+intro: "You start with a trickle of mass and build a chain of fourteen tiers, from pebbles up to the Monad, each producing the one below it. When growth slows you collapse into dark matter and start again stronger. There's nothing to click for resources, and the game catches up on up to eight hours away."
 facts: ["14 tiers", "63 upgrades", "8 hours of offline progress"]
 diagram:
   nodes:
-    - { id: ui, label: "React UI", sub: "panels", col: 0, row: 0 }
-    - { id: scene, label: "World", sub: "Phaser 4", col: 0, row: 1 }
-    - { id: store, label: "Game store", sub: "Zustand", col: 1, row: 0, shape: core }
-    - { id: economy, label: "Economy", sub: "pure functions", col: 1, row: 1 }
-    - { id: loop, label: "Game loop", sub: "10 ticks a second", col: 2, row: 0 }
-    - { id: save, label: "Save", sub: "localStorage", col: 2, row: 1, shape: store }
+    - id: ui
+      label: "React UI"
+      sub: "HUD panels"
+      col: 0
+      row: 0
+      role: "The resource readout, the chain of tiers with ×1, ×10, ×100 and max buying, the synergy web, the doctrine tree and the collapse screen. Panels read the store through hooks and change it only by calling its actions."
+    - id: loop
+      label: "Game loop"
+      sub: "10 ticks a second"
+      col: 0
+      row: 1
+      role: "A requestAnimationFrame loop inside a React hook. It adds up frame time and calls the store's tick once 100 ms have passed, passing the real elapsed time."
+    - id: save
+      label: "Save"
+      sub: "localStorage"
+      col: 0
+      row: 2
+      shape: store
+      role: "Zustand's persist middleware writes the state to one key, from-dust-save-v4, on every change. On load it turns the numbers back into Decimals and runs the time you were away, up to 8 hours, through the economy."
+    - id: store
+      label: "Game store"
+      sub: "Zustand"
+      col: 1
+      row: 0
+      shape: core
+      role: "The only copy of the game: mass, how many of each tier you own and have bought, dark matter, and which upgrades you own. Every action writes new objects and then emits a signal on the event bus."
+    - id: economy
+      label: "Economy"
+      sub: "pure functions"
+      col: 1
+      row: 1
+      role: "advance() moves the chain one step: each tier adds to the one below and pebbles shed mass. simulate() repeats it. Prices grow with units bought, not units owned, so a tier flooded by production from above stays affordable."
+    - id: bus
+      label: "EventBus"
+      sub: "Phaser emitter"
+      col: 2
+      row: 0
+      role: "Carries names, not data: state, build, upgrade, supernova, collapse and reset. The world scene listens to all of them, and the app shell listens for collapse to close its screen."
+    - id: scene
+      label: "World"
+      sub: "Phaser 4"
+      col: 2
+      row: 1
+      role: "Draws the mass core and one orbit per tier, with up to six bodies on each. When a signal arrives it reads the store and adds or removes bodies. Between signals it only animates."
   edges:
     - { from: ui, to: store, label: "actions" }
     - { from: loop, to: store, label: "tick" }
-    - { from: store, to: economy }
-    - { from: store, to: scene, label: "events", kind: event }
     - { from: store, to: save }
+    - { from: store, to: economy }
+    - { from: store, to: bus, label: "signals", kind: event }
+    - { from: bus, to: scene, kind: event }
+    - { from: scene, to: store, label: "getState()" }
 decisions:
-  - title: "The store owns the game, Phaser draws it"
-    body: "React and Phaser never read each other directly. The scene hears about changes through a one-way event bus. That bus outlives scenes, so the scene has to guard against React mounting it twice."
-    touches: ["store", "scene", "ui"]
+  - title: "The store owns the game, Phaser only draws it"
+    body: "All game state lives in one Zustand store. React reads it through hooks and changes it through actions. Phaser never gets data pushed to it: the store emits a bare signal on a shared event bus and the scene reads what it needs with getState(). The bus outlives scenes and StrictMode mounts the game twice in development, so every scene handler checks an alive flag first."
+    touches: ["store", "bus", "scene", "ui"]
   - title: "The economy ticks outside the canvas"
-    body: "The game keeps running and saving whatever the renderer is doing, at the cost of two loops to reason about."
+    body: "A requestAnimationFrame loop in a React hook calls the store's tick every 100 ms, and Phaser's own loop only animates, so the economy runs whatever the canvas is doing. The cost is two clocks. A collapse has to pause both: the store stops for 1.5 seconds and the scene holds its sync until the 0.6-second implosion lands. A hidden tab pauses requestAnimationFrame too, so coming back pays the whole gap in one big tick."
     touches: ["loop", "store", "scene"]
-  - title: "One pure economy for everything"
-    body: "The live tick, offline catch-up and the developer time-warp all call the same functions, which can be tested without the store. Offline progress is a stepped estimate rather than exact."
-    touches: ["economy", "store", "loop"]
+  - title: "One economy for live play, offline and time-warp"
+    body: "advance() moves the whole chain one step, and the live tick calls it once. Loading a save calls simulate(), which runs it 120 times over the time you were away, up to 8 hours, and the developer time-warp uses the same code. A fixed step count keeps loading fast, but 8 hours is 4 minutes a step, and the chain compounds less in big steps, so time away earns less than playing."
+    touches: ["economy", "store", "loop", "save"]
   - title: "Numbers bigger than JavaScript allows"
-    body: "Everything uses break_eternity decimals, and buying many at once uses the geometric series instead of a loop. Saves need a custom serializer, and old saves repair themselves on load."
+    body: "Mass, tier counts, prices and dark matter are break_eternity.js Decimals, which go far past the 1.8e308 limit of a normal number. Buying ×10, ×100 or max uses the geometric series, one formula instead of a loop. The cost is that every number is an object: arithmetic is method calls, and saves need a custom serializer, with a repair step on load for fields that come back as plain numbers."
     touches: ["economy", "save"]
 ---
