@@ -203,7 +203,8 @@ html {
   font-size: 0.86em;
 }
 
-.prose > pre {
+.prose > pre,
+.prose .pitfall-body > pre {
   margin: 1.4rem 0 1.6rem;
   padding: 0.95rem 1.1rem;
   border-radius: 3px;
@@ -219,7 +220,16 @@ html {
   tab-size: 2;
 }
 
-.prose > pre code {
+.prose .pitfall-body > pre {
+  margin-block: 0.9rem 1rem;
+}
+
+.prose .pitfall-body > pre:last-child {
+  margin-bottom: 0;
+}
+
+.prose > pre code,
+.prose .pitfall-body > pre code {
   font-family: inherit;
 }
 
