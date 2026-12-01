@@ -1,0 +1,340 @@
+.ct {
+  --hop-delay: 110ms;
+  gap: 0.85rem;
+}
+
+.ct-tree {
+  min-width: 0;
+}
+
+.ct-tree svg {
+  display: block;
+  overflow: visible;
+}
+
+.ct-wire {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.ct-listener {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  opacity: 0;
+  transition: opacity 240ms ease calc(var(--hop) * var(--hop-delay)), stroke-width 160ms ease;
+}
+
+.ct-edge.is-on .ct-listener {
+  opacity: 0.8;
+  transition-delay: 0ms;
+}
+
+.ct-edge.is-ghost .ct-wire {
+  stroke-dasharray: 2 3;
+  opacity: 0.45;
+}
+
+.ct-edge.is-dead .ct-wire {
+  stroke: var(--line);
+}
+
+.ct-node {
+  outline: none;
+}
+
+.ct-node[role="button"] {
+  cursor: pointer;
+}
+
+.ct-hit {
+  fill: transparent;
+  stroke: transparent;
+  stroke-dasharray: 2 3;
+  rx: 4px;
+  transition: stroke 160ms ease;
+}
+
+.ct-node[role="button"]:hover .ct-hit {
+  stroke: var(--line-strong);
+}
+
+.ct-node.is-selected .ct-hit {
+  stroke: var(--muted);
+}
+
+.ct-node:focus-visible .ct-hit {
+  stroke: var(--accent);
+  stroke-dasharray: none;
+}
+
+.ct-pill {
+  fill: var(--bg);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  transition:
+    fill 260ms ease calc(var(--hop) * var(--hop-delay)),
+    stroke 260ms ease calc(var(--hop) * var(--hop-delay)),
+    stroke-width 160ms ease;
+}
+
+.ct-label {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-anchor: middle;
+  transition: fill 260ms ease calc(var(--hop) * var(--hop-delay));
+}
+
+.ct-status {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  transition: fill 260ms ease calc(var(--hop) * var(--hop-delay)), opacity 160ms ease;
+}
+
+.ct-plate {
+  fill: var(--bg);
+}
+
+.ct-bar {
+  fill: var(--accent);
+}
+
+.ct-node.is-root .ct-label {
+  fill: var(--text-soft);
+}
+
+.ct-node.is-live .ct-pill {
+  fill: rgb(255 178 62 / 0.13);
+  stroke: var(--accent);
+}
+
+.ct-node.is-live .ct-label {
+  fill: var(--text);
+}
+
+.ct-node.is-live.has-timer .ct-status {
+  fill: var(--accent);
+}
+
+.ct-node.is-dropped .ct-pill {
+  stroke-dasharray: 3 2;
+}
+
+.ct-node.is-dead .ct-pill {
+  fill: rgb(18 20 22 / 0.6);
+  stroke: var(--line-strong);
+}
+
+.ct-node.is-dead .ct-label {
+  fill: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(157 161 166 / 0.6);
+}
+
+.ct-node.is-canceled .ct-status {
+  fill: var(--text-soft);
+}
+
+.ct-node.is-deadline .ct-pill {
+  stroke: rgb(242 139 130 / 0.6);
+}
+
+.ct-node.is-deadline .ct-status {
+  fill: var(--error);
+}
+
+.ct-node.is-done .ct-label {
+  text-decoration: none;
+}
+
+.ct-node.is-ghost {
+  opacity: 0.35;
+}
+
+.ct-node.is-ghost .ct-pill {
+  fill: none;
+  stroke-dasharray: 2 3;
+}
+
+.ct-count circle {
+  fill: var(--bg);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.ct-count text {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 9px;
+  text-anchor: middle;
+}
+
+.ct-tree.has-focus .ct-node:not(.is-focus):not(.is-root) {
+  opacity: 0.4;
+}
+
+.ct-tree.has-focus .ct-node.is-focus .ct-hit {
+  stroke: var(--accent);
+}
+
+.ct[data-focus="listen"] .ct-edge.is-on .ct-listener {
+  stroke-width: 2.5;
+  opacity: 1;
+}
+
+.ct[data-focus="detach"] .ct-edge:not(.is-on):not(.is-ghost) .ct-wire {
+  stroke: var(--accent);
+  stroke-dasharray: 2 3;
+}
+
+.ct[data-focus="timer"] .ct-node.has-timer .ct-pill,
+.ct[data-focus="shorter"] .ct-node.tag-shorter .ct-pill,
+.ct[data-focus="born"] .ct-node.tag-born .ct-pill,
+.ct[data-focus="reason"] .ct-node.is-dead .ct-pill {
+  stroke-width: 2.5;
+}
+
+.ct[data-focus="timer"] .ct-node:not(.has-timer):not(.is-root),
+.ct[data-focus="shorter"] .ct-node:not(.tag-shorter):not(.is-root),
+.ct[data-focus="born"] .ct-node:not(.tag-born):not(.is-root),
+.ct[data-focus="reason"] .ct-node:not(.is-dead):not(.is-root) {
+  opacity: 0.4;
+}
+
+.ct .tape-span.is-failed .tape-run {
+  outline: none;
+  background: rgb(242 139 130 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(242 139 130 / 0.55);
+  color: var(--error);
+}
+
+.ct .tape-span.is-failed .tape-cap {
+  top: 1px;
+  bottom: 1px;
+  width: 2px;
+  height: auto;
+  background: var(--error);
+  transform: translateX(-2px);
+}
+
+.ct .tape-mark.is-jump {
+  width: 5px;
+  border: 1px solid var(--accent);
+  background: var(--bg);
+  transform: translateX(-2px);
+}
+
+.ct-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  min-width: 0;
+}
+
+.ct-pick {
+  min-width: 3.6rem;
+  color: var(--text);
+}
+
+.ct-cancel,
+.ct-chip {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.ct-cancel:hover:not(:disabled),
+.ct-chip:hover {
+  border-color: var(--accent);
+}
+
+.ct-cancel:disabled {
+  color: var(--muted);
+  border-color: var(--line);
+  cursor: default;
+}
+
+.ct-cancel:focus-visible,
+.ct-chip:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ct-timeouts {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.ct-timeouts-label {
+  margin-right: 0.15rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.ct-chip {
+  padding-inline: 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+.ct-chip[aria-checked="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.ct.is-compact {
+  gap: 0.55rem;
+  padding: 0.75rem 0.85rem;
+}
+
+.ct.is-compact .tape {
+  --track-h: 14px;
+  --bar-inset: 1.5px;
+  gap: 0.35rem;
+}
+
+.ct.is-compact .tape-run-label {
+  font-size: 0.5625rem;
+}
+
+.ct.is-compact .tape-play {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.ct.is-compact .ct-label {
+  font-size: 10px;
+}
+
+@media (max-width: 640px) {
+  .ct.is-compact .tape-lane:not(.is-marks) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-listener,
+  .ct-pill,
+  .ct-label,
+  .ct-status,
+  .ct-hit,
+  .ct-cancel,
+  .ct-chip {
+    transition: none;
+  }
+}

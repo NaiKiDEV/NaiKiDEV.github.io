@@ -1,0 +1,145 @@
+---
+interface Props {
+  title: string;
+  figure?: string;
+  flag?: string;
+}
+
+const { title, figure, flag } = Astro.props;
+const live = Boolean(figure && flag);
+---
+
+<section class="pitfall" data-figure={figure} data-flag={flag}>
+  <h3 class="pitfall-title">
+    {
+      live ? (
+        <button type="button" class="pitfall-toggle" aria-pressed="false">
+          <span class="pitfall-switch" aria-hidden="true" />
+          <span>{title}</span>
+        </button>
+      ) : (
+        title
+      )
+    }
+  </h3>
+  <div class="pitfall-body"><slot /></div>
+</section>
+
+<script>
+  import { getFigureState, setOnlyFlag, subscribeFigure } from "../../figures/kit/flags";
+
+  for (const section of document.querySelectorAll<HTMLElement>(".pitfall[data-flag]")) {
+    const figure = section.dataset.figure;
+    const flag = section.dataset.flag;
+    const button = section.querySelector<HTMLButtonElement>(".pitfall-toggle");
+    if (!figure || !flag || !button) continue;
+
+    const sync = () => {
+      const on = Boolean(getFigureState(figure).flags[flag]);
+      button.setAttribute("aria-pressed", String(on));
+      section.classList.toggle("is-on", on);
+    };
+
+    button.addEventListener("click", () => {
+      const on = Boolean(getFigureState(figure).flags[flag]);
+      setOnlyFlag(figure, on ? null : flag);
+    });
+    subscribeFigure(figure, sync);
+    sync();
+  }
+</script>
+
+<style>
+  .pitfall {
+    position: relative;
+    margin: 0 0 1.4rem;
+    padding-left: 1rem;
+    border-left: 1px solid var(--line);
+    transition: border-color 200ms ease;
+  }
+
+  .pitfall.is-on {
+    border-left-color: var(--accent);
+  }
+
+  .pitfall-title {
+    margin: 0 0 0.35rem;
+    color: var(--text);
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  .pitfall-toggle {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .pitfall-switch {
+    position: relative;
+    flex: none;
+    width: 1.55rem;
+    height: 0.85rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 1rem;
+    transform: translateY(0.08rem);
+    transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  .pitfall-switch::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0.16rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: var(--muted);
+    transform: translateY(-50%);
+    transition: transform 220ms var(--ease-out), background-color 180ms ease;
+  }
+
+  .pitfall-toggle:hover .pitfall-switch {
+    border-color: var(--accent);
+  }
+
+  .pitfall-toggle:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  .pitfall-toggle[aria-pressed="true"] .pitfall-switch {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    box-shadow: 0 0 10px rgb(255 178 62 / 0.25);
+  }
+
+  .pitfall-toggle[aria-pressed="true"] .pitfall-switch::after {
+    background: var(--accent);
+    transform: translate(0.68rem, -50%);
+  }
+
+  .pitfall-body :global(p) {
+    margin: 0 0 0.8rem;
+  }
+
+  .pitfall-body :global(p:last-child) {
+    margin-bottom: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pitfall-switch,
+    .pitfall-switch::after {
+      transition: none;
+    }
+  }
+</style>

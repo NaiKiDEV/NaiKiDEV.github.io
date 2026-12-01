@@ -1,0 +1,362 @@
+.rt {
+  --ok-x: 0.5rem;
+  --err-x: 1.4rem;
+  --node-y: 1.05rem;
+  --rail-w: 1.9rem;
+  --stroke: 1.5px;
+  --beat: 170ms;
+  container-type: inline-size;
+  gap: 0.85rem;
+}
+
+.rt-inputs {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.rt-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.rt .fig-chip {
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8125rem;
+}
+
+.rt .fig-chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.rt .fig-chip:focus-visible,
+.rt-field input:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.rt-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.rt-field span {
+  color: var(--muted);
+}
+
+.rt-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  transition: border-color 160ms ease;
+}
+
+.rt-field input:hover,
+.rt-field input:focus {
+  border-color: var(--accent);
+}
+
+.rt-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rt-step {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 0.9fr) minmax(0, 1.3fr);
+  column-gap: 0.75rem;
+  align-items: start;
+  padding: 0.5rem 0;
+  border-radius: 2px;
+  transition: background-color 160ms ease;
+}
+
+.rt-step.is-focus {
+  background: rgb(255 178 62 / 0.06);
+}
+
+.rt-rail {
+  position: relative;
+  grid-row: 1 / span 2;
+  align-self: stretch;
+  margin-block: -0.5rem;
+}
+
+.rt-rail::before,
+.rt-rail::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--stroke);
+  background: var(--line);
+}
+
+.rt-rail::before {
+  left: var(--ok-x);
+}
+
+.rt-rail::after {
+  left: var(--err-x);
+}
+
+.rt-step:first-child .rt-rail::before,
+.rt-step:first-child .rt-rail::after {
+  top: calc(var(--node-y) - 0.5rem);
+}
+
+.rt-step.is-last .rt-rail::before,
+.rt-step.is-last .rt-rail::after {
+  bottom: auto;
+  height: var(--node-y);
+}
+
+.rt-seg {
+  position: absolute;
+  z-index: 1;
+  width: var(--stroke);
+  background: transparent;
+  animation: rt-grow 150ms ease-out both;
+}
+
+.rt-ok-in,
+.rt-ok-out {
+  left: var(--ok-x);
+}
+
+.rt-err-in,
+.rt-err-out {
+  left: var(--err-x);
+}
+
+.rt-ok-in,
+.rt-err-in {
+  top: 0;
+  height: var(--node-y);
+  transform-origin: top;
+  animation-delay: calc(var(--i) * var(--beat) * 2);
+}
+
+.rt-ok-out,
+.rt-err-out {
+  top: var(--node-y);
+  bottom: 0;
+  transform-origin: top;
+  animation-delay: calc(var(--i) * var(--beat) * 2 + var(--beat));
+}
+
+.rt-step:first-child .rt-ok-in {
+  top: calc(var(--node-y) - 0.5rem);
+  height: 0.5rem;
+}
+
+.rt-switch {
+  top: calc(var(--node-y) - var(--stroke) / 2);
+  left: var(--ok-x);
+  width: calc(var(--err-x) - var(--ok-x) + var(--stroke));
+  height: var(--stroke);
+  animation-name: rt-grow-x;
+  animation-delay: calc(var(--i) * var(--beat) * 2 + var(--beat) / 2);
+}
+
+.rt-step.is-branch .rt-switch {
+  transform-origin: left;
+}
+
+.rt-step.is-merge .rt-switch {
+  transform-origin: right;
+}
+
+.from-ok .rt-ok-in,
+.to-ok .rt-ok-out {
+  background: var(--text);
+}
+
+.from-err .rt-err-in,
+.to-err .rt-err-out {
+  background: var(--error);
+}
+
+.rt-step.is-branch .rt-switch {
+  background: var(--error);
+}
+
+.rt-step.is-merge .rt-switch {
+  background: var(--accent);
+}
+
+.rt-node {
+  position: absolute;
+  z-index: 2;
+  top: var(--node-y);
+  left: calc(var(--ok-x) + var(--stroke) / 2);
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  transform: translate(-50%, -50%);
+  animation: rt-fade 200ms ease-out both;
+  animation-delay: calc(var(--i) * var(--beat) * 2 + var(--beat) / 2);
+}
+
+.rt-step.is-ran.to-ok .rt-node {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.rt-step.is-ran.to-err .rt-node {
+  border-color: var(--error);
+  background: var(--error);
+}
+
+.rt-step.is-ran.from-err.to-err .rt-node {
+  background: var(--bg);
+}
+
+.rt-step.is-last.to-ok .rt-node {
+  width: 11px;
+  height: 11px;
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 10px rgb(255 178 62 / 0.45);
+}
+
+.rt-step.to-throw .rt-node {
+  left: calc(var(--err-x) + var(--stroke) / 2);
+  width: 11px;
+  height: 11px;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(45deg, transparent 42%, var(--error) 42% 58%, transparent 58%),
+    linear-gradient(-45deg, transparent 42%, var(--error) 42% 58%, transparent 58%);
+}
+
+.rt-call {
+  color: var(--text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  transition: color 160ms ease;
+}
+
+.rt-out {
+  color: var(--text-soft);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  animation: rt-fade 220ms ease-out both;
+  animation-delay: calc(var(--i) * var(--beat) * 2 + var(--beat));
+}
+
+.rt-step.to-err .rt-out,
+.rt-step.to-throw .rt-out {
+  color: var(--error);
+}
+
+.rt-step.is-last.to-ok .rt-out {
+  color: var(--accent);
+}
+
+.rt-step.is-skipped .rt-call,
+.rt-step.is-skipped .rt-out {
+  color: var(--muted);
+}
+
+.rt-step.is-skipped .rt-out {
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+}
+
+.rt-step.is-focus .rt-call {
+  color: var(--accent);
+}
+
+.rt.is-compact {
+  gap: 0.55rem;
+  padding: 0.7rem 0.85rem;
+}
+
+.rt.is-compact .rt-field {
+  display: none;
+}
+
+.rt.is-compact .rt-chips {
+  gap: 0.3rem;
+}
+
+.rt.is-compact .fig-chip {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.75rem;
+}
+
+.rt.is-compact .rt-step {
+  --node-y: 0.8rem;
+  padding: 0.25rem 0;
+}
+
+.rt.is-compact .rt-rail {
+  margin-block: -0.25rem;
+}
+
+.rt.is-compact .rt-out {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@container (max-width: 32rem) {
+  .rt-step {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+    row-gap: 0.1rem;
+  }
+
+  .rt-out {
+    grid-column: 2;
+  }
+
+  .rt.is-compact .rt-step {
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
+}
+
+@keyframes rt-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes rt-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes rt-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-seg,
+  .rt-node,
+  .rt-out {
+    animation: none;
+  }
+
+  .rt-step,
+  .rt-call,
+  .rt-field input {
+    transition: none;
+  }
+}

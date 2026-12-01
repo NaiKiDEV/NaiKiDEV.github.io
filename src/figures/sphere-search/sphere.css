@@ -1,0 +1,281 @@
+.sphere {
+  --bench-aspect: 4 / 3;
+  --bench-aspect-narrow: 1 / 1;
+  gap: 0.8rem;
+}
+
+.sphere.is-compact {
+  --bench-aspect: 16 / 7;
+  --bench-aspect-narrow: 16 / 10;
+  gap: 0.55rem;
+  padding-bottom: 0.75rem;
+}
+
+.sphere-panel {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.is-compact .sphere-panel {
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 0.4rem 1rem;
+}
+
+.sphere-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 1.25rem;
+}
+
+.sphere-origin {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.sphere-pin {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgb(255 178 62 / 0.55);
+  transform: translateY(-0.05rem);
+}
+
+.sphere-box,
+.sphere-km {
+  display: inline-flex;
+  gap: 0.9rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.sphere-box.is-wrong {
+  color: var(--accent);
+}
+
+.sphere-radius {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 5.2rem;
+  align-items: center;
+  gap: 1rem;
+  color: var(--muted);
+}
+
+.sphere-radius output {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  text-align: right;
+}
+
+.sphere-radius input {
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.sphere-radius input::-webkit-slider-runnable-track {
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.sphere-radius input::-moz-range-track {
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.sphere-radius input::-webkit-slider-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  margin-top: calc(-0.425rem + 0.5px);
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  appearance: none;
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.sphere-radius input::-moz-range-thumb {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.sphere-radius input:hover::-webkit-slider-thumb,
+.sphere-radius input:active::-webkit-slider-thumb {
+  background: var(--accent-wash);
+  box-shadow: 0 0 10px rgb(255 178 62 / 0.35);
+}
+
+.sphere-radius input:hover::-moz-range-thumb,
+.sphere-radius input:active::-moz-range-thumb {
+  background: var(--accent-wash);
+  box-shadow: 0 0 10px rgb(255 178 62 / 0.35);
+}
+
+.sphere-radius input:focus-visible {
+  outline: none;
+}
+
+.sphere-radius input:focus-visible::-webkit-slider-thumb {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sphere-radius input:focus-visible::-moz-range-thumb {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sphere-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.4rem;
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.sphere-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  transition: opacity 200ms ease;
+}
+
+.sphere-stat dt {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  color: var(--muted);
+}
+
+.sphere-stat dd {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.sphere-swatch {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  transform: translateY(-0.03rem);
+}
+
+.sphere-stat.is-in .sphere-swatch {
+  background: var(--text);
+}
+
+.sphere-stat.is-checked .sphere-swatch {
+  background: rgb(236 232 223 / 0.5);
+}
+
+.sphere-stat.is-missed .sphere-swatch {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 1.5px solid var(--accent);
+}
+
+.sphere-stat.is-extra .sphere-swatch {
+  width: 0.55rem;
+  height: 0.55rem;
+  background: var(--accent);
+}
+
+.sphere-stat:is(.is-missed, .is-extra):not(.is-zero) dd {
+  color: var(--accent);
+}
+
+.sphere-stat:is(.is-missed, .is-extra).is-zero {
+  opacity: 0.6;
+}
+
+.flat {
+  display: block;
+}
+
+.flat circle {
+  stroke: none;
+}
+
+.flat-out {
+  fill: rgb(236 232 223 / 0.3);
+}
+
+.flat-checked {
+  fill: rgb(236 232 223 / 0.6);
+}
+
+.flat-in {
+  fill: var(--text);
+}
+
+.flat .flat-missed {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+
+.flat-extra {
+  fill: var(--accent);
+}
+
+.flat-cap {
+  fill: rgb(236 232 223 / 0.05);
+  stroke: var(--text);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.flat-box {
+  fill: none;
+  stroke: rgb(236 232 223 / 0.75);
+  stroke-width: 0.9;
+  stroke-dasharray: 4 3;
+}
+
+.flat-box.is-wrong {
+  stroke: var(--accent);
+}
+
+.flat .flat-origin {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+@media (max-width: 640px) {
+  .sphere-radius {
+    grid-template-columns: auto minmax(0, 1fr) 4.6rem;
+    gap: 0.75rem;
+  }
+
+  .is-compact .sphere-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .sphere-stats {
+    gap: 0.3rem 1.1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sphere-stat,
+  .sphere-radius input::-webkit-slider-thumb,
+  .sphere-radius input::-moz-range-thumb {
+    transition: none;
+  }
+}

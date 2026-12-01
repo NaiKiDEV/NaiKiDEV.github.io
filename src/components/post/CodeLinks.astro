@@ -1,0 +1,89 @@
+<script>
+  import { getFigureState, setFocus, subscribeFigure } from "../../figures/kit/flags";
+
+  let touched = false;
+  const linked = new Map<string, Set<string | null>>();
+  document.addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"), { capture: true });
+  document.addEventListener("click", (event) => {
+    if (!touched || (event.target instanceof Element && event.target.closest("pre[data-fig] [data-fig-part]"))) return;
+    for (const [figure, parts] of linked) if (parts.has(getFigureState(figure).focus)) setFocus(figure, null);
+  });
+
+  for (const pre of document.querySelectorAll<HTMLElement>("pre[data-fig]")) {
+    const figure = pre.dataset.fig;
+    if (!figure) continue;
+    const lines = [...pre.querySelectorAll<HTMLElement>("[data-fig-part]")];
+    const parts = linked.get(figure) ?? new Set();
+    linked.set(figure, parts);
+    const release = (part: string | null) => {
+      if (getFigureState(figure).focus === part) setFocus(figure, null);
+    };
+
+    for (const line of lines) {
+      const part = line.dataset.figPart ?? null;
+      parts.add(part);
+      line.tabIndex = 0;
+      line.addEventListener("pointerenter", (event) => {
+        if (event.pointerType !== "touch") setFocus(figure, part);
+      });
+      line.addEventListener("pointerleave", (event) => {
+        if (event.pointerType !== "touch") release(part);
+      });
+      line.addEventListener("click", () => {
+        if (!touched) return;
+        setFocus(figure, getFigureState(figure).focus === part ? null : part);
+      });
+      line.addEventListener("focus", () => {
+        if (line.matches(":focus-visible")) setFocus(figure, part);
+      });
+      line.addEventListener("blur", () => release(part));
+    }
+
+    const sync = () => {
+      const focus = getFigureState(figure).focus;
+      pre.classList.toggle("has-focus", focus !== null && lines.some((line) => line.dataset.figPart === focus));
+      for (const line of lines) line.classList.toggle("is-focus", line.dataset.figPart === focus);
+    };
+    subscribeFigure(figure, sync);
+    sync();
+  }
+</script>
+
+<style is:global>
+  .prose pre[data-fig] [data-fig-part] {
+    display: inline-block;
+    min-width: 100%;
+    margin-inline: -1.1rem;
+    padding-inline: calc(1.1rem - 2px) 1.1rem;
+    border-left: 2px solid rgb(255 178 62 / 0.28);
+    transition: background-color 160ms ease, border-color 160ms ease, opacity 160ms ease;
+  }
+
+  .prose pre[data-fig] [data-fig-part]:focus-visible {
+    outline: none;
+  }
+
+  .prose pre[data-fig] [data-fig-part]:focus-visible,
+  .prose pre[data-fig] [data-fig-part].is-focus {
+    border-left-color: var(--accent);
+    background: rgb(255 178 62 / 0.08);
+  }
+
+  @media (hover: hover) {
+    .prose pre[data-fig] [data-fig-part]:hover {
+      border-left-color: var(--accent);
+      background: rgb(255 178 62 / 0.08);
+    }
+  }
+
+  .prose pre[data-fig].has-focus .line:not(.is-focus) {
+    opacity: 0.55;
+  }
+
+  @media (max-width: 640px) {
+    .prose pre[data-fig] [data-fig-part] {
+      margin-inline: calc(-1 * var(--edge));
+      padding-inline: calc(var(--edge) - 2px) var(--edge);
+    }
+  }
+</style>

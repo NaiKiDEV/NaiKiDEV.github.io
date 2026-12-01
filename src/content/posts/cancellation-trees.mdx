@@ -1,0 +1,340 @@
+---
+title: "Cancellation trees on AbortSignal"
+short: "Context trees"
+date: 2026-04-05
+summary: "Go-style contexts in TypeScript: a tree of AbortControllers where cancelling a node stops everything under it, with deadlines, reasons and request-scoped values."
+tags: [typescript, async]
+draft: false
+---
+
+import ContextTreeFigure from "../../figures/context-tree/ContextTreeFigure.tsx";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+import Pitfall from "../../components/post/Pitfall.astro";
+
+A request handler checks a token, runs a search that queries a database and a
+cache, then renders. If the client goes away, all of that should stop. If the
+search has two seconds, the database and cache calls inside it should share
+those two seconds, not get two each.
+
+Go solves this with `context.Context`. Every call takes a context, and every
+context is derived from another one, so they form a tree. Cancelling a node
+cancels everything under it. A deadline set high up applies to everything below.
+
+`AbortController` gives you one signal and one switch. It doesn't form a tree by
+itself, but it's enough to build one in about a hundred lines.
+
+## A context and a clock
+
+```ts
+export interface Context {
+  readonly signal: AbortSignal;
+  readonly deadline: number | undefined;
+  readonly clock: Clock;
+  value<T>(key: Key<T>): T | undefined;
+}
+
+export type Cancel = (reason?: unknown) => void;
+
+export const Canceled = new Error("context canceled");
+export const DeadlineExceeded = new Error("context deadline exceeded");
+```
+
+A context is read-only. Code that receives one can watch its signal, read its
+deadline and look up values, but it can't cancel it. Only the code that derived
+a context gets its `Cancel`, so a callee can stop its own work and nothing above
+it.
+
+`Canceled` and `DeadlineExceeded` are the two reasons a context ends. They're
+single values, so checking which one happened is an `===`.
+
+The deadline is a reading of a clock, and it means nothing without that clock,
+so the clock travels with the context:
+
+```ts
+export interface Clock {
+  now(): number;
+  after(ms: number, callback: () => void): () => void;
+}
+
+export const systemClock: Clock = {
+  now: () => performance.now(),
+  after(ms, callback) {
+    const timer = setTimeout(callback, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
+export function root(clock: Clock = systemClock): Context {
+  return { signal: new AbortController().signal, deadline: undefined, clock, value: () => undefined };
+}
+
+const backgroundContext = root();
+
+export function background(): Context {
+  return backgroundContext;
+}
+```
+
+A root's signal comes from a controller that nobody keeps, so it can never
+abort. `background()` is the one root most code starts from. Tests can make
+their own with a fake clock.
+
+## Deriving a child
+
+Every kind of child is built by one function. `own` is the child's own deadline,
+if it has one.
+
+```ts fig=context-tree
+const noop: Cancel = () => {};
+
+function derive(parent: Context, own?: number): [Context, Cancel] {
+  const controller = new AbortController();
+  const { clock } = parent;
+  const child: Context = { ...parent, signal: controller.signal, deadline: own ?? parent.deadline };
+
+  if (parent.signal.aborted) { // [!fig born]
+    controller.abort(parent.signal.reason);
+    return [child, noop];
+  }
+  if (own !== undefined && own <= clock.now()) {
+    controller.abort(DeadlineExceeded);
+    return [child, noop];
+  }
+
+  let stopTimer = () => {};
+  const onAbort = () => finish(parent.signal.reason); // [!fig reason]
+  const finish = (reason: unknown) => {
+    if (controller.signal.aborted) return;
+    parent.signal.removeEventListener("abort", onAbort); // [!fig detach]
+    stopTimer();
+    controller.abort(reason);
+  };
+
+  parent.signal.addEventListener("abort", onAbort, { once: true }); // [!fig listen]
+  if (own !== undefined) {
+    stopTimer = at(clock, own, () => finish(DeadlineExceeded)); // [!fig timer]
+  }
+
+  return [child, (reason = Canceled) => finish(reason)];
+}
+```
+
+<ContextTreeFigure client:visible />
+
+The child gets its own controller and listens for `abort` on its parent's
+signal. Aborting runs the listeners synchronously, and each listener aborts the
+next controller down, so by the time `cancel()` returns, every context under it
+has aborted.
+
+There are two ways for the link to end. If the parent aborts first, `once`
+removes the listener. If the child ends first, through its own `cancel` or its
+timer, `finish` removes it. A parent that lives for hours and hands out
+thousands of children holds a listener only for those still running.
+
+When the parent aborts, the child aborts with the parent's reason, not with
+`Canceled`. Code at the bottom of the tree can tell a timeout three levels up
+from a user pressing stop. `fetch` rejects with the signal's reason, so the
+check works on the error it throws:
+
+```ts
+try {
+  await fetch(url, { signal: ctx.signal });
+} catch (error) {
+  if (error === DeadlineExceeded) return fallback();
+  throw error;
+}
+```
+
+## Deadlines only get shorter
+
+```ts fig=context-tree
+export function withCancel(parent: Context): [Context, Cancel] {
+  return derive(parent);
+}
+
+export function withDeadline(parent: Context, deadline: number): [Context, Cancel] {
+  if (parent.deadline !== undefined && parent.deadline <= deadline) return derive(parent); // [!fig shorter]
+  return derive(parent, deadline);
+}
+
+export function withTimeout(parent: Context, ms: number): [Context, Cancel] {
+  return withDeadline(parent, parent.clock.now() + ms);
+}
+```
+
+A child can't outlive its parent, so asking for a later deadline than the
+parent's gets you the parent's. The child sets no timer of its own, because the
+parent's timer will take it down anyway. Its `deadline` still reports the
+parent's value, so code that asks how much time is left gets the real answer.
+
+Timers go through `at`, which re-arms in steps when the deadline is further away
+than `setTimeout` can count:
+
+```ts
+export const MAX_DELAY = 2 ** 31 - 1;
+
+export function at(clock: Clock, time: number, callback: () => void): () => void {
+  let stop = () => {};
+  const arm = () => {
+    const ms = time - clock.now();
+    stop = ms > MAX_DELAY ? clock.after(MAX_DELAY, arm) : clock.after(ms, callback);
+  };
+  arm();
+  return () => stop();
+}
+```
+
+## Values
+
+Request-scoped data like a user or a trace id doesn't belong in every function's
+parameters, and it doesn't belong in a global either, because two requests run
+at once. It rides on the context:
+
+```ts
+declare const brand: unique symbol;
+
+export type Key<T> = symbol & { readonly [brand]: T };
+
+export function createKey<T>(name: string): Key<T> {
+  return Symbol(name) as Key<T>;
+}
+
+export function withValue<T>(parent: Context, key: Key<T>, value: T): Context {
+  const lookup = <U>(wanted: Key<U>): U | undefined =>
+    (wanted as symbol) === key ? (value as unknown as U) : parent.value(wanted);
+  return { ...parent, value: lookup };
+}
+```
+
+Each `withValue` adds one link to a chain. A lookup checks its own key and
+otherwise asks the parent, up to the root, which answers `undefined`. The signal
+and deadline are the parent's, so a value node cancels with it.
+
+A key is a fresh symbol, so two modules can both call theirs `"user"` and never
+collide. The brand is a type that exists only at compile time. It ties the key
+to its value type, so `ctx.value(userKey)` comes back as `User | undefined`
+without a cast at the call site.
+
+## Using it
+
+```ts
+const userKey = createKey<User>("user");
+
+async function handle(parent: Context, user: User, query: string): Promise<Hit[]> {
+  const [ctx, cancel] = withTimeout(withValue(parent, userKey, user), 3000);
+  try {
+    const [hits, more] = await Promise.all([search(ctx, query), suggest(ctx, query)]);
+    return [...hits, ...more];
+  } finally {
+    cancel();
+  }
+}
+
+async function search(ctx: Context, query: string): Promise<Hit[]> {
+  const [child, cancel] = withTimeout(ctx, 2000);
+  try {
+    const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, {
+      signal: child.signal,
+      headers: { "x-user": child.value(userKey)?.id ?? "" },
+    });
+    return await response.json();
+  } finally {
+    cancel();
+  }
+}
+```
+
+`cancel()` in `finally` is the TypeScript version of Go's `defer cancel()`. It
+runs when the work succeeds too, which is what detaches the child from its
+parent. If `suggest` throws, `Promise.all` rejects, `handle` cancels its
+context, and the search request still in flight is aborted.
+
+The cancellation here is about who is still waiting for the work. For the other
+question, what to do when an event fires again while its last run is still
+going, see [Cancelling async work](/writing/cancelling-async-work/).
+
+## Things that go wrong in a first version
+
+<Pitfalls>
+  <ContextTreeFigure client:visible compact flags slot="figure" />
+
+  <Pitfall title="Listening to a signal that already fired" figure="context-tree" flag="late-listener">
+    `abort` fires once. A listener added afterwards never runs, and nothing
+    tells you so. A child created under a parent that's already cancelled
+    stays alive for good. If it has a timeout, it ends later with "deadline
+    exceeded" instead of the parent's reason, and whatever it started runs to
+    the end. Check `parent.signal.aborted` before adding the listener, and
+    return a child that's already aborted with the parent's reason.
+  </Pitfall>
+
+  <Pitfall title="A 30-day timeout fires at once" figure="context-tree" flag="timer-overflow">
+    `setTimeout` keeps its delay in a signed 32-bit integer, so the longest it
+    can wait is 2^31-1 ms, about 24.8 days. Node sets anything longer to 1 ms and
+    prints a `TimeoutOverflowWarning`. Browsers wrap the value around, and 30 days
+    wraps to a negative number, which runs straight away. A 30-day job is
+    cancelled with "deadline exceeded" the moment it starts. Clamping fires it
+    at 24.8 days instead, so re-arm in steps.
+  </Pitfall>
+
+  <Pitfall title="Dropping a child without calling cancel" figure="context-tree" flag="leak">
+    A child's listener stays on its parent until the parent aborts or the
+    child's `cancel` runs. `background()` never aborts, so every child derived
+    from it and dropped leaves a listener behind, and that listener keeps the
+    child's controller alive. On a server that's one more per request, for as
+    long as the process runs. Call `cancel` in `finally`, on success too.
+  </Pitfall>
+
+  <Pitfall title="A past deadline hides the real reason" figure="context-tree" flag="past-deadline">
+    A deadline that has already passed is easy to handle: abort the child with
+    `DeadlineExceeded` and return. If that check comes before the one for an
+    aborted parent, a child of a cancelled request reports a timeout. Logs and
+    retry logic then treat a user pressing stop as a slow backend. Check the
+    parent first.
+  </Pitfall>
+
+  <Pitfall title="Deadlines on Date.now()" figure="context-tree" flag="wall-clock">
+    `Date.now()` is the system clock, and NTP or a person can move it.
+    `setTimeout` counts elapsed time and doesn't notice. With the deadline
+    stored as `Date.now() + ms`, a clock change makes `deadline` disagree with
+    when the timer fires, and comparing a parent's deadline with a child's mixes
+    readings taken before and after the change. Read `performance.now()`
+    instead. To send a deadline to another process, send the time remaining,
+    the way gRPC's `grpc-timeout` header does.
+  </Pitfall>
+</Pitfalls>
+
+## Next to AbortSignal.any and AbortSignal.timeout
+
+Browsers and Node now cover part of this. `AbortSignal.timeout(ms)` returns a
+signal that aborts with a `TimeoutError` after `ms` of active time, which
+pauses while a page sits in the back-forward cache. `AbortSignal.any(signals)`
+returns a signal that aborts when the first of its inputs does, with that
+input's reason, and comes back already aborted if one of them is. `any` has
+been in every major browser since March 2024 and in Node since 20.3. `timeout`
+is older.
+
+Together they make a child with a deadline in one line:
+
+```ts
+const signal = AbortSignal.any([parent, AbortSignal.timeout(2000)]);
+```
+
+For one level, that's often all you need. A tree still adds a few things.
+
+There's no switch. `any` returns a signal without a controller, so cancelling
+one branch means putting an extra `AbortController` in every list. The timeout
+can't be stopped either. Finishing early doesn't clear it, and neither does
+another input of `any` aborting first.
+
+There's no deadline to read. A signal knows whether it has aborted, not when it
+will, so passing the remaining time on to a database or another service needs
+the deadline kept somewhere else.
+
+There are no values, and the reasons are whatever each source used: a
+`TimeoutError` from one, an `AbortError` from another, your own error from a
+third.
+
+Cleanup is left to the garbage collector. `any` has no way to unsubscribe from
+its sources. The spec keeps the links as weak references, and a combined signal
+that still has sources and listeners of its own stays alive. A tree removes its listener the moment `cancel` runs, so a long-lived
+parent never holds anything for children that have finished.

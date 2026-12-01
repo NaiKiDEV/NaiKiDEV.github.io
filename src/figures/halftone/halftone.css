@@ -1,0 +1,286 @@
+.ht {
+  --tile: clamp(5.75rem, 25vw, 10.5rem);
+  --plot: clamp(6rem, 26vw, 13.5rem);
+}
+
+.ht.is-compact {
+  --tile: clamp(5.25rem, 23vw, 7.25rem);
+  --plot: clamp(5.5rem, 24vw, 8.75rem);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.25rem;
+  align-items: flex-start;
+  padding: 0.75rem;
+}
+
+.ht.is-compact .ht-controls {
+  flex: 1 1 11rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ht-stage {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.ht-pair {
+  display: grid;
+  grid-template-columns: repeat(2, var(--tile));
+}
+
+.ht-tile {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.ht-swatch,
+.ht-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  background: var(--bg);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+.ht-canvas {
+  transition: outline-color 160ms ease;
+}
+
+.ht-canvas.is-focus {
+  outline-color: var(--accent);
+}
+
+.ht-read {
+  margin: 0;
+  white-space: nowrap;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ht-read span {
+  margin-right: 0.35rem;
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.ht-plot {
+  flex: none;
+  width: var(--plot);
+  height: auto;
+  overflow: visible;
+}
+
+.ht-plot path,
+.ht-plot rect {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.ht-frame {
+  stroke: var(--line-strong);
+}
+
+.ht-guide {
+  stroke: var(--line);
+}
+
+.ht-ideal {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+
+.ht-knee {
+  stroke: var(--line-strong);
+  stroke-dasharray: 2 3;
+  transition: stroke 160ms ease;
+}
+
+.ht-knee.is-focus {
+  stroke: var(--accent);
+  stroke-dasharray: none;
+  stroke-width: 1.5;
+}
+
+.ht-curve {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  transition: opacity 160ms ease, stroke-width 160ms ease;
+}
+
+.ht-curve.is-dim {
+  opacity: 0.3;
+}
+
+.ht-curve.is-focus {
+  stroke-width: 2.75;
+}
+
+.ht-now {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.ht-axis {
+  fill: var(--muted);
+  font-family: var(--sans);
+  font-size: 8px;
+}
+
+.ht.is-compact .ht-axis {
+  font-size: 10px;
+}
+
+.ht-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.25rem;
+  align-items: center;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.ht-range {
+  display: inline-flex;
+  gap: 0.55rem;
+  align-items: center;
+  color: var(--muted);
+}
+
+.ht-range input {
+  width: 7rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.ht.is-compact .ht-range input {
+  width: 5.5rem;
+}
+
+.ht-value {
+  min-width: 2.2rem;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.ht-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ht.is-compact .fig-chip {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.8125rem;
+}
+
+.ht.is-compact .ht-chips {
+  gap: 0.3rem;
+}
+
+.ht-image {
+  transition: outline-color 160ms ease;
+}
+
+.ht-image.is-dragging {
+  outline-color: var(--accent);
+}
+
+.ht-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.ht-panel {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.ht-photo {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+.ht-file {
+  position: relative;
+}
+
+.ht-file input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ht-file:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ht-problem {
+  margin: 0;
+  color: var(--error);
+}
+
+@media (max-width: 640px) {
+  .ht-stage {
+    gap: 0.75rem;
+  }
+
+  .ht-read {
+    font-size: 0.75rem;
+  }
+
+  .ht-read span {
+    margin-right: 0.25rem;
+  }
+
+  .ht.is-compact .ht-controls {
+    flex-direction: row;
+    gap: 0.5rem 1rem;
+  }
+
+  .ht.is-compact .ht-range input {
+    width: 4.5rem;
+  }
+
+  .ht.is-compact .ht-read {
+    font-size: 0.7rem;
+  }
+
+  .ht.is-compact .ht-read span {
+    margin-right: 0.2rem;
+  }
+}
+
+@media (max-width: 520px) {
+  .ht-panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ht-canvas,
+  .ht-knee,
+  .ht-curve,
+  .ht-image {
+    transition: none;
+  }
+}

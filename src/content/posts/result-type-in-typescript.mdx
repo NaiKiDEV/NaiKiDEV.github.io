@@ -1,14 +1,15 @@
 ---
 title: "A Result type for TypeScript"
 short: "Result type"
-figure: pipeline
-date: 2026-11-29
+date: 2026-01-18
 summary: "Make failure part of a function's return type, so the compiler reminds you to handle it. About forty lines, and the mistakes that are easy to make on the way."
 tags: [typescript, error-handling]
 draft: false
 ---
 
-import PipelineFigure from "../../figures/PipelineFigure.tsx";
+import ResultFigure from "../../figures/result-type/ResultFigure.tsx";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+import Pitfall from "../../components/post/Pitfall.astro";
 
 In TypeScript, a function that can fail usually throws. Nothing in its signature
 says so, and the compiler won't remind you to catch it. A `Result` type moves the
@@ -83,16 +84,32 @@ the original value is kept as its `cause`.
 `Error` is fine at the edges, where you call code you don't own. Inside your own
 code, give errors a shape the caller can act on:
 
-```ts
+```ts fig=result
 type ParseError =
   | { kind: "invalid-json"; message: string }
   | { kind: "missing-field"; field: string };
 
 function parseJson(input: string): Result<unknown, ParseError> {
-  return mapErr(attempt(() => JSON.parse(input)), (e) => ({
+  return mapErr(attempt(() => JSON.parse(input)), (e) => ({ // [!fig parse]
     kind: "invalid-json",
     message: e.message,
   }));
+}
+```
+
+Checking the shape of the parsed data produces the other kind:
+
+```ts fig=result
+type User = { id: string; name: string };
+
+const missing = (field: string): Err<ParseError> =>
+  err({ kind: "missing-field", field });
+
+function toUser(data: unknown): Result<User, ParseError> {
+  const { id, name } = (data ?? {}) as Record<string, unknown>;
+  if (typeof id !== "string") return missing("id"); // [!fig user]
+  if (typeof name !== "string") return missing("name"); // [!fig user]
+  return ok({ id, name });
 }
 ```
 
@@ -104,9 +121,9 @@ error and every place that handles them stops compiling until you deal with it.
 Checking `ok` after every step gets old quickly. A few small helpers keep the
 happy path short:
 
-```ts
+```ts fig=result
 const map = <T, U, E>(r: Result<T, E>, f: (value: T) => U): Result<U, E> =>
-  r.ok ? ok(f(r.value)) : r;
+  r.ok ? ok(f(r.value)) : r; // [!fig name]
 
 const mapErr = <T, E, F>(r: Result<T, E>, f: (error: E) => F): Result<T, F> =>
   r.ok ? r : err(f(r.error));
@@ -114,55 +131,69 @@ const mapErr = <T, E, F>(r: Result<T, E>, f: (error: E) => F): Result<T, F> =>
 const andThen = <T, U, E, F>(
   r: Result<T, E>,
   f: (value: T) => Result<U, F>,
-): Result<U, E | F> => (r.ok ? f(r.value) : r);
+): Result<U, E | F> => (r.ok ? f(r.value) : r); // [!fig user]
 
 const unwrapOr = <T, E>(r: Result<T, E>, fallback: T): T =>
-  r.ok ? r.value : fallback;
+  r.ok ? r.value : fallback; // [!fig fallback]
 ```
 
 `map` changes the value, `andThen` runs another step that can fail, and the
 first failure short-circuits the rest:
 
-```ts
-const parseUser = (input: string) => andThen(parseJson(input), toUser);
+```ts fig=result
+const parseUser = (input: string) => andThen(parseJson(input), toUser); // [!fig user]
 
-const name = unwrapOr(map(parseUser(input), (u) => u.name), "anonymous");
+const nameOf = (input: string) =>
+  unwrapOr(map(parseUser(input), (u) => u.name), "anonymous"); // [!fig fallback]
 ```
 
 The error type grows as you chain: `andThen` returns `E | F`, so the caller
 sees every way the pipeline can fail.
 
-<PipelineFigure client:visible />
+<ResultFigure client:visible />
 
 ## Things that go wrong in a first version
 
-**Guessing which side you're on.** A tempting shortcut is one `wrap(value)`
-that checks `value instanceof Error`, or whether it has `name` and `message`,
-and decides for you. Then a perfectly good value like
-`{ name: "Ada", message: "hi" }` comes back as a failure, and you can never
-return an error object as a successful value. Use explicit `ok` and `err`
-constructors. Only the `catch` block should decide that something failed.
+<Pitfalls>
+  <ResultFigure client:visible compact flags slot="figure" />
 
-**Using a class with `isOk(): boolean`.** It reads nicely, but a method that
-returns `boolean` tells the compiler nothing. You check `isOk()` and still can't
-touch the value without a cast or an `unwrap()` that throws. A plain union with
-a literal tag narrows for free. If you really want methods, declare them as
-type guards: `isOk(): this is Ok<T>`.
+  <Pitfall title="Guessing which side you're on" figure="result" flag="guess">
+    A tempting shortcut is one `wrap(value)` that checks `value instanceof Error`,
+    or whether it has `name` and `message`, and decides for you. Then a perfectly
+    good value like `{ name: "Ada", message: "hi" }` comes back as a failure, and
+    you can never return an error object as a successful value. Use explicit `ok`
+    and `err` constructors. Only the `catch` block should decide that something
+    failed.
+  </Pitfall>
 
-**Pretending caught errors are typed.** A signature like
-`attempt<User, NotFoundError>(fn)` looks precise, but `catch` always receives
-`unknown`. At runtime the error is whatever was thrown. Type what you caught as
-`Error`, then convert it to a domain error on purpose with `mapErr`.
+  <Pitfall title="Using a class with isOk(): boolean">
+    It reads nicely, but a method that returns `boolean` tells the compiler
+    nothing. You check `isOk()` and still can't touch the value without a cast or
+    an `unwrap()` that throws. A plain union with a literal tag narrows for free.
+    If you really want methods, declare them as type guards:
+    `isOk(): this is Ok<T>`.
+  </Pitfall>
 
-**Returning without awaiting.** In the async wrapper, `return ok(fn())` without
-`await` gives you an `Ok` holding a promise. The function reports success, and
-the rejection turns up later, outside the `try`. Always `await` inside the
-`try`.
+  <Pitfall title="Pretending caught errors are typed" figure="result" flag="typed-catch">
+    A signature like `attempt<User, NotFoundError>(fn)` looks precise, but `catch`
+    always receives `unknown`. At runtime the error is whatever was thrown, and a
+    `switch` on `error.kind` matches nothing. Type what you caught as `Error`, then
+    convert it to a domain error on purpose with `mapErr`.
+  </Pitfall>
 
-**Unwrapping everywhere.** An `unwrap()` that throws on failure is handy in
-tests. In application code it puts back exactly the hidden throw you were trying
-to remove. Prefer `map`, `andThen` and `unwrapOr`, and keep `unwrap` for the
-places where a failure really is a bug.
+  <Pitfall title="Returning without awaiting">
+    In the async wrapper, `return ok(fn())` without `await` gives you an `Ok`
+    holding a promise. The function reports success, and the rejection turns up
+    later, outside the `try`. Always `await` inside the `try`.
+  </Pitfall>
+
+  <Pitfall title="Unwrapping everywhere" figure="result" flag="unwrap">
+    An `unwrap()` that throws on failure is handy in tests. In application code it
+    puts back exactly the hidden throw you were trying to remove. Prefer `map`,
+    `andThen` and `unwrapOr`, and keep `unwrap` for the places where a failure
+    really is a bug.
+  </Pitfall>
+</Pitfalls>
 
 ## Where it fits
 

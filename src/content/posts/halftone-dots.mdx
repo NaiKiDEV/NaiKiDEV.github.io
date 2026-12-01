@@ -1,0 +1,356 @@
+---
+title: "Halftone dots with the right amount of ink"
+short: "Halftone"
+date: 2026-07-26
+summary: "Drawing halftone on a 2D canvas so the ink actually covers the tone you asked for: size dots by area, account for the overlap, rotate the grid, and decode pixels before using them."
+tags: [canvas, graphics]
+draft: false
+---
+
+import ToneFigure from "../../figures/halftone/ToneFigure.tsx";
+import ImageFigure from "../../figures/halftone/ImageFigure.tsx";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+import Pitfall from "../../components/post/Pitfall.astro";
+
+Halftone draws a tone with dots on a grid. From a distance the eye averages each
+cell, so the tone you see is the fraction of the cell covered in ink. That
+fraction is the coverage, and getting it right is most of the work. A dot that
+looks about the right size usually isn't.
+
+Everything here is plain Canvas 2D, and every claim about coverage was checked
+by drawing the dots and counting the pixels.
+
+## Size dots by area
+
+Describe a dot by its half-size `s`: the radius of a circle, half the side of a
+square, the distance from the centre to a corner of a diamond. Their areas are
+πs², 4s² and 2s². On a grid with spacing `cell`, coverage is the dot's area
+divided by the cell's, so for a circle the radius that gives coverage `c` is
+`cell * Math.sqrt(c / Math.PI)`.
+
+The square root is what matters. Halving the coverage shrinks the radius by a
+factor of √2, not 2.
+
+## When dots touch
+
+Neighbouring dots touch when `s` reaches half a cell. For circles that happens at
+coverage π/4, about 78.5%, and for diamonds at 50%. Squares tile the cell
+exactly, so for them the area formula holds all the way to 100%.
+
+Circles and diamonds have to keep growing past that point, until they cover the
+corners of the cell: a radius of `cell * Math.SQRT1_2` for circles, a full
+`cell` for diamonds. Once they overlap, the area formula overstates the ink,
+because every overlap is counted twice.
+
+The overlap is easy to count. Every point in a cell is at least as close to that
+cell's centre as to any other centre, and that stays true when distance is
+measured the way each shape grows. So if any dot
+covers a point in the cell, the cell's own dot does too, and the ink in a cell is
+the cell's own dot clipped to the cell. For a circle that's the disc minus the
+four caps that stick out. For a diamond it's minus four small triangles. The
+clipped area grows steadily with the size, so a short bisection finds the size
+for any coverage:
+
+```ts fig=halftone
+// Area at half-size 1, and the half-size that fills the whole cell.
+const AREA = { circle: Math.PI, diamond: 2, square: 4 };
+const FULL = { circle: Math.SQRT1_2, diamond: 1, square: 0.5 };
+
+type Shape = keyof typeof AREA;
+
+const clamp01 = (value: number): number => Math.min(Math.max(value, 0), 1);
+
+// Ink inside a cell of size 1, for a dot of half-size `size`.
+function inkInCell(size: number, shape: Shape): number {
+  const spill = Math.max(size - 0.5, 0);
+  if (shape === "square") return Math.min(2 * size, 1) ** 2;
+  if (shape === "diamond") return 2 * size ** 2 - 4 * spill ** 2;
+  if (spill === 0) return Math.PI * size ** 2;
+  const theta = Math.acos(0.5 / size);
+  const cap = size ** 2 * theta - 0.5 * Math.sqrt(size ** 2 - 0.25);
+  return Math.PI * size ** 2 - 4 * cap;
+}
+
+function dotSize(coverage: number, cell: number, shape: Shape): number {
+  const c = clamp01(coverage);
+  const touch = AREA[shape] / 4; // [!fig knee]
+  if (c <= touch) return cell * Math.sqrt(c / AREA[shape]); // [!fig sqrt]
+  let low = 0.5;
+  let high = FULL[shape];
+  for (let step = 0; step < 24; step++) {
+    const mid = (low + high) / 2;
+    if (inkInCell(mid, shape) < c) low = mid; // [!fig overlap]
+    else high = mid;
+  }
+  return cell * high;
+}
+```
+
+This assumes neighbouring dots are about the same size, which holds for flat
+tones and for images without hard edges at the scale of a cell.
+
+<ToneFigure client:visible />
+
+## Rotating the grid
+
+Screens are usually rotated, because a tilted grid is less noticeable than one
+lined up with the edges of the page. 45° is the classic angle for a single ink.
+Generate positions in the grid's own coordinates, then turn them around the
+centre of the canvas.
+
+After turning, the grid still has to reach the corners of the canvas. Half the
+diagonal covers every angle, plus one cell for dots centred just outside the
+edge that still spill in:
+
+```ts fig=halftone
+function* lattice(grid: Grid, jitter = 0): Generator<Dot> {
+  const { width, height, cell, angle } = grid;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const reach = Math.hypot(width, height) / 2 + cell; // [!fig reach]
+  const n = Math.ceil(reach / cell);
+  for (let i = -n; i <= n; i++) {
+    for (let j = -n; j <= n; j++) {
+      const u = (i + jitter * hash(i, j)) * cell;
+      const v = (j + jitter * hash(j, i)) * cell;
+      const x = width / 2 + u * cos - v * sin;
+      const y = height / 2 + u * sin + v * cos;
+      if (x < -cell || x > width + cell) continue;
+      if (y < -cell || y > height + cell) continue;
+      yield { x, y, i, j };
+    }
+  }
+}
+
+interface Grid {
+  width: number;
+  height: number;
+  cell: number;
+  angle: number;
+  shape: Shape;
+}
+
+interface Dot {
+  x: number;
+  y: number;
+  i: number;
+  j: number;
+}
+```
+
+If you want the grid to look less mechanical, take the jitter from a hash of the
+grid position, never from `Math.random()`. The same dot then lands in the same
+place on every redraw, so an animated tone doesn't shimmer:
+
+```ts
+// Deterministic noise in [-0.5, 0.5) for a grid position.
+function hash(i: number, j: number): number {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 2 ** 32 - 0.5;
+}
+```
+
+Keep it small. Jittered dots start overlapping before the touch point, so the
+dark end loses ink: with 0.2 cells of jitter, a solid screen of squares covers
+93% of the canvas.
+
+Squares and diamonds have to turn with the grid, or they stop tiling it. Every
+dot goes into one path, which is filled once:
+
+```ts
+function traceDot(
+  path: CanvasPath,
+  { shape, angle }: Grid,
+  { x, y }: Dot,
+  size: number,
+): void {
+  if (shape === "circle") {
+    path.moveTo(x + size, y);
+    path.arc(x, y, size, 0, 2 * Math.PI);
+    return;
+  }
+  const corner = shape === "square" ? size * Math.SQRT2 : size;
+  const start = shape === "square" ? angle + Math.PI / 4 : angle;
+  for (let k = 0; k < 4; k++) {
+    const a = start + (k * Math.PI) / 2;
+    const px = x + corner * Math.cos(a);
+    const py = y + corner * Math.sin(a);
+    if (k === 0) path.moveTo(px, py);
+    else path.lineTo(px, py);
+  }
+  path.closePath();
+}
+
+function drawHalftone(
+  ctx: CanvasRenderingContext2D,
+  grid: Grid,
+  coverageAt: (x: number, y: number) => number,
+): void {
+  ctx.beginPath();
+  for (const dot of lattice(grid)) {
+    const size = dotSize(coverageAt(dot.x, dot.y), grid.cell, grid.shape);
+    if (size > 0) traceDot(ctx, grid, dot, size);
+  }
+  ctx.fill();
+}
+```
+
+All dots wind the same way, so where they overlap the default nonzero fill rule
+fills the union once.
+
+## Measuring what you drew
+
+To check a renderer, draw the ink at full opacity on a transparent canvas and
+average the alpha channel. Antialiased edges count by how much of each pixel
+they cover:
+
+```ts
+function measureInk(ctx: CanvasRenderingContext2D): number {
+  const { width, height } = ctx.canvas;
+  const { data } = ctx.getImageData(0, 0, width, height);
+  let ink = 0;
+  for (let k = 3; k < data.length; k += 4) ink += data[k] ?? 0;
+  return ink / 255 / (width * height);
+}
+```
+
+Run it across the whole range of coverages and compare the result with the
+diagonal. With the code above and 40 device pixels per cell, circles stay within
+half a point of it. At 10 pixels per cell, Chrome's antialiasing moves the
+result by up to two points either way. That error belongs to the rasterizer, not
+the sizing, and it shrinks as the dots get more pixels.
+
+## Images
+
+An image gives you a tone per pixel, but pixel values aren't light. sRGB bytes
+are gamma-encoded: a byte of 128 is about 22% of the light of 255, not 50%.
+Decode each channel to linear light first, then weight the channels with the
+Rec. 709 coefficients to get luminance:
+
+```ts
+function toLinear(value: number): number {
+  if (value <= 0.04045) return value / 12.92;
+  return ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function lightOf(pixels: Uint8ClampedArray, k: number): number {
+  const [r = 0, g = 0, b = 0, a = 0] = pixels.subarray(4 * k, 4 * k + 4);
+  const light =
+    0.2126 * toLinear(r / 255) +
+    0.7152 * toLinear(g / 255) +
+    0.0722 * toLinear(b / 255);
+  return light * (a / 255);
+}
+```
+
+With light ink on dark paper, luminance is the coverage. With dark ink on white
+paper, use one minus it.
+
+One sample per cell is enough, and the canvas can produce them for you: draw the
+image at one pixel per cell and read those pixels back.
+
+```ts
+interface Cells {
+  cols: number;
+  rows: number;
+  pixels: Uint8ClampedArray;
+}
+
+function sampleCells(source: CanvasImageSource, grid: Grid): Cells {
+  const cols = Math.ceil(grid.width / grid.cell);
+  const rows = Math.ceil(grid.height / grid.cell);
+  const ctx = new OffscreenCanvas(cols, rows).getContext("2d", {
+    willReadFrequently: true,
+  });
+  if (!ctx) throw new Error("2D canvas is not available");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, cols, rows);
+  return { cols, rows, pixels: ctx.getImageData(0, 0, cols, rows).data };
+}
+
+function cellAt(cells: Cells, grid: Grid, x: number, y: number): number {
+  const col = Math.floor((x / grid.width) * cells.cols);
+  const row = Math.floor((y / grid.height) * cells.rows);
+  const c = Math.min(Math.max(col, 0), cells.cols - 1);
+  const r = Math.min(Math.max(row, 0), cells.rows - 1);
+  return r * cells.cols + c;
+}
+
+const grid: Grid = { width, height, cell, angle, shape: "circle" };
+const cells = sampleCells(image, grid);
+
+drawHalftone(ctx, grid, (x, y) =>
+  lightOf(cells.pixels, cellAt(cells, grid, x, y)),
+);
+```
+
+Set `imageSmoothingQuality` before drawing. At the default, `"low"`, Chrome
+samples the image instead of averaging it, so detail smaller than a cell is
+picked up or skipped by chance: stripes three pixels wide, drawn at an eighth
+of the size, come out as cells of pure black and pure white. At `"medium"` or
+`"high"` each cell is a proper average.
+
+It's an average of encoded values, though. A cell of fine black and white detail
+reads as 127, which is 21% light rather than 50%, so edges and texture come out
+slightly dark. On the sample scene that costs about 0.7 points of a 17.4%
+average. If it matters, decode every pixel and average the light per cell
+yourself.
+
+<ImageFigure client:visible />
+
+## Things that go wrong in a first version
+
+<Pitfalls>
+  <ToneFigure client:visible compact slot="figure" />
+
+  <Pitfall title="Radius proportional to coverage" figure="halftone" flag="linear-radius">
+    The obvious first version scales the radius with the tone:
+    `coverage * cell / 2`. Area grows with the square of the radius, so every
+    tone between the ends gets too little ink. Asking for 25% gives about 5%,
+    50% gives about 20%, and full coverage stops at 78.5%, because the largest
+    dot only just touches its neighbours.
+  </Pitfall>
+
+  <Pitfall title="Growing linearly once dots touch" figure="halftone" flag="linear-blend">
+    A common way to handle the overlap is to keep the square root up to the touch
+    point, then grow the size in a straight line to the full size. It's
+    continuous and reaches solid ink at 100%, but overlapping dots cover the cell
+    faster than a straight line accounts for, so the dark end gets too much ink.
+    Circles overshoot by up to 6 points around 88%, diamonds by 12.5 points at
+    75%. Solving for the clipped area removes the bump.
+  </Pitfall>
+
+  <Pitfall title="Shapes that don't turn with the grid" figure="halftone" flag="unrotated">
+    Rotating the dot positions but drawing squares lined up with the canvas
+    looks fine in light tones. On a 45° grid, though, a square lined up with the
+    canvas is a diamond as far as the grid is concerned. The squares start
+    overlapping at 50%, and a screen asked for 100% still leaves 17% of the
+    canvas bare. Pass the angle to the shape.
+  </Pitfall>
+
+  <Pitfall title="A grid that stops at the edges" figure="halftone" flag="no-diagonal">
+    A grid sized to the canvas before it's rotated no longer covers the canvas
+    after. The corners stay bare, and the larger the angle up to 45°, the more is
+    missing: about an eighth of a square canvas at 45°. Size the grid from half
+    the diagonal.
+  </Pitfall>
+
+  <Pitfall title="One path without moveTo" figure="halftone" flag="no-moveto">
+    `arc` and `lineTo` continue the current subpath, so without a `moveTo` before
+    each dot the path runs a straight line from the end of one dot to the start of
+    the next, and a long one back at the end of every row of the grid. Filled, those
+    lines enclose bands between the rows, and where a band crosses a dot the
+    winding cancels and cuts a hole. `rect` is the exception: it always starts a
+    new subpath.
+  </Pitfall>
+
+  <Pitfall title="Luminance from encoded bytes" figure="halftone" flag="gamma">
+    Applying the Rec. 709 weights straight to the bytes treats encoded values as
+    light, and midtones come out much too light. A pixel at 50% should get 21%
+    coverage and gets 50%, and the worst case is 29 points too much, near 53%. A
+    gamma of 1.4 on the result looks like a reasonable correction but still
+    leaves up to 17 points. Decode with the sRGB curve before weighting.
+  </Pitfall>
+</Pitfalls>

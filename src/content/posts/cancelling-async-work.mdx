@@ -1,0 +1,339 @@
+---
+title: "Cancelling async work: switch, drop, queue, parallel"
+short: "Cancellation"
+date: 2026-03-15
+summary: "When an async handler fires again before its last run has finished, something has to give. Four rules for what happens next, and the small guard that makes cancelling safe."
+tags: [typescript, async]
+draft: false
+---
+
+import CancelModesFigure from "../../figures/cancel-modes/CancelModesFigure.tsx";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+import Pitfall from "../../components/post/Pitfall.astro";
+
+A search box sends a request on every keystroke. The responses come back in
+whatever order the server finishes them, so the list on screen can belong to a
+query the user typed three letters ago. The same thing happens anywhere an event
+starts async work: a save button, a refresh, a draft that syncs while you type.
+
+The fix is to decide, for each handler, what happens when it's triggered while
+an earlier run is still going. There are four useful answers:
+
+- **switch**: abort the running one and start the new one.
+- **drop**: ignore the new trigger until the running one is done.
+- **queue**: run them one after another, in the order they came in.
+- **parallel**: start the new one and let both finish.
+
+Each of these is a few lines. Most of the work is in cancelling properly.
+
+## One registration, its own state
+
+A handler is registered once, with a mode, and keeps everything about its runs
+to itself:
+
+```ts
+export type Mode = "switch" | "drop" | "queue" | "parallel";
+
+export interface Run<S> {
+  readonly signal: AbortSignal;
+  write(patch: Partial<S>): void;
+}
+
+export type Handler<P, S> = (payload: P, run: Run<S>) => Promise<void>;
+```
+
+Inside the registry, each registration is an `Effect`:
+
+```ts
+interface Effect<S> {
+  readonly event: string;
+  readonly mode: Mode;
+  readonly debounce: number;
+  readonly handle: (payload: unknown, run: Run<S>) => Promise<void>;
+  readonly write: (patch: Partial<S>) => void;
+  readonly clock: Clock;
+  readonly onError: (error: unknown) => void;
+  readonly runs: Set<AbortController>;
+  queue: Promise<void>;
+  pending: number | undefined;
+}
+```
+
+`runs` holds one `AbortController` for every run that hasn't finished. `queue`
+is the promise the next queued run waits for. `pending` is a debounce timer.
+`clock` is just `setTimeout` and `clearTimeout` behind an interface, so tests
+can run the same code on fake time.
+
+The handler never gets the store's `write` directly. It gets a `Run`, with a
+signal and a `write` of its own.
+
+## Starting a run
+
+```ts fig=cancel-modes
+function abortAll<S>(effect: Effect<S>): void {
+  for (const controller of effect.runs) controller.abort();
+  effect.runs.clear();
+}
+
+function start<S>(effect: Effect<S>, payload: unknown): void {
+  if (effect.mode === "switch") abortAll(effect); // [!fig switch]
+  if (effect.mode === "drop" && effect.runs.size > 0) return; // [!fig drop]
+
+  const controller = new AbortController();
+  effect.runs.add(controller);
+
+  if (effect.mode === "queue") {
+    effect.queue = effect.queue.then(() => run(effect, payload, controller)); // [!fig queue]
+  } else {
+    void run(effect, payload, controller); // [!fig parallel]
+  }
+}
+```
+
+<CancelModesFigure client:visible />
+
+The modes are all here. `switch` aborts whatever is running and then starts like
+`parallel`. `drop` returns early if anything is running. `queue` chains the run
+onto the end of the previous one. `parallel` does nothing special at all.
+
+The controller is created as soon as the trigger is accepted, before a queued run
+gets its turn. That way a run still waiting in the queue can be cancelled too.
+
+## A write that checks the signal
+
+```ts fig=cancel-modes
+async function run<S>(effect: Effect<S>, payload: unknown, controller: AbortController): Promise<void> {
+  const { signal } = controller;
+  const write = (patch: Partial<S>) => {
+    if (!signal.aborted) effect.write(patch); // [!fig guard]
+  };
+  try {
+    if (!signal.aborted) await effect.handle(payload, { signal, write });
+  } catch (error) {
+    if (!signal.aborted) queueMicrotask(() => effect.onError(error));
+  } finally {
+    effect.runs.delete(controller);
+  }
+}
+```
+
+Aborting a controller doesn't stop any code. It sets a flag and fires an event.
+Passing the signal to `fetch` cancels the request, which is good, but plenty of
+things a handler awaits don't take a signal: a cache, an SDK call, a parser
+running in a worker. When those resolve, the handler carries on from its `await`
+as if nothing happened.
+
+So the check lives in `write`. An aborted run can keep running for as long as it
+likes, but it can't change anything. Every handler gets this for free, and nobody
+has to remember to check `signal.aborted` after each `await`.
+
+The `catch` is part of the same idea. Errors from an aborted run are expected and
+dropped. Anything else goes to `onError` on a microtask of its own, so even an
+`onError` that throws can't make `run` reject. Because `run` never rejects, the
+queue never breaks.
+
+A common fix for the search box alone is a counter: bump it before each request
+and ignore any response whose number is out of date. That covers `switch` and
+nothing else. It doesn't cancel the request, it has no answer for `drop` or
+`queue`, and every handler has to repeat it. A controller per run does the same
+job for all four modes, and its signal can go to `fetch` as well.
+
+## Debounce and cancel
+
+A debounce timer is part of the registration's state, so cancelling has to clear
+it too:
+
+```ts fig=cancel-modes
+function schedule<S>(effect: Effect<S>, payload: unknown): void {
+  if (effect.debounce <= 0) {
+    start(effect, payload);
+    return;
+  }
+  effect.clock.clearTimeout(effect.pending);
+  if (effect.mode === "switch") abortAll(effect);
+  effect.pending = effect.clock.setTimeout(() => { // [!fig debounce]
+    effect.pending = undefined;
+    start(effect, payload);
+  }, effect.debounce);
+}
+
+function cancel<S>(effect: Effect<S>): void {
+  effect.clock.clearTimeout(effect.pending); // [!fig debounce]
+  effect.pending = undefined;
+  abortAll(effect);
+}
+```
+
+In `switch` mode the running request is aborted when the trigger arrives, not
+when the debounce ends. As soon as the input changes, the old result is out of
+date, so there's no reason to let it land during the wait.
+
+## Wiring it to events
+
+The registry is a set of registrations and two functions:
+
+```ts
+const rethrow = (error: unknown) => {
+  throw error;
+};
+
+export function createEffects<E, S>(config: Config<S>): Effects<E, S> {
+  const effects = new Set<Effect<S>>();
+
+  return {
+    on<K extends keyof E & string>(event: K, handler: Handler<E[K], S>, options: Options = {}): Subscription {
+      const effect: Effect<S> = {
+        event,
+        mode: options.mode ?? "switch",
+        debounce: options.debounce ?? 0,
+        handle: (payload, run) => handler(payload as E[K], run),
+        write: config.write,
+        clock: config.clock ?? systemClock,
+        onError: config.onError ?? rethrow,
+        runs: new Set(),
+        queue: Promise.resolve(),
+        pending: undefined,
+      };
+      effects.add(effect);
+      return {
+        cancel: () => cancel(effect),
+        off: () => {
+          cancel(effect);
+          effects.delete(effect);
+        },
+      };
+    },
+    emit<K extends keyof E & string>(event: K, payload: E[K]): void {
+      for (const effect of effects) if (effect.event === event) schedule(effect, payload);
+    },
+  };
+}
+```
+
+`Config` holds the store's `write`, an optional clock and an error handler.
+Without a handler, errors are rethrown and show up like any other uncaught error.
+Using it looks like this:
+
+```ts
+interface Events {
+  search: string;
+}
+
+interface State {
+  results: string[];
+}
+
+const effects = createEffects<Events, State>({ write: (patch) => store.setState(patch) });
+
+const searchFor: Handler<string, State> = async (query, { signal, write }) => {
+  const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`, { signal });
+  write({ results: await response.json() });
+};
+
+const search = effects.on("search", searchFor, { debounce: 150 });
+
+input.addEventListener("input", () => {
+  if (input.value === "") {
+    search.cancel();
+    store.setState({ results: [] });
+  } else {
+    effects.emit("search", input.value);
+  }
+});
+```
+
+## Stopping when the caller goes away
+
+`cancel` and `off` are for the other reason to stop work: whatever asked for it
+is gone. In React, register inside an effect and remove the registration in its
+cleanup:
+
+```ts
+function useSearch(effects: Effects<Events, State>): void {
+  useEffect(() => {
+    const search = effects.on("search", searchFor, { debounce: 150 });
+    return () => search.off();
+  }, [effects]);
+}
+```
+
+When the component unmounts, `off` clears a pending debounce, aborts the request
+in flight, and stops a late response from writing to a screen that no longer
+shows it. Strict mode runs every effect twice in development, which makes a
+missing cleanup easy to spot: the first registration has to be gone before the
+second one starts.
+
+## Picking a mode
+
+**switch** is for anything where only the latest input matters: search, filters,
+loading the page someone just clicked on. It should be the default.
+
+**drop** is for actions that must not run twice at once: a submit button, a
+manual refresh, a payment. A double click turns into one request.
+
+**queue** is for work where every trigger counts and order matters: saving edits
+one after another, or sending chat messages.
+
+**parallel** is for runs that don't affect each other, like uploading several
+files. As a default it's a trap, because it doesn't mean "the last request wins".
+It means "the last response wins", and the last response is often the slowest
+one, not the newest.
+
+## Things that go wrong in a first version
+
+<Pitfalls>
+  <CancelModesFigure client:visible compact flags slot="figure" />
+
+  <Pitfall title="An aborted run still writes" figure="cancel-modes" flag="unguarded">
+    Aborting doesn't stop code that's already waiting. If the handler awaits
+    something that ignores the signal, it wakes up later and writes as if it had
+    never been cancelled. In a search box, a slow response for an old query lands
+    after the fresh one and replaces it. Checking `signal.aborted` inside each
+    handler works until someone forgets. Put the check in the `write` the handler
+    receives.
+  </Pitfall>
+
+  <Pitfall title="Cancelling leaves the debounce timer running" figure="cancel-modes" flag="debounce">
+    A trigger that's still waiting out its debounce hasn't started a run, so
+    aborting the runs doesn't touch it. If `cancel` doesn't clear the timer, the
+    handler fires after it was cancelled: the user clears the box, and results for
+    the old query show up a moment later.
+  </Pitfall>
+
+  <Pitfall title="Run state keyed by event name" figure="cancel-modes" flag="by-name">
+    `emit` only knows the event name, so a `Map` from name to controllers and
+    timer looks natural. Then two handlers on the same event share one timer and
+    one set of controllers. Each trigger's debounce replaces the other handler's
+    timer, so only one of them ever runs. A `switch` handler aborts its sibling's
+    runs, and cancelling one cancels both. Keep the state on the registration.
+  </Pitfall>
+
+  <Pitfall title="Defaulting to parallel" figure="cancel-modes" flag="parallel-default">
+    It's the mode that needs no code, so it's tempting to fall back to it. Then
+    any handler registered without a mode lets responses land in the order the
+    server finishes them, and the slowest one wins. Make `switch` the default,
+    and make anyone who wants `parallel` ask for it.
+  </Pitfall>
+
+  <Pitfall title="A failed run jams the queue" figure="cancel-modes" flag="jam">
+    `queue.then(next)` only calls `next` if `queue` fulfilled. If one run
+    rejects, the queue becomes a rejected promise, and every run chained after it
+    is skipped. The queue never recovers, and the only sign is the first error.
+    `run` has to catch everything so the chain always fulfills.
+  </Pitfall>
+
+  <Pitfall title="Cancelling a queue only stops the current run" figure="cancel-modes" flag="queue-leak">
+    If the controller is created when a queued run gets its turn, the runs still
+    waiting don't have one yet. `cancel` aborts the run in progress, and the next
+    one starts straight after and writes. Create the controller when the trigger
+    is accepted, and skip the run if it was aborted before it began.
+  </Pitfall>
+</Pitfalls>
+
+## The same idea elsewhere
+
+RxJS has these four as operators: `switchMap`, `exhaustMap`, `concatMap` and
+`mergeMap`. Redux-Saga has `takeLatest`, `takeLeading` and `takeEvery`, and
+ember-concurrency calls them `restartable`, `drop`, `enqueue` and plain tasks.
+They all leave the same question to you: what may an aborted run still do. The
+answer that holds up is nothing. It can finish, but it can't write.

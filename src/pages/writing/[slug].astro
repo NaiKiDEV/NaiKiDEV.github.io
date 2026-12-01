@@ -2,6 +2,7 @@
 import type { GetStaticPaths } from "astro";
 import { render } from "astro:content";
 import Reading from "../../layouts/Reading.astro";
+import CodeLinks from "../../components/post/CodeLinks.astro";
 import { url } from "../../lib/url";
 import { SITE } from "../../data/site";
 import { formatDate, getPosts, type Post } from "../../lib/content";
@@ -40,4 +41,5 @@ const { Content } = await render(post);
       <a href={url("/rss.xml")}>RSS</a>
     </footer>
   </article>
+  <CodeLinks />
 </Reading>

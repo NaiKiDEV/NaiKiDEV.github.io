@@ -1,0 +1,228 @@
+---
+title: "Finding every city within a radius"
+short: "Radius search"
+date: 2026-10-25
+summary: "A radius search over a list of places: a cheap latitude and longitude box to throw most rows away, then an exact great-circle check. The box is short, and it's where the bugs are."
+tags: [geo, typescript, algorithms]
+draft: false
+---
+
+import SphereFigure from "../../figures/sphere-search/SphereFigure.tsx";
+import Pitfall from "../../components/post/Pitfall.astro";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+
+You have a list of places, each with a latitude, a longitude and a population,
+and you want every place within R km of a point. GeoNames' cities5000 file,
+towns of more than 5,000 people plus regional seats, has about 69,000 rows.
+Working out the great-circle distance to each of them is fine once. It's less fine on every move of a map pin,
+on a phone.
+
+The usual answer is two passes. A rectangle in latitude and longitude throws
+most rows away with four comparisons each, and an exact distance check runs on
+whatever is left. Both passes are short. Nearly all the bugs are in the
+rectangle.
+
+## Distance on a sphere
+
+The haversine formula gives the great-circle distance between two points on a
+sphere. With the Earth's mean radius of 6,371 km:
+
+```ts fig=sphere
+const EARTH_RADIUS_KM = 6371;
+const RAD = Math.PI / 180;
+
+function haversineKm(a: LatLon, b: LatLon): number {
+  const dLat = (b.lat - a.lat) * RAD;
+  const dLon = (b.lon - a.lon) * RAD;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h))); // [!fig cap]
+}
+```
+
+The real Earth is slightly flattened, so this can be off by up to about 0.5%.
+For "places near me" that doesn't matter. The `Math.min(1, …)` is there because
+rounding can push the value a hair above 1, and `Math.asin` of anything above 1
+is `NaN`.
+
+## A box around the circle
+
+Every point within R km of the origin lies on a spherical cap: a circle drawn on
+the globe. The pre-filter needs the smallest latitude and longitude ranges that
+contain that cap.
+
+Latitude is easy. A degree of latitude is about 111.2 km everywhere, so the cap
+reaches R / Rₑ radians north and south of the origin.
+
+Longitude is where it goes wrong. Meridians meet at the poles, so a degree of
+longitude covers 111.2 × cos(lat) km, and the obvious move is to divide R by that
+at the origin's latitude. That measures R along the origin's own parallel. The
+cap reaches furthest east and west at a higher latitude, where degrees of
+longitude are shorter, so the box comes out too narrow. The exact half-width is:
+
+> Δλ = asin(sin(R / Rₑ) / cos lat₀)
+
+The widest point sits at latitude asin(sin lat₀ / cos(R / Rₑ)). From London with
+R = 3,000 km that is about 61.4° N, ten degrees north of London, and the naive
+formula gives ±43.3° where the true extent is ±46.8°. Those 3.5° are not a rounding error. Nizhny Novgorod, a city of
+1.2 million people 2,887 km from London, falls outside the naive box. So does
+Kotlas, at 2,999 km, right where the cap is widest. From Helsinki the two numbers
+are ±54.2° and ±65.8°.
+
+```ts fig=sphere
+interface Box {
+  minLat: number;
+  maxLat: number;
+  dLon: number; // half-width in degrees, either side of the origin
+}
+
+function boundingBox(origin: LatLon, radiusKm: number): Box {
+  const r = radiusKm / EARTH_RADIUS_KM; // angular radius in radians
+  const minLat = origin.lat - r / RAD; // [!fig lat]
+  const maxLat = origin.lat + r / RAD; // [!fig lat]
+
+  if (maxLat >= 90 || minLat <= -90) { // [!fig pole]
+    return { minLat: Math.max(minLat, -90), maxLat: Math.min(maxLat, 90), dLon: 180 }; // [!fig pole]
+  }
+
+  const dLon = Math.asin(Math.sin(r) / Math.cos(origin.lat * RAD)) / RAD; // [!fig lon]
+  return { minLat, maxLat, dLon };
+}
+```
+
+The pole branch matters. If the cap reaches past a pole, every longitude near
+that pole is inside it, so the box becomes a band that goes all the way round and
+runs up to the pole. That is also exactly the case where sin(R / Rₑ) is larger
+than cos lat₀, and the `asin` has no answer.
+
+## Comparing longitudes
+
+Longitudes wrap at ±180°. A place at 179° E and one at 179° W are 2° apart, not
+358°, so the difference has to go the short way round:
+
+```ts fig=sphere
+function lonGap(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360; // [!fig wrap]
+  return d > 180 ? 360 - d : d; // [!fig wrap]
+}
+
+function inBox(box: Box, origin: LatLon, p: LatLon): boolean {
+  return p.lat >= box.minLat && p.lat <= box.maxLat && lonGap(p.lon, origin.lon) <= box.dLon; // [!fig box]
+}
+```
+
+## Both passes
+
+```ts fig=sphere
+function placesWithin(places: readonly Place[], origin: LatLon, radiusKm: number): Hit[] {
+  const box = boundingBox(origin, radiusKm);
+  const hits: Hit[] = [];
+  for (const place of places) {
+    if (!inBox(box, origin, place)) continue; // [!fig box]
+    const distanceKm = haversineKm(origin, place); // [!fig cap]
+    if (distanceKm <= radiusKm) hits.push({ place, distanceKm }); // [!fig cap]
+  }
+  return hits;
+}
+```
+
+The box is only a pre-filter. Its corners are always outside the circle, so the
+exact check has to stay. What the box buys is how rarely that check runs. From
+London at 1,000 km it keeps about 10,800 of the 69,000 places, and 9,500 of those
+turn out to be within range.
+
+<SphereFigure client:visible />
+
+A linear scan behind a box is plenty for tens of thousands of rows. For millions,
+or many queries a second, put a spatial index in front: geohash prefixes, S2
+cells or an R-tree. The shape stays the same. Something coarse narrows the rows
+down, and the haversine check decides.
+
+The same box works in a database. `lat BETWEEN ? AND ?` can use an ordinary
+index, and the longitude test becomes a second range, or two ranges joined with
+`OR` when the box crosses ±180°. The haversine check then runs on whatever the
+index hands back, in SQL or in your own code.
+
+## Keeping a limit
+
+Often you can't use every result. Each place might need a second request, a
+route or a price, and you can afford thirty of those, not three thousand.
+
+The obvious cut is the thirty largest places. Around a big city that gives you
+the city, its neighbours and its suburbs, and whole directions get nothing. It
+works better to spread the picks: split the circle into sectors by bearing and
+rings by distance, sort each cell by population, and take one place from each
+cell in turn.
+
+```ts
+function spreadPick(hits: readonly Hit[], origin: LatLon, radiusKm: number, limit: number): Hit[] {
+  const cells = new Map<string, Hit[]>();
+  for (const hit of hits) {
+    const sector = Math.floor(bearingDeg(origin, hit.place) / 45);
+    // squared, so the three rings cover roughly equal areas
+    const ring = Math.min(2, Math.floor((hit.distanceKm / radiusKm) ** 2 * 3));
+    const key = `${sector}:${ring}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(hit);
+    else cells.set(key, [hit]);
+  }
+
+  const queues = [...cells.values()]
+    .map((cell) => cell.toSorted((a, b) => b.place.population - a.place.population))
+    .toSorted((a, b) => b[0].place.population - a[0].place.population);
+
+  const picked: Hit[] = [];
+  for (let round = 0; picked.length < limit; round++) {
+    const next = queues.filter((queue) => round < queue.length).map((queue) => queue[round]);
+    if (next.length === 0) break;
+    picked.push(...next.slice(0, limit - picked.length));
+  }
+  return picked;
+}
+```
+
+`bearingDeg` is the usual initial-bearing formula, in degrees clockwise from
+north. The queues are ordered by their largest place, so the list still starts
+with the city everyone expects.
+
+## Things that go wrong in a first version
+
+<Pitfalls>
+  <SphereFigure client:visible compact slot="figure" />
+  <Pitfall title="Sizing the longitude range at the origin" figure="sphere" flag="narrow-box">
+    `radiusKm / (111.2 * Math.cos(origin.lat * RAD))` looks right, and it passes a
+    test with a town 50 km away. The places it drops sit at the east and west edges of the circle, so a
+    small radius or a spot check rarely shows the gap. From London at 3,000 km it
+    loses 71 places, Nizhny Novgorod among them.
+  </Pitfall>
+  <Pitfall title="Subtracting longitudes" figure="sphere" flag="no-wrap">
+    `Math.abs(p.lon - origin.lon)` works everywhere except near the antimeridian.
+    From Suva in Fiji, Tonga and Samoa are less than 1,200 km east, at longitudes
+    between -176° and -171°, and the plain difference puts them more than 350°
+    away. The box quietly stops at 180°.
+  </Pitfall>
+  <Pitfall title="Forgetting the poles" figure="sphere" flag="pole">
+    Without the pole branch, a cap that reaches past a pole sends a value above 1
+    into `Math.asin`, which returns `NaN`. Every comparison with `NaN` is false,
+    so the box rejects every row. From Murmansk at 2,500 km the search returns
+    nothing instead of about 9,000 places. Clamping the argument to 1 hides the
+    `NaN` but still gives ±90° where the answer is the whole circle.
+  </Pitfall>
+  <Pitfall title="Taking the top N by population" figure="sphere" flag="first-n">
+    Filtering, sorting by population and slicing is one line, and the results
+    pile up where people do. From London at 1,000 km, the thirty largest include
+    Cologne, Düsseldorf, Essen and Dortmund, four cities within about 75 km of
+    each other, and nothing in western France or north of Edinburgh.
+  </Pitfall>
+  <Pitfall title="Caching on raw coordinates">
+    GPS fixes move by a few metres every time. If the cache key is the raw
+    latitude and longitude, every fix is a new key and every key repeats the same
+    request. Snap the origin to a grid first, with
+    `Math.round(lat / 0.01) * 0.01`, which is about 1.1 km, and run the search
+    from the snapped point so the key and the results agree. A device sitting on
+    a cell edge will still flip now and then, but rarely.
+  </Pitfall>
+</Pitfalls>
+
+Place data from [GeoNames](https://www.geonames.org/), CC-BY 4.0.
