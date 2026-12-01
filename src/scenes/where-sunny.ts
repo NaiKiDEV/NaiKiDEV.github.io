@@ -39,7 +39,6 @@ export const scene: SceneSpec = {
       position: AT.sw,
       shape: swShape,
       labelAt: [-1.3, 2.4, 0.3],
-      inside: ["app shell", "map tiles", "cities.json"],
     },
     {
       id: "data",
@@ -51,13 +50,11 @@ export const scene: SceneSpec = {
       id: "core",
       position: AT.core,
       shape: coreShape,
-      inside: ["candidates", "scoring", "rank", "explain", "consensus", "outlook", "trip", "marine"],
     },
     {
       id: "hooks",
       position: AT.hooks,
       shape: hooksShape,
-      inside: ["useSunnyPlaces", "usePlaceForecast", "useTripPlan", "useDriveRoute"],
     },
     {
       id: "cache",
@@ -70,7 +67,6 @@ export const scene: SceneSpec = {
       external: true,
       shape: meteoShape,
       labelAt: [2.2, 0.35, 0.5],
-      inside: ["forecast", "air quality", "marine", "archive", "geocoding"],
     },
   ],
   flows: [
@@ -82,7 +78,6 @@ export const scene: SceneSpec = {
       path: [world("data", CITIES_OUT), [-4.6, 1.5, -10.3], [-3.3, 1.95, -10.8], world("core", CORE_PORTS.intake)],
       rate: 0.8,
       speed: 2.0,
-      label: "cities.json",
     },
     {
       id: "batches",
@@ -93,7 +88,6 @@ export const scene: SceneSpec = {
       rate: 0.35,
       burst: 4,
       speed: 3.0,
-      label: "100 places a request",
     },
     {
       id: "forecasts",
@@ -103,7 +97,6 @@ export const scene: SceneSpec = {
       path: [port(0.08), [-2.0, 3.5, -12.5], [-1.3, 2.7, -11.3], world("core", CORE_PORTS.forecasts)],
       rate: 1.4,
       speed: 2.6,
-      label: "forecasts",
     },
     {
       id: "score",
@@ -122,7 +115,6 @@ export const scene: SceneSpec = {
       path: [world("hooks", HOOKS_PORTS.persist), [6.1, 0.55, -10.1], world("cache", CACHE_IN)],
       rate: 0.6,
       speed: 1.6,
-      label: "saved queries",
     },
     {
       id: "ask",
@@ -141,7 +133,6 @@ export const scene: SceneSpec = {
       path: [world("core", CORE_PORTS.ranked), [-1.4, 1.6, -7.6], [-0.7, 2.4, -4.2], [0, 1.2, 0]],
       rate: 0.9,
       speed: 3.0,
-      label: "ranked places",
     },
     {
       id: "offline",

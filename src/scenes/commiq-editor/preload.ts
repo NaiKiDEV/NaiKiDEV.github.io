@@ -103,14 +103,12 @@ function faceMarks(): number[] {
 }
 
 function build(kit: Kit): CustomBuild {
-  const [, h, d] = WALL;
+  const [, h] = WALL;
   kit.solid(wallGeometry(), { tone: 0.5 });
   kit.solid(rimGeometry(), { tone: 0.72 });
   kit.solid(plateGeometry(), { tone: 0.78 });
   kit.solid(socketGeometry(), { tone: 0.06, noEdges: true, castShadow: false });
   kit.lines(faceMarks(), { opacity: 0.6 });
-  const names = ["terminal", "browser", "db", "http", "docker", "k8s", "ssh", "boards"];
-  names.forEach((name, i) => kit.inside(name, [0, h * (0.15 + (0.7 * i) / (names.length - 1)), d / 2]));
   return { top: h };
 }
 

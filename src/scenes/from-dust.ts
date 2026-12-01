@@ -23,48 +23,41 @@ export const scene: SceneSpec = {
       position: AT.ui,
       shape: uiShape,
       labelAt: [-1.1, 2.55, 0],
-      inside: ["resources", "the chain: ×1 ×10 ×100 max", "synergy web", "doctrines", "collapse", "supernova"],
     },
     {
       id: "loop",
       position: AT.loop,
       shape: loopShape,
       labelAt: [-0.95, 1.95, 0],
-      inside: ["requestAnimationFrame", "100 ms accumulator", "tick(dt)"],
     },
     {
       id: "store",
       position: AT.store,
       shape: storeShape,
-      inside: ["mass", "counts ×14", "purchased ×14", "darkMatter", "owned upgrades"],
     },
     {
       id: "economy",
       position: AT.economy,
       shape: economyShape,
       labelAt: [0.3, 1.45, -0.75],
-      inside: ["advance()", "simulate(): 120 steps", "globalMultiplier()", "bulkCostOfTier()", "dmGainOf()"],
     },
     {
       id: "save",
       position: AT.save,
       shape: saveShape,
       labelAt: [-0.3, 1.55, 0],
-      inside: ["from-dust-save-v4", "{ __dec } replacer", "onRehydrateStorage"],
     },
     {
       id: "bus",
       position: AT.bus,
       shape: busShape,
       labelAt: [0, 1.75, 0],
-      inside: ["state", "build", "upgrade", "supernova", "collapse", "reset"],
     },
     {
       id: "scene",
       position: AT.scene,
       shape: orreryShape,
       labelAt: [0.4, 1.1, -1.5],
-      inside: ["WorldScene, alive guard", "mass core", "one orbit per tier", "Aether to Monad, locked", "Pixelate filter"],
     },
   ],
   flows: [
@@ -76,7 +69,6 @@ export const scene: SceneSpec = {
       path: route(at("ui", UI_ACTIONS), storePort("actions"), { lift: 0.35 }),
       rate: 0.7,
       speed: 2.2,
-      label: "actions",
     },
     {
       id: "tick",
@@ -86,7 +78,6 @@ export const scene: SceneSpec = {
       path: route(at("loop", LOOP_TICK), storePort("tick"), { lift: 0.3 }),
       rate: 10,
       speed: 3.4,
-      label: "tick every 100 ms",
     },
     {
       id: "advance",
@@ -96,7 +87,6 @@ export const scene: SceneSpec = {
       path: route(storePort("advance"), at("economy", ECONOMY_IN), { lift: 0.5, drop: 0.45 }),
       rate: 1.6,
       speed: 2.4,
-      label: "advance()",
     },
     {
       id: "persist",
@@ -106,7 +96,6 @@ export const scene: SceneSpec = {
       path: route(storePort("persist"), at("save", SAVE_IN), { lift: 0.5, drop: 0.45 }),
       rate: 1.2,
       speed: 2.4,
-      label: "persist",
     },
     {
       id: "rehydrate",
@@ -116,7 +105,6 @@ export const scene: SceneSpec = {
       path: route(at("save", SAVE_OUT), storePort("rehydrate"), { lift: 0.1, bend: -0.25 }),
       rate: 0.12,
       speed: 2.0,
-      label: "on load",
     },
     {
       id: "signals",
@@ -126,7 +114,6 @@ export const scene: SceneSpec = {
       path: route(storePort("signals"), at("bus", BUS_IN), { lift: 0.25 }),
       rate: 0.8,
       speed: 2.6,
-      label: "signals",
     },
     {
       id: "broadcast",
@@ -145,7 +132,6 @@ export const scene: SceneSpec = {
       path: route(at("scene", SCENE_READ), storePort("read"), { lift: 0.4, bend: -0.3 }),
       rate: 0.8,
       speed: 2.8,
-      label: "getState()",
     },
   ],
   chapters: [

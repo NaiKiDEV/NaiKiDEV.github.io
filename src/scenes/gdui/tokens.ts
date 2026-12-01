@@ -9,7 +9,6 @@ const INK_TONES = [
   [0.42, 0.5, 0.36, 0.72],
   [0.3, 0.62, 0.24, 0.8],
 ];
-const ROW_NAMES = ["colour", "type, notch", "motion, layers"];
 const BRIDGE = { x: -1.36, w: 0.34, h: 0.42, d: 0.9 };
 const INK_TOP = TRAY.h + POT.h - 0.05;
 const DIP = 0.12;
@@ -56,8 +55,6 @@ function wells(kit: Kit): Well[] {
       const lamp = kit.indicator([x, TRAY.h + POT.h + 0.06, z + POT.r * 0.7], { size: 0.045 });
       out.push({ ink, lamp, level: 0 });
     }
-    const [, z] = potAt(row, 0);
-    kit.inside(ROW_NAMES[row], [-TRAY.w / 2 + 0.05, TRAY.h + POT.h, z]);
   }
   kit.solid(merge(bodies), { tone: 0.66, edgeAngle: 40 });
   kit.lines(rings, { opacity: 0.6 });
@@ -67,7 +64,6 @@ function wells(kit: Kit): Well[] {
 function build(kit: Kit): CustomBuild {
   trayAndBridge(kit);
   const pots = wells(kit);
-  kit.inside("Tailwind bridge", [BRIDGE.x, BRIDGE.h + 0.1, 0]);
   const rand = seeded(5);
   const draw = (well: Well): void => {
     well.level = 1;

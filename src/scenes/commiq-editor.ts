@@ -32,13 +32,11 @@ export const scene: SceneSpec = {
       id: "panels",
       position: AT.panels,
       shape: panelsShape,
-      inside: ["terminal", "browser", "http", "db", "mock server", "boards", "whiteboard", "notes"],
     },
     {
       id: "stores",
       position: AT.stores,
       shape: storesShape,
-      inside: ["workspace", "terminal", "browser"],
     },
     {
       id: "xterm",
@@ -50,13 +48,11 @@ export const scene: SceneSpec = {
       position: AT.preload,
       shape: preloadShape,
       labelAt: [0, 3.85, 0],
-      inside: ["terminal", "browser", "db", "http", "docker", "k8s", "ssh", "boards"],
     },
     {
       id: "main",
       position: AT.main,
       shape: mainShape,
-      inside: ["docker", "whiteboard", "boards", "mock-server", "ssh", "k8s", "browser", "db"],
     },
     {
       id: "native",
@@ -81,7 +77,6 @@ export const scene: SceneSpec = {
       path: [[-3.95, 0.75, -2.0], [-3.75, 1.75, -1.1], world("stores", STORES_INTAKE)],
       rate: 1.2,
       speed: 2.0,
-      label: "commands",
     },
     {
       id: "ipc",
@@ -91,7 +86,6 @@ export const scene: SceneSpec = {
       path: [[-3.85, 0.78, 0.9], [-2.2, 1.05, 0.6], port("ipc"), [1.0, 1.15, 0.0], [1.72, 1.05, -0.3]],
       rate: 1.1,
       speed: 2.6,
-      label: "IPC",
     },
     {
       id: "pty",
@@ -101,7 +95,6 @@ export const scene: SceneSpec = {
       path: [world("native", NATIVE_PTY), [1.0, -0.38, 2.05], [0.62, 0.3, 2.35], port("pty"), [-1.15, 0.45, 2.7], world("xterm", XTERM_SOCKET)],
       rate: 36,
       speed: 3.2,
-      label: "terminal:data",
     },
     {
       id: "native-call",
@@ -120,7 +113,6 @@ export const scene: SceneSpec = {
       path: mcpRoute("mcp-in"),
       rate: 0.3,
       speed: 3.0,
-      label: "MCP over HTTP",
     },
     { id: "mcp-boards", from: "mcp", to: "main", kind: "event", path: mcpRoute("mcp-boards"), rate: 0.4, speed: 3.0 },
     { id: "mcp-whiteboard", from: "mcp", to: "main", kind: "event", path: mcpRoute("mcp-whiteboard"), rate: 0.3, speed: 3.0 },
@@ -132,7 +124,6 @@ export const scene: SceneSpec = {
       path: [[2.2, 1.93, -1.3], [1.0, 2.7, -1.9], port("push"), [-1.4, 2.45, -2.2], [-1.98, 2.1, -2.4]],
       rate: 0.8,
       speed: 3.0,
-      label: "pushed changes",
     },
     {
       id: "bounds",
@@ -142,7 +133,6 @@ export const scene: SceneSpec = {
       path: [[-1.98, 1.45, -2.4], [-1.3, 1.75, -1.45], port("bounds"), [0.9, 1.6, -0.9], [1.72, 1.35, -0.9]],
       rate: 0.45,
       speed: 2.4,
-      label: "browser:setBounds",
     },
   ],
   chapters: [

@@ -99,9 +99,6 @@ function build(kit: Kit): CustomBuild {
   const rowLamps: Lamp[] = Array.from({ length: ROWS }, (_, r) => kit.indicator([STACK.x - SHEET.w / 2 - 0.05, SHEET_TOP + 0.01, rowZ(r)], { size: 0.045 }));
   const syncLamp = kit.indicator([STAGE.x + SHEET.w / 2 - 0.08, TRAY.h + 0.06, -SHEET.d / 2 + 0.08], { size: 0.06 });
   const fileLamp = kit.indicator([STACK.x, SHEET_TOP + 0.03, SHEET.d / 2 - 0.05], { size: 0.06 });
-  kit.inside("profiles.json", [STACK.x, SHEET_TOP, SHEET.d / 2]);
-  kit.inside(".profiles-*.tmp", [STAGE.x, TRAY.h + 0.05, SHEET.d / 2]);
-  kit.inside("version", [DRUM.x, TRAY.h + DRUM.r * 2 + 0.05, DRUM.z]);
   const writer: Writer = { phase: "idle", t: 0, queued: false };
   profileControl.current = { highlight: (row) => rowLamps[row]?.pulse(1) };
   let reads = 0;

@@ -3,7 +3,7 @@ import type { CustomBuild, Kit, PieceShape } from "../../scene/types";
 import { boxAt, circleXZ, cylinderAt, dialPoint, merge } from "./draw";
 import { ASKED_SECONDS, BUDGET_SECONDS, DEADLINE_RATE, DIAL_SECONDS, UNIT_TOP } from "./layout";
 import { clock } from "./state";
-import { housing, knifeSwitch, SWITCH_INSIDE, type Lamp, type Switch } from "./unit";
+import { housing, knifeSwitch, type Lamp, type Switch } from "./unit";
 
 const SWITCH_AT = { x: -0.45, z: -0.05 };
 const DIAL = { x: 0.53, z: 0.0, r: 0.42 };
@@ -100,9 +100,6 @@ function buildBudget(kit: Kit): CustomBuild {
     timer.trip(now);
     timer.lamp.pulse(1);
   });
-  kit.inside("AbortController", SWITCH_INSIDE(SWITCH_AT.x, SWITCH_AT.z));
-  kit.inside("timer, 8 s", [DIAL.x, UNIT_TOP + 0.3, DIAL.z]);
-  kit.inside("parent listener", [0, 0.6, -1.15]);
   return { top: UNIT_TOP + 0.3 };
 }
 
@@ -119,9 +116,6 @@ function buildStep(kit: Kit): CustomBuild {
     timer.trip(now);
     timer.lamp.pulse(1);
   });
-  kit.inside("AbortController", SWITCH_INSIDE(SWITCH_AT.x, SWITCH_AT.z));
-  kit.inside("parent's deadline", [DIAL.x, UNIT_TOP + 0.3, DIAL.z]);
-  kit.inside("parent listener", [0, 0.6, -1.15]);
   return { top: UNIT_TOP + 0.3 };
 }
 

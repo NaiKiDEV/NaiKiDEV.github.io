@@ -75,9 +75,6 @@ function build(kit: Kit): CustomBuild {
     const up = since < 0.35 ? smooth(since / 0.35) : 1 - smooth((since - 0.9) / 0.5);
     key.position.y = KEY_AT[1] + LIFT * up;
   });
-  kit.inside("requestId key", [KEY_AT[0] + 0.15, TRAY_TOP + 0.34, KEY_AT[2]]);
-  kit.inside("value", [BLOCK_AT[0], TRAY_TOP + 0.4, BLOCK_AT[2]]);
-  kit.inside("parent's signal", [0, SIGNAL_Y + 0.12, 0.45]);
   return { top: TRAY_TOP + 0.3 };
 }
 

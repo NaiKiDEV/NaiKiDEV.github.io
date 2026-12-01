@@ -51,13 +51,6 @@ function build(kit: Kit): CustomBuild {
   const rowLamps = Array.from({ length: TIER_COUNT }, (_, i) => kit.indicator([CHAIN.x - CHAIN.w / 2 + 0.07, rowY(i), FACE + CHAIN.depth + 0.01], { size: 0.035 }));
   const novaLamp = kit.indicator([0.55, NOVA.y, FACE + 0.09], { size: 0.06 });
 
-  kit.inside("resources", [READOUT.x, READOUT.y - READOUT.h / 2, FACE + 0.06]);
-  kit.inside("the chain: ×1 ×10 ×100 max", [CHAIN.x, 1.0, FACE + 0.06]);
-  kit.inside("synergy web", [0.55 - DOCK.w - DOCK.gap, DOCK.y, FACE + 0.06]);
-  kit.inside("collapse", [0.55, DOCK.y, FACE + 0.06]);
-  kit.inside("doctrines", [0.55 + DOCK.w + DOCK.gap, DOCK.y, FACE + 0.06]);
-  kit.inside("supernova", [0.55, NOVA.y, FACE + 0.08]);
-
   let row = 0;
   let press = 0;
   kit.onDepart((flowId) => {

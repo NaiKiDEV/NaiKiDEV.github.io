@@ -20,17 +20,11 @@ export type { PieceLook } from "./kit";
 const EASE = 7; 
 const EXTERNAL_DASH = 0.18;
 
-export interface InsideLabel {
-  name: string;
-  at: Vector3;
-}
-
 export interface PieceHandle {
   id: string;
   group: Group;
   anchor: Vector3;
   pickables: Mesh[];
-  inside: InsideLabel[];
   setLook(target: Partial<PieceLook>): void;
   update(dt: number, motion: number): void;
   arrive(flowId: string): void;
@@ -55,7 +49,6 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
   const built = buildShape(spec, assembly.kit);
   assembly.finish();
 
-  const inside: InsideLabel[] = assembly.inside.map((spot) => ({ name: spot.name, at: new Vector3() }));
   const anchorLocal = new Vector3(...(spec.labelAt ?? [0, built.top + 0.35, 0]));
   const anchor = new Vector3();
   const look: PieceLook = { focus: 0, ghost: 0, hover: 0, xray: 0 };
@@ -67,7 +60,6 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
     group,
     anchor,
     pickables: assembly.pickables,
-    inside,
     setLook(next) {
       Object.assign(target, next);
     },
@@ -81,7 +73,6 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
       assembly.tick(dt * motion);
       group.updateWorldMatrix(true, false);
       anchor.copy(anchorLocal).applyMatrix4(group.matrixWorld);
-      inside.forEach((label, i) => label.at.copy(assembly.inside[i].local).applyMatrix4(group.matrixWorld));
     },
     arrive: assembly.arrive,
     depart: assembly.depart,
@@ -99,15 +90,15 @@ function buildShape(spec: PieceSpec, kit: Kit): CustomBuild {
     case "custom":
       return shape.build(kit);
     case "block":
-      return block(kit, shape.size, spec.inside ?? []);
+      return block(kit, shape.size);
     case "drum":
       return drum(kit, shape.radius, shape.height, spec);
     case "membrane":
-      return membrane(kit, shape.size, shape.ports, spec.inside ?? []);
+      return membrane(kit, shape.size, shape.ports);
     case "window":
-      return windowShape(kit, shape.size, shape.tiles, spec.inside ?? []);
+      return windowShape(kit, shape.size, shape.tiles);
     case "screen":
-      return screen(kit, shape.size, spec.inside ?? []);
+      return screen(kit, shape.size);
     case "dome":
       return dome(kit, shape.radius);
     case "cluster":
@@ -116,20 +107,10 @@ function buildShape(spec: PieceSpec, kit: Kit): CustomBuild {
 }
 
 
-function block(kit: Kit, size: Vec3, names: readonly string[]): CustomBuild {
+function block(kit: Kit, size: Vec3): CustomBuild {
   const [w, h, d] = size;
   kit.box(size);
   kit.lines(rectOutline(0, h + 0.002, 0, w * 0.78, d * 0.78));
-  const cols = Math.min(names.length, 4) || 1;
-  const rows = Math.ceil(names.length / cols);
-  names.forEach((name, i) => {
-    const sw = (w * 0.8) / cols;
-    const sh = (h * 0.8) / Math.max(rows, 1);
-    const x = -w * 0.4 + sw * ((i % cols) + 0.5);
-    const y = h * 0.1 + sh * (Math.floor(i / cols) + 0.5);
-    kit.solid(new BoxGeometry(sw * 0.8, sh * 0.6, d * 0.6), { tone: 0.75, inner: true, at: [x, y, 0] });
-    kit.inside(name, [x, y, d * 0.3]);
-  });
   return { top: h };
 }
 
@@ -144,12 +125,6 @@ function drum(kit: Kit, r: number, h: number, spec: PieceSpec): CustomBuild {
     }
     kit.lines(staves, { opacity: 0.14 });
   }
-  const names = spec.inside ?? [];
-  names.forEach((name, i) => {
-    const y = (h / (names.length + 1)) * (i + 1);
-    kit.solid(new CylinderGeometry(r * 0.62, r * 0.62, h * 0.12, 40), { tone: 0.78, inner: true, at: [0, y, 0] });
-    kit.inside(name, [r * 0.62, y, 0]);
-  });
   return { top: h };
 }
 
@@ -178,24 +153,21 @@ function membraneGeometry(size: Vec3, ports: readonly Vec3[]): BufferGeometry {
   return g;
 }
 
-function membrane(kit: Kit, size: Vec3, ports: readonly Vec3[], names: readonly string[]): CustomBuild {
-  const [, h, d] = size;
+function membrane(kit: Kit, size: Vec3, ports: readonly Vec3[]): CustomBuild {
   kit.solid(membraneGeometry(size, ports), { tone: 0.5 });
-  names.forEach((name, i) => kit.inside(name, [0, h * (0.15 + (0.7 * i) / Math.max(names.length - 1, 1)), d / 2]));
-  return { top: h };
+  return { top: size[1] };
 }
 
-function windowShape(kit: Kit, size: Vec3, rects: readonly Rect[], names: readonly string[]): CustomBuild {
+function windowShape(kit: Kit, size: Vec3, rects: readonly Rect[]): CustomBuild {
   const [w, h, d] = size;
   kit.box(size, { tone: 0.07 });
   const tiles = paneTiles(kit, { w: w - 0.24, h: h - 0.34, y: 0.12, z: d / 2 + TILE_DEPTH / 2 }, rects, () => ({
     holder: kit.solid(new BoxGeometry(1, 1, TILE_DEPTH), { tone: 0.72, castShadow: false }),
   }));
-  names.forEach((name, i) => kit.inside(name, [-w / 2 + 0.3 + (i % 4) * (w / 4), h + 0.25 + Math.floor(i / 4) * 0.32, 0]));
   return { top: h, tiles };
 }
 
-function screen(kit: Kit, size: Vec3, names: readonly string[]): CustomBuild {
+function screen(kit: Kit, size: Vec3): CustomBuild {
   const [w, h, d] = size;
   kit.box(size, { tone: 0.4 });
   const sw = w * 0.86;
@@ -216,7 +188,6 @@ function screen(kit: Kit, size: Vec3, names: readonly string[]): CustomBuild {
       row.position.z = z;
     });
   });
-  for (const name of names) kit.inside(name, [0, h + 0.1, d / 2]);
   return { top: h };
 }
 
@@ -233,7 +204,6 @@ function cluster(kit: Kit, parts: readonly ClusterPart[]): CustomBuild {
     const mesh = kit.solid(made.geometry, { tone: 0.55, at: p.offset });
     top = Math.max(top, p.offset[1] + made.height);
     if (made.extra) mesh.add(kit.lines(made.extra));
-    kit.inside(p.name, [p.offset[0], p.offset[1] + made.height + 0.18, p.offset[2]]);
   }
   return { top };
 }

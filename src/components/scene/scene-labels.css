@@ -173,21 +173,6 @@
   font-size: 0.625rem;
 }
 
-.label-inside .label-name,
-.label-flow .label-name {
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 0.6875rem;
-  font-weight: 400;
-}
-.label-inside {
-  text-shadow: 0 0 1px rgb(var(--scrim)), 0 0 3px rgb(var(--scrim)), 0 0 6px rgb(var(--scrim)), 0 0 12px rgb(var(--scrim) / 0.8);
-}
-
-.label-inside .label-name {
-  color: var(--text);
-}
-
 @media (max-width: 820px) {
   .label-sub {
     display: none;

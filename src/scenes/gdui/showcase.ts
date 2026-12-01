@@ -87,9 +87,6 @@ function build(kit: Kit): CustomBuild {
     const z = FACE + SPEC_DEPTH + 0.03;
     return kit.indicator([s.x + s.w / 2 - 0.06, BOARD.foot + y * c - z * sn, BOARD.z + y * sn + z * c], { size: 0.04 });
   });
-  kit.inside("components", [-1.45, BOARD.foot + 1.05, BOARD.z + 0.2]);
-  kit.inside("playground", [KNOB.x, BASE.h + KNOB.h + 0.2, KNOB.z]);
-  kit.inside("tokens", [TABS[0].x, BOARD.foot + 1.95, BOARD.z - 0.55]);
   let cursor = 0;
   let turn = 0;
   kit.onDepart((flowId) => {

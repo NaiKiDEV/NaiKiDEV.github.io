@@ -8,9 +8,9 @@ const RING = { inner: 1.94, outer: 2.28, h: 0.16 };
 const RIB = 0.035;
 const ARCHES = 4;
 const SLOTS = [
-  { name: "app shell", angle: -0.62 },
-  { name: "map tiles", angle: -0.36 },
-  { name: "cities.json", angle: -0.1 },
+  { angle: -0.62 },
+  { angle: -0.36 },
+  { angle: -0.1 },
 ] as const;
 const GATE_ANGLE = 0.6;
 const USE_RATE = 0.7;
@@ -66,7 +66,6 @@ function build(kit: Kit): CustomBuild {
   kit.solid(merge([...slotGeometry, gateGeometry]), { tone: 0.7 });
 
   const lamps: Lamp[] = SLOTS.map((s) => kit.indicator(onRing(s.angle, mid, RING.h + 0.15), { size: 0.055 }));
-  SLOTS.forEach((s) => kit.inside(s.name, onRing(s.angle, RING.outer + 0.05, RING.h + 0.1)));
   const [shell, tiles, cities] = lamps;
 
   let due = 0.4;

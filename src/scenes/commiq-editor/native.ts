@@ -104,9 +104,6 @@ function build(kit: Kit): CustomBuild {
     if (flowId === "pty") lamps[0].pulse(0.3);
   });
 
-  kit.inside("node-pty", [CHIP.x, chipTop + 0.25, ROW_Z]);
-  kit.inside("WebContentsView", [VIEWS.x, DECK + VIEWS.base + VIEWS.h + 0.2, ROW_Z]);
-  kit.inside("better-sqlite3", [DB.x, dbTop + 0.25, ROW_Z]);
   return { top: DECK + VIEWS.base + VIEWS.h };
 }
 

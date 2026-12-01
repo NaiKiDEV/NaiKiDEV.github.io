@@ -75,5 +75,3 @@ export function knifeSwitch(kit: Kit, x: number, z: number, options: { locked?: 
     },
   };
 }
-
-export const SWITCH_INSIDE = (x: number, z: number): Vec3 => [x, UNIT_TOP + 0.3, z];

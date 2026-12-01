@@ -103,12 +103,6 @@ function build(kit: Kit): CustomBuild {
   });
   const bodies = makeBodies(kit, rings);
 
-  kit.inside("WorldScene, alive guard", [HUB.x, HUB.h, HUB.z + HUB.d / 2]);
-  kit.inside("mass core", [0, CORE.y, CORE.r]);
-  kit.inside("one orbit per tier", [ringRadius(6), ORBIT_Y, 0]);
-  kit.inside("Aether to Monad, locked", [0, ORBIT_Y, ringRadius(12)]);
-  kit.inside("Pixelate filter", [PLATE.w / 2 - 0.5, PLATE.h, PLATE.d / 2 - 0.3]);
-
   kit.onArrive((flowId) => {
     if (flowId !== "broadcast") return;
     hubLamp.pulse(1);

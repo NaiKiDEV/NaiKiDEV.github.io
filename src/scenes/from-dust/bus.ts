@@ -21,8 +21,7 @@ function build(kit: Kit): CustomBuild {
   kit.solid(cylinderAt(RAIL.r, length, 0, -length / 2, 0, 20).rotateZ(Math.PI / 2).translate(0, RAIL.y, 0), { tone: 0.75 });
   kit.solid(merge([-1, 1].map((s) => cylinderAt(0.13, 0.12, 0, -0.06, 0, 24).rotateZ(Math.PI / 2).translate(s * (length / 2 + 0.06), RAIL.y, 0))), { tone: 0.6 });
   kit.solid(merge(SIGNALS.map((_, i) => boxAt(TAP.w, TAP.h, TAP.d, tapX(i), RAIL.y - RAIL.r - TAP.h + 0.02, 0))), { tone: 0.62 });
-  const lamps = SIGNALS.map((name, i) => {
-    kit.inside(name, [tapX(i), RAIL.y - RAIL.r - TAP.h * 0.5, TAP.d / 2]);
+  const lamps = SIGNALS.map((_, i) => {
     return kit.indicator([tapX(i), RAIL.y - RAIL.r - TAP.h * 0.55, TAP.d / 2 + 0.01], { size: 0.05 });
   });
   const runLamps = Array.from({ length: 9 }, (_, i) => kit.indicator([RAIL.x0 + (i / 8) * length, RAIL.y + RAIL.r + 0.02, 0], { size: 0.04 }));

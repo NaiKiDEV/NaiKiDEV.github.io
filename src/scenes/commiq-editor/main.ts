@@ -23,7 +23,6 @@ const ROWS: readonly (readonly [string, number][])[] = [
     ["ssl", 3], ["code-playground", 3], ["ports", 2], ["process", 2], ["registers", 2], ["settings", 2], ["env", 1], ["app", 1],
   ],
 ];
-const LABELLED = new Set(["docker", "whiteboard", "boards", "mock-server", "ssh", "k8s", "browser", "db"]);
 const ROUTES: Record<string, readonly string[]> = {
   ipc: ["terminal", "workspace"],
   bounds: ["browser"],
@@ -118,7 +117,6 @@ function build(kit: Kit): CustomBuild {
     const w = s.x1 - s.x0;
     const x = w < 0.2 ? (s.x0 + s.x1) / 2 : s.x0 + 0.08;
     lamps.set(s.name, kit.indicator([x, s.y1 - 0.085, front + 0.004], { size: Math.min(0.05, w * 0.4) }));
-    if (LABELLED.has(s.name)) kit.inside(s.name, [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, front]);
   }
   kit.onArrive((flowId) => {
     const domains = ROUTES[flowId];

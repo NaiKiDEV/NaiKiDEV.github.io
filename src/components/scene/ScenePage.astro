@@ -33,7 +33,6 @@ const pageData = JSON.stringify({
     <div class="scene" data-scene={project.id}>
       <canvas id="scene" aria-hidden="true"></canvas>
       <svg class="leaders" aria-hidden="true">
-        <g class="leader" data-leader="chapter"><path></path><circle r="2.5"></circle></g>
         <g class="leader" data-leader="inspector"><path></path><circle r="2.5"></circle></g>
       </svg>
 
@@ -102,7 +101,6 @@ const pageData = JSON.stringify({
           <h2 id="inspector-label" data-i-label tabindex="-1"></h2>
           <p class="sub" data-i-sub></p>
           <p class="note" data-i-note></p>
-          <ul class="visually-hidden" data-i-inside></ul>
           <button type="button" class="close" data-close>Close</button>
         </aside>
 

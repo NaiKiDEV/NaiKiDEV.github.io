@@ -6,7 +6,6 @@ import { boxAt, cylinderAt, merge } from "./draw";
 const PLINTH = { r: 0.98, h: 0.1 };
 const DISC = { r: 0.84, h: 0.1 };
 const DISC_Y = [0.3, 0.74, 1.18];
-const STORES = ["workspace", "terminal", "browser"];
 const SPINDLE_R = 0.06;
 const HUB = { r: 0.22, y: 1.4, h: 0.3 };
 const RAIL = { top: 1.47, near: HUB.r - 0.02, far: 1.75, w: 0.26, t: 0.04 };
@@ -76,7 +75,6 @@ function build(kit: Kit): CustomBuild {
     mesh.add(kit.lines(discMarks(), { opacity: 0.55 }));
     mesh.rotation.y = i * 1.3;
     const lamp = kit.indicator([Math.cos(lampAngle) * DISC.r * 0.86, y + DISC.h + 0.01, Math.sin(lampAngle) * DISC.r * 0.86], { size: 0.05 });
-    kit.inside(STORES[i], [Math.cos(lampAngle) * DISC.r, y + DISC.h / 2, Math.sin(lampAngle) * DISC.r]);
     return { mesh, lamp, target: mesh.rotation.y };
   });
   const hubLamp = kit.indicator([0, HUB.y + HUB.h + 0.01, 0], { size: 0.075 });

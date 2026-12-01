@@ -65,7 +65,6 @@ function cartridge(kit: Kit, i: number): Cartridge {
   mesh.add(hand);
   mesh.add(kit.lines(keyStrip(i, front), { opacity: 0.6 }));
   const lamp = kit.indicator([cartX(i), RACK.base / 2, RACK.d / 2 + 0.002], { size: 0.045 });
-  kit.inside(NAMES[i], [cartX(i), RACK.base + top + 0.05, 0.6]);
   return { mesh, hand, lamp, age: i * 0.23, out: 0 };
 }
 

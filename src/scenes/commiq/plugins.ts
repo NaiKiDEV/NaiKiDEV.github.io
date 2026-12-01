@@ -73,7 +73,6 @@ function buildSealedFacade(kit: Kit): void {
   wires.push(X.effects, busY, busZ, X.persist, busY, busZ);
   for (const x of Object.values(X)) wires.push(x, busY, busZ, x, busY + 0.15, CART.z);
   kit.lines(wires, { inner: true, opacity: 0.9 });
-  kit.inside("sealed store", [SLOT.x, y + 0.12, WALL.z]);
 }
 
 function build(kit: Kit): CustomBuild {
@@ -86,9 +85,6 @@ function build(kit: Kit): CustomBuild {
   const effects = buildEffects(kit);
   const otel = buildOtel(kit);
   const persist = buildPersist(kit);
-  kit.inside("effects", [X.effects, BASE.h + EFFECTS_H + 0.1, CART.z + CART.d / 2]);
-  kit.inside("otel", [X.otel, BASE.h + OTEL_H + 0.1, CART.z + CART.d / 2]);
-  kit.inside("persist", [X.persist, BASE.h + PERSIST.h + 0.2, CART.z + CART.d / 2]);
 
   let sweep = 1;
   let spanT = 1;

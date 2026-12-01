@@ -2,7 +2,7 @@ import type { BufferGeometry } from "three";
 import type { CustomBuild, Kit, PieceShape, Vec3 } from "../../scene/types";
 import { boxAt, cylinderAt, merge, rectXZ, rodZ } from "./draw";
 import { SIGNAL_Y, UNIT_TOP } from "./layout";
-import { knifeSwitch, SWITCH_INSIDE } from "./unit";
+import { knifeSwitch } from "./unit";
 
 const BLOCK = { w: 1.7, d: 1.3, base: 0.1 };
 const SWITCH_AT = { x: -0.28, z: -0.22 };
@@ -42,8 +42,6 @@ function build(kit: Kit): CustomBuild {
   knifeSwitch(kit, SWITCH_AT.x, SWITCH_AT.z, { locked: true });
   emptySlot(kit);
   darkLamp(kit);
-  kit.inside("signal that never aborts", SWITCH_INSIDE(SWITCH_AT.x, SWITCH_AT.z));
-  kit.inside("no values", [ROOT_SLOT.x, UNIT_TOP + 0.25, ROOT_SLOT.z]);
   return { top: UNIT_TOP + 0.3 };
 }
 

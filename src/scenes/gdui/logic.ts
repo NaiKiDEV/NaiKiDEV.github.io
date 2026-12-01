@@ -114,7 +114,6 @@ function typewriter(kit: Kit): void {
     text.set(marks.slice(0, shown * 6));
   });
   text.set([]);
-  kit.inside("typewriter", [0, BOX.y + 0.3, BOX.z + 0.1]);
 }
 
 function build(kit: Kit): CustomBuild {
@@ -122,7 +121,6 @@ function build(kit: Kit): CustomBuild {
   typewriter(kit);
   const key = liveLines(kit, 6, 0.9);
   key.set(keyGlyph("next"));
-  kit.inside("menuReducer", [ITEM.x, BASE.h + BOARD.h + 0.12, BOARD.z]);
   const keyLamp = kit.indicator([KEY.x, KEY.y + KEY.h / 2 + 0.06, BOARD.z], { size: 0.05 });
   let active = 0;
   let step = 0;

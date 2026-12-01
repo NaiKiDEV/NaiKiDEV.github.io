@@ -1,6 +1,6 @@
 ---
 title: "ssh-chat"
-summary: "A chat server you join with plain ssh. Your SSH key is your account."
+summary: "A chat server you join with plain ssh, where your SSH key is your account."
 kind: "Server"
 order: 6
 stack: ["Go", "Bubble Tea", "Wish"]
@@ -16,7 +16,7 @@ shots:
     height: 1097
     alt: "The ssh-chat lobby with a list of rooms."
 intro: "No client to install and no sign-up. You ssh in, pick a room in the lobby or type a new one, and chat. Your key keeps your name, color and time zone between visits."
-facts: ["no passwords", "limits per IP and per connection", "about 3,200 lines of Go"]
+facts: ["no passwords", "about 3,200 lines of Go"]
 diagram:
   nodes:
     - id: ssh
@@ -25,33 +25,33 @@ diagram:
       col: 0
       row: 0
       shape: external
-      role: "Plain OpenSSH, nothing to install. If it offers a public key, that key is the login. If it has none, the server lets it in as a guest."
+      role: "Plain OpenSSH with nothing to install. If it offers a public key, that key is the login, and without one you join as a guest."
     - id: server
       label: "SSH server"
-      sub: "Wish middleware"
+      sub: "Wish"
       col: 1
       row: 0
-      role: "Checks every connection before any chat starts: how fast an IP opens connections, at most 10 open per address, a terminal no bigger than 500 by 300, and an idle timeout. Then it turns the key into a fingerprint and loads that profile."
+      role: "Checks every connection before chat starts: connection rate and count per IP, terminal size and idle time. Then it turns the key into a fingerprint and loads that profile."
     - id: ui
       label: "Session"
-      sub: "Bubble Tea, one per connection"
+      sub: "Bubble Tea"
       col: 2
       row: 0
-      role: "One Bubble Tea program per connection draws the lobby, the room and the settings screen into that ssh channel. It waits on a one-slot channel and redraws from a fresh copy of the room."
+      role: "One Bubble Tea program per connection draws the lobby, the room and the settings screen. It waits for a nudge from the hub and redraws from a fresh copy of the room."
     - id: profiles
       label: "Profiles"
       sub: "one JSON file"
       col: 1
       row: 1
       shape: store
-      role: "Name, color and time zone for each key fingerprint, in .data/profiles.json, up to 10,000 of them. The hub asks it who owns a name before anyone can take it."
+      role: "Name, color and time zone for each key fingerprint, kept in one JSON file. The hub asks it who owns a name before anyone can take it."
     - id: hub
       label: "Hub"
-      sub: "rooms, names, history"
+      sub: "chat rooms"
       col: 2
       row: 1
       shape: core
-      role: "Every room, its last 200 messages and who holds which name, behind one lock. Sending, joining and renaming all go through it, and afterwards it nudges everyone in the room."
+      role: "Holds every room, its recent messages and who holds which name, behind one lock. Sending, joining and renaming all go through it, and afterwards it nudges everyone in the room."
   edges:
     - { from: ssh, to: server, label: "public key" }
     - { from: server, to: ui }
@@ -60,16 +60,16 @@ diagram:
     - { from: server, to: profiles, label: "load, save" }
     - { from: hub, to: profiles, label: "name owner" }
 decisions:
-  - title: "Your key is your account"
-    body: "There are no passwords. The server accepts any public key and uses its SHA-256 fingerprint as your account, so your name, color and time zone come back next time and nobody else can take that name. Without a key you join as a guest, shown as ~name, until you disconnect. There's no recovery: a new key is a new person."
+  - title: "Keys as accounts"
+    body: "The server accepts any public key and uses its SHA-256 fingerprint as your account, so your name, color and time zone come back next time and nobody else can take that name. Without a key you join as a guest until you disconnect."
     touches: ["ssh", "server", "profiles", "hub"]
-  - title: "The hub never waits for a terminal"
-    body: "All rooms sit behind one lock, so the hub can't wait on anyone's connection while it holds it. Each session has a channel with room for one signal. The hub drops a signal into every member's channel, skips the full ones and moves on, so a burst of ten messages costs a slow terminal one redraw. The price is that every wake-up copies the room's whole history, up to 200 messages, under that lock."
+  - title: "One-slot wake-up channels"
+    body: "All rooms sit behind one lock, so the hub can't wait on anyone's connection while holding it. Each session has a channel with room for one signal, and the hub drops a signal into each member's channel and skips the full ones. A slow terminal redraws once after a burst instead of falling behind."
     touches: ["hub", "ui"]
-  - title: "A limit at every layer"
-    body: "Anyone with ssh can connect, so everything has a cap. Per IP: a new connection every 2 seconds, at most 10 open. Per server: 200 users and 100 rooms. Per connection: 2 messages a second, 1,000 characters and 20 lines a message. Messages lose escape sequences, and names are plain ASCII so nobody can fake one with look-alike letters. An office behind one NAT shares those 10 connections."
+  - title: "Limits per IP and connection"
+    body: "Anyone with ssh can connect, so everything has a cap: connections per IP, users and rooms per server, and message rate and size per connection. Messages lose escape sequences, and names are plain ASCII so nobody can fake one with look-alike letters."
     touches: ["ssh", "server", "ui", "hub"]
-  - title: "Only profiles are saved"
-    body: "Messages live in memory, the last 200 per room, and a restart wipes them. Rooms typed into the lobby disappear when the last person leaves. Profiles are the only thing on disk: one JSON file, written whole to a temp file, synced and renamed over the old one, so a crash never leaves half of each. Rewriting the whole file is fine because it's capped at 10,000 profiles."
+  - title: "Messages in memory, profiles on disk"
+    body: "Messages live in memory, the last 200 per room, and rooms typed into the lobby disappear when the last person leaves. Profiles are the only thing on disk, in one JSON file written to a temp file and renamed over the old one, so a crash never leaves half a file."
     touches: ["hub", "profiles"]
 ---

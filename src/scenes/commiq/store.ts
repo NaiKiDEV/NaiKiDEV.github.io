@@ -218,11 +218,6 @@ function build(kit: Kit): CustomBuild {
     error: kit.indicator([CX + 0.3, TRAY.y + 0.13, TRAY.z + 0.26], { size: 0.09 }),
     state: kit.indicator([CASE_X, CASE.y0 + CASE.h + 0.01, 0], { size: 0.07 }),
   };
-  kit.inside("queue", [slotX(4), RAIL.y + 0.2, 0]);
-  kit.inside("command handler", [CX, PRESS.rest + 0.1, CHAMBER.z]);
-  kit.inside("frozen state", [CASE_X, CASE.y0 + CASE.h, CASE.z]);
-  kit.inside("stream", [CX, MAST.y1 + 0.1, MAST.z]);
-  kit.inside("onError", [CX + 0.35, TRAY.y + 0.1, TRAY.z + 0.2]);
 
   const waiting: Cube[] = [];
   const rejected: Cube[] = [];

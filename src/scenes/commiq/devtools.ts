@@ -68,8 +68,6 @@ function build(kit: Kit): CustomBuild {
   board.add(tickLines.object);
   const nodeLamps = NODES.map(([x, y]) => kit.indicator(onBoard(x, y, FACE + 0.04), { size: 0.07 }));
   const inlet = kit.indicator(onBoard(TIMELINE.x0 - 0.05, 0.86), { size: 0.06 });
-  kit.inside("timeline", onBoard(0, 0.86));
-  kit.inside("causality graph", onBoard(-1.15, -0.2));
 
   const ticks: { x: number; y: number; tall: boolean }[] = [];
   const walk: number[] = [];

@@ -15,6 +15,7 @@ import { createWorld } from "./world";
 const CLICK_SLOP = 6; 
 const MAX_DT = 1 / 20;
 const LIVE_AFTER_FRAMES = 2;
+const RELEASE_ZOOM = 1.25;
 const INSPECT_FILL = 0.6;
 const PREVIEW_FILL = 0.86;
 
@@ -54,19 +55,8 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
 
   const labels: LabelSource[] = [
     ...world.chambers.map((c) => ({ id: `chamber:${c.spec.id}`, text: { id: c.spec.id, label: c.spec.label }, anchor: c.anchor, kind: "chamber" as const })),
-    ...[...pieces.values()].map((p) => ({ id: p.id, text: text.get(p.id) ?? { id: p.id, label: p.id }, anchor: p.anchor, kind: "piece" as const })),
-    ...[...pieces.values()].flatMap((p) =>
-      p.inside.map((part, i) => ({ id: `inside:${p.id}:${i}`, text: { id: part.name, label: part.name }, anchor: part.at, kind: "inside" as const })),
-    ),
+    ...[...pieces.values()].map((p) => ({ id: p.id, text: { id: p.id, label: text.get(p.id)?.label ?? p.id }, anchor: p.anchor, kind: "piece" as const })),
     ...(spec.marks ?? []).map((m) => ({ id: `mark:${m.id}`, text: { id: m.id, label: m.label }, anchor: new Vector3(...m.at), kind: "mark" as const })),
-    ...spec.flows
-      .filter((f) => f.label)
-      .map((f) => ({
-        id: `flow:${f.id}`,
-        text: { id: f.id, label: f.label ?? f.id },
-        anchor: new Vector3(...f.path[Math.floor(f.path.length / 2)]),
-        kind: "flow" as const,
-      })),
   ];
   overlay.setLabels(labels);
   const allLabelIds = labels.map((l) => l.id);
@@ -108,7 +98,6 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       p.setLook({ focus: isTouched ? 1 : 0, ghost, hover: hover === p.id ? 1 : 0, xray: isInspected ? 1 : 0 });
       if (focus.inspect) emphasis.set(p.id, isInspected ? 1 : 0.2);
       else if (touched) emphasis.set(p.id, isTouched ? 1 : 0.15);
-      p.inside.forEach((_, i) => emphasis.set(`inside:${p.id}:${i}`, isInspected ? 1 : 0));
       if (isInspected) hiddenLabels.add(p.id);
     }
     for (const c of world.chambers) if (touched || focus.inspect) emphasis.set(`chamber:${c.spec.id}`, 0.1);
@@ -121,7 +110,6 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       const lit = inChapter || nearInspect || nearHover;
       const inScope = touched ? ends.every((e) => touched.has(e)) || inChapter : focus.inspect ? nearInspect : true;
       f.setLook({ emphasis: lit ? 1 : 0, ghost: inScope ? 0 : 1 });
-      if (f.spec.label) emphasis.set(`flow:${id}`, lit ? 1 : 0);
     }
   }
 
@@ -150,33 +138,6 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     const box = boundsOf(touchedBy(chapter) ?? [], c.flows);
     if (box.isEmpty()) director.glideTo(spec.overview);
     else director.frame(box, c.view ? new Vector3(...c.view) : overviewDirection);
-  }
-
-  const chapterAnchor = new Vector3();
-  const chapterCentre = new Vector3();
-  const pieceCentre = new Vector3();
-  let anchorPieces: PieceHandle[] = [];
-  const anchorCentres: Vector3[] = [];
-  function setAnchorPieces(chapter: number | null): void {
-    anchorPieces = [...(touchedBy(chapter) ?? [])].flatMap((id) => pieces.get(id) ?? []);
-    while (anchorCentres.length < anchorPieces.length) anchorCentres.push(new Vector3());
-  }
-  function updateChapterAnchor(): void {
-    if (focus.chapter === null || anchorPieces.length === 0) return;
-    chapterCentre.set(0, 0, 0);
-    anchorPieces.forEach((piece, i) => {
-      piece.bounds(scratchBox).getCenter(anchorCentres[i]);
-      chapterCentre.add(anchorCentres[i]);
-    });
-    chapterCentre.divideScalar(anchorPieces.length);
-    let best = Infinity;
-    anchorPieces.forEach((_, i) => {
-      const d = anchorCentres[i].distanceToSquared(chapterCentre);
-      if (d < best) {
-        best = d;
-        chapterAnchor.copy(anchorCentres[i]);
-      }
-    });
   }
 
   let currentDpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -279,9 +240,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     focus.preview = null;
     focus.inspect = null;
     overlay.setInspector(null);
-    setAnchorPieces(index);
-    updateChapterAnchor();
-    overlay.setChapter(index, index === null ? null : chapterAnchor);
+    overlay.setChapter(index);
     if (index === null) {
       director.glideTo(spec.overview);
     } else {
@@ -311,16 +270,14 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     closeShots();
     focus.inspect = id;
     const piece = id ? pieces.get(id) : undefined;
-    const specPiece = spec.pieces.find((p) => p.id === id);
     const box = piece ? piece.bounds(new Box3()) : null;
-    if (piece && specPiece && box && !box.isEmpty()) {
+    if (piece && box && !box.isEmpty()) {
       const t = text.get(piece.id);
       overlay.setInspector({
         id: piece.id,
         label: t?.label ?? piece.id,
         sub: t?.sub,
         note: t?.role,
-        inside: specPiece.inside ?? piece.inside.map((i) => i.name),
         anchor: piece.anchor,
       });
       director.frame(box, director.viewDirection(new Vector3()), INSPECT_FILL);
@@ -348,7 +305,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     focus.inspect = null;
     focus.shots = true;
     shotsHidden = true;
-    overlay.setChapter(null, null);
+    overlay.setChapter(null);
     overlay.setInspector(null);
     showShot(0);
     const look = preview.facing(new Vector3()).negate();
@@ -377,6 +334,19 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       restingShot();
     } else if (focus.shots) showShot(preview.current() + (action === "next" ? 1 : -1));
   });
+
+  function isFocused(): boolean {
+    return focus.shots || focus.inspect !== null || focus.chapter !== null;
+  }
+
+  function stepBack(): void {
+    if (focus.shots) {
+      closeShots();
+      applyFocus();
+      restingShot();
+    } else if (focus.inspect) inspect(null);
+    else if (focus.chapter !== null) openChapter(null);
+  }
 
   const raycaster = new Raycaster();
   const ndc = new Vector2();
@@ -450,13 +420,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key !== "Escape") return;
-      if (focus.shots) {
-        closeShots();
-        applyFocus();
-        restingShot();
-      } else if (focus.inspect) inspect(null);
-      else if (focus.chapter !== null) openChapter(null);
+      if (e.key === "Escape") stepBack();
     },
     { signal },
   );
@@ -522,6 +486,10 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
 
     director.setIdle(focus.chapter === null && focus.inspect === null && !focus.shots && !reducedMotion);
     director.update(dt);
+    if (isFocused() && director.zoomOutRatio() > RELEASE_ZOOM) {
+      director.holdInput();
+      stepBack();
+    }
     if (ambient) {
       try {
         ambient.update(dt * motion, time);
@@ -535,7 +503,6 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     flowSystem.update(dt, motion);
     preview?.update(dt);
     if (!focus.shots && preview && !preview.isOpen() && !preview.group.visible) restoreAfterShots();
-    updateChapterAnchor();
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
     if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
     overlay.place(director.camera, width, height, emphasis, hiddenLabels);

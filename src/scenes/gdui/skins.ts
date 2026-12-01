@@ -118,17 +118,6 @@ function build(kit: Kit): CustomBuild {
   tray(kit);
   const file = cards(kit);
   const inlet = kit.indicator([-TRAY.w / 2 + TRAY.wall / 2, TRAY.h + TRAY.side + 0.03, SKINS_PORTS.vars[2]], { size: 0.05 });
-  const tabTop = CARD.h + CARD.tabH + 0.1;
-  const label = (name: string, i: number): void => {
-    const lean = file[i].holder.rotation.x;
-    kit.inside(name, [TAB_X[i % TAB_X.length], TRAY.h + tabTop * Math.cos(lean), cardZ(i) + tabTop * Math.sin(lean)]);
-  };
-  label("button", 1);
-  label("meter", 7);
-  label("skill tree", 10);
-  label("stat chip", 15);
-  label("banner", 16);
-
   kit.onArrive((flowId) => {
     if (flowId === "vars") inlet.pulse(0.9);
     if (flowId !== "classes") return;

@@ -112,9 +112,6 @@ function build(kit: Kit): CustomBuild {
     hanging.hook.position.y = GALLOWS.y - gone * 0.5;
     hanging.hook.scale.setScalar(Math.max(1 - gone, 0.001));
   });
-  kit.inside("addEventListener", [X.listener, GALLOWS.y + 0.25, -0.1]);
-  kit.inside("fetch", [X.fetch, 0.6, 0.1]);
-  kit.inside("pipeline", [X.pipeline, 1.25, 0.05]);
   return { top: GALLOWS.y };
 }
 

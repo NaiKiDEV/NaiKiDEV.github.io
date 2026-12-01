@@ -93,9 +93,6 @@ function build(kit: Kit): CustomBuild {
   const chipLamps: Lamp[] = CHIPS.map((x) => kit.indicator([x + CHIP.w / 2 - 0.04, CHIP.y + CHIP.h / 2 + 0.03, FRONT + 0.02], { size: 0.035 }));
   const rings = liveLines(kit, 80, 0.95);
   const chipValues = liveLines(kit, 6, 0.9);
-  kit.inside("arena", [-ARENA.r * 0.7, ARENA.h + 0.15, ARENA.z + ARENA.r * 0.7]);
-  kit.inside("HUD", [-HUD.w / 2 + 0.1, HUD.y + HUD.h + 0.15, HUD.z]);
-  kit.inside("game store", [STORE.x, STORE.h + 0.35, STORE.z]);
 
   const rand = seeded(41);
   const state = { hp: 0.82, hpShown: 0.82, xp: 0.3, xpShown: 0.3, cooldown: [24, 8, 33], chips: [0.12, 0.2, 0.16], banner: 0, field: 0 };

@@ -49,8 +49,6 @@ const PIN = { w: 0.16, h: 0.18 };
 const EAR = 0.3;
 const EAR_Y = DOCK.h + PIN.h + 0.07;
 
-const NAMES = ["candidates", "scoring", "rank", "explain", "consensus", "outlook", "trip", "marine"] as const;
-
 type State = "idle" | "drop" | "belt" | "turn" | "rail" | "out";
 
 interface Token {
@@ -212,14 +210,6 @@ function build(kit: Kit): CustomBuild {
   const inLamp = kit.indicator([PIN_IN.x, DECK_TOP + 0.005, PIN_IN.z], { size: 0.05 });
   const outLamp = kit.indicator([PIN_OUT.x, DECK_TOP + 0.005, PIN_OUT.z], { size: 0.05 });
   carryLamps(kit, deck);
-
-  const spots: Vec3[] = [
-    [HOPPER.x, HOPPER.top + 0.05, BELT.z + 0.3],
-    [STATION_X[2], BEAM.y + BEAM.h, BELT.z + 0.1],
-    [slotX(3), TOP + 0.1, RAIL.z + 0.25],
-    ...[0, 2, 4, 6, 8].map((col): Vec3 => [-1.52 + col * 0.36, DOCK.h + 0.23, 0.75]),
-  ];
-  NAMES.forEach((name, i) => kit.inside(name, spots[i]));
 
   const tokens: Token[] = Array.from({ length: POOL }, () => {
     const mesh = kit.box([TOKEN.w, 1, TOKEN.d], { tone: 0.88 });

@@ -40,7 +40,6 @@ export interface Kit {
   cylinder(radius: number, height: number, options?: KitSolidOptions & { segments?: number }): Mesh;
   lines(points: readonly number[], options?: { opacity?: number; inner?: boolean; dash?: number }): LineSegments;
   indicator(at: Vec3, options?: { size?: number }): { pulse(strength?: number): void };
-  inside(name: string, at: Vec3): void;
   animate(fn: (dt: number, time: number) => void): void;
   onArrive(fn: (flowId: string) => void): void;
   onDepart(fn: (flowId: string) => void): void;
@@ -70,7 +69,6 @@ export interface PieceSpec {
   external?: boolean;
   plain?: boolean;
   labelAt?: Vec3;
-  inside?: readonly string[];
 }
 
 export interface ChamberSpec {
@@ -91,7 +89,6 @@ export interface FlowSpec {
   rate: number;
   burst?: number;
   speed: number;
-  label?: string;
 }
 
 export interface Shot {
@@ -163,7 +160,7 @@ export interface PageData {
 }
 
 
-export type LabelKind = "piece" | "chamber" | "inside" | "flow" | "mark";
+export type LabelKind = "piece" | "chamber" | "mark";
 
 export interface LabelSource {
   id: string;
@@ -177,7 +174,6 @@ export interface InspectorContent {
   label: string;
   sub?: string;
   note?: string;
-  inside: readonly string[];
   anchor: Vector3;
 }
 
@@ -193,7 +189,7 @@ export interface ScreenInsets {
 export interface OverlayApi {
   setLabels(sources: readonly LabelSource[]): void;
   place(camera: Camera, width: number, height: number, emphasis: ReadonlyMap<string, number>, hidden: ReadonlySet<string>): void;
-  setChapter(index: number | null, anchor?: Vector3 | null): void;
+  setChapter(index: number | null): void;
   setInspector(content: InspectorContent | null): void;
   setPreview(state: { index: number; count: number; alt: string } | null): void;
   insets(): ScreenInsets;

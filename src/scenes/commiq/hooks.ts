@@ -64,10 +64,6 @@ function build(kit: Kit): CustomBuild {
   const lamps = STATUS.map((_, i) => kit.indicator(faceToLocal(-0.8 + i * 0.4, 0.01, lampZ), { size: 0.06 }));
   const pushLamp = kit.indicator(faceToLocal(BUTTON.x, 0.15, BUTTON.z), { size: 0.08 });
 
-  kit.inside("useQueue", faceToLocal(BUTTON.x, 0.15, BUTTON.z));
-  kit.inside("useSelector", faceToLocal((READOUT.x0 + READOUT.x1) / 2, 0.3, READOUT.z0));
-  kit.inside("CommandHandle", faceToLocal(-0.8, 0.02, lampZ + 0.1));
-
   const heights = bars.map(() => 0.1);
   let press = 0;
   let seenFailures = run.failures;

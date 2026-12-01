@@ -1,6 +1,6 @@
 
 import { BoxGeometry, Group } from "three";
-import { paneTiles, TILE_DEPTH, TILE_GAP, type Pane } from "../../scene/kit";
+import { paneTiles, TILE_DEPTH, type Pane } from "../../scene/kit";
 import type { CustomBuild, Kit, PieceShape } from "../../scene/types";
 import { circleXY, dashedRectXY, hatchXY, hline, liveLines, polyXY, rectXY, seeded, wordsXY } from "./draw";
 import { BROWSER_TILE, LAYOUT } from "./layout";
@@ -22,12 +22,6 @@ const FACE = TILE_DEPTH / 2;
 
 type PaneKind = "terminal" | "http" | "boards" | "database";
 const PANES: readonly PaneKind[] = ["terminal", "http", "boards", "database"];
-const TABS: readonly (readonly [string, string])[] = [
-  ["terminal", "notes"],
-  ["http", "browser"],
-  ["boards", "whiteboard"],
-  ["db", "mock server"],
-];
 
 export const panelsView = { browser: false };
 
@@ -252,18 +246,6 @@ function build(kit: Kit): CustomBuild {
   const y0 = FOOT + 0.1;
   const area = { w: W - 0.24, h: barY - 0.05 - y0, y: y0, z: D / 2 + TILE_DEPTH / 2 };
   const tiles = paneTiles(kit, area, LAYOUT, (i) => pane(kit, PANES[i] ?? "terminal", i));
-
-  LAYOUT.forEach((rect, i) => {
-    const w = rect.w * area.w - TILE_GAP;
-    const left = (rect.x + rect.w / 2 - 0.5) * area.w - w / 2;
-    const top = area.y + (rect.y + rect.h) * area.h - TILE_GAP / 2;
-    const spans = tabSpans(w);
-    const z = area.z + FACE + 0.04;
-    TABS[i]?.forEach((name, k) => {
-      const [xa, xb] = k === 0 ? spans.a : spans.b;
-      kit.inside(name, [left + w / 2 + (xa + xb) / 2, top - STRIP / 2, z]);
-    });
-  });
   return { top: FOOT + H, tiles };
 }
 

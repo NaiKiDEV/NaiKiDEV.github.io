@@ -84,9 +84,6 @@ function build(kit: Kit): CustomBuild {
   const gaugeLamp = kit.indicator([GAUGE.x, GAUGE.y + PLINTH.h + GAUGE.h / 2 + 0.12, 0], { size: 0.05 });
   const pressQueue: number[] = [];
   let press = 0;
-  kit.inside("1 per 2 s, burst 5", [ENTRY.x0, ENTRY.h + PLINTH.h, DIVIDERS[0]]);
-  kit.inside("key to fingerprint", [STAMP.x, STAMP.press, 0.55]);
-  kit.inside("500 x 300 max", [GAUGE.x, GAUGE.y + PLINTH.h, GAUGE.w / 2]);
 
   kit.onArrive((flowId) => {
     const i = TERMINAL_FLOWS.indexOf(flowId as (typeof TERMINAL_FLOWS)[number]);

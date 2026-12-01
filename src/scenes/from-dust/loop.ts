@@ -57,9 +57,6 @@ function build(kit: Kit): CustomBuild {
   gear.add(kit.solid(gearGeometry(GEAR.r, GEAR.t, GEAR.teeth), { tone: 0.5 }));
 
   const lamp = kit.indicator([0, WHEEL.y + WHEEL.r + 0.2, 0.02], { size: 0.07 });
-  kit.inside("requestAnimationFrame", [GEAR.x, GEAR.y, GEAR.t / 2]);
-  kit.inside("100 ms accumulator", [0, WHEEL.y - 0.25, WHEEL.t / 2]);
-  kit.inside("tick(dt)", [LOOP_TICK[0], LOOP_TICK[1], LOOP_TICK[2]]);
 
   let target = 0;
   kit.onDepart((flowId) => {

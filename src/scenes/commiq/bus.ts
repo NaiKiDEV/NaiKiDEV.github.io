@@ -5,9 +5,9 @@ import { boxAt, cylinderAt, merge } from "./draw";
 const BAR = { x0: -3.0, x1: 3.0, y: 1.25, w: 0.16 };
 const TAP_Z = -1.15;
 const STORES = [
-  { name: "payment", x: -1.5 },
-  { name: "fulfilment", x: 0.35 },
-  { name: "notification", x: 2.2 },
+  { x: -1.5 },
+  { x: 0.35 },
+  { x: 2.2 },
 ];
 const MINI = { w: 1.3, d: 0.8, base: 0.08, rail: 0.34, caseW: 0.5, caseH: 0.5, cube: 0.13 };
 const LAMPS = 13;
@@ -82,7 +82,6 @@ function build(kit: Kit): CustomBuild {
   );
   buildMiniStores(kit);
   const taps = STORES.map((s) => buildTap(kit, s.x));
-  STORES.forEach((s) => kit.inside(s.name, [caseX(s.x), MINI.base + MINI.caseH, TAP_Z + MINI.caseW / 2]));
   const lamps = Array.from({ length: LAMPS }, (_, i) => kit.indicator([barLampX(i), BAR.y + 0.01, 0], { size: 0.05 }));
   const waves: number[] = [];
 

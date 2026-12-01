@@ -18,10 +18,6 @@ function build(kit: Kit): CustomBuild {
   const card = kit.box([CARD.w, CARD.h, CARD.t], { tone: 0.86, at: [0, CABINET.h - 0.12, SLOT.z] });
   const lamp = kit.indicator([CABINET.w / 2 - 0.2, CABINET.h * 0.6, CABINET.d / 2 + 0.01], { size: 0.06 });
 
-  kit.inside("from-dust-save-v4", [0, CABINET.h + CARD.h * 0.6, SLOT.z + CARD.t]);
-  kit.inside("{ __dec } replacer", [-CABINET.w / 4, CABINET.h * 0.5, CABINET.d / 2]);
-  kit.inside("onRehydrateStorage", [SAVE_OUT[0], SAVE_OUT[1], SAVE_OUT[2]]);
-
   const rest = CABINET.h - 0.12;
   let dip = 0;
   kit.onArrive((flowId) => {

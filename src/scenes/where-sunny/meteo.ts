@@ -12,11 +12,11 @@ const SCREEN = { w: 0.46, h: 0.4, d: 0.36, legs: 0.32, x: -0.8, z: -0.2 };
 const VANE_Y = 1.18;
 const PORT = { r: 0.16, h: 0.34, y: -0.12, at: 1.97 };
 const PORTS = [
-  { name: "forecast", angle: -0.84 },
-  { name: "air quality", angle: -0.42 },
-  { name: "marine", angle: 0 },
-  { name: "archive", angle: 0.42 },
-  { name: "geocoding", angle: 0.84 },
+  { angle: -0.84 },
+  { angle: -0.42 },
+  { angle: 0 },
+  { angle: 0.42 },
+  { angle: 0.84 },
 ] as const;
 const SPIN = 2.6;
 
@@ -96,7 +96,6 @@ function build(kit: Kit): CustomBuild {
   kit.group.add(wind);
 
   const lamps: Lamp[] = PORTS.map((p) => kit.indicator(portAt(p.angle, PORT.at + PORT.r, PORT.y + PORT.h * 0.6), { size: 0.05 }));
-  PORTS.forEach((p) => kit.inside(p.name, portAt(p.angle, PORT.at, PORT.y + PORT.h + 0.15)));
 
   kit.onArrive((flowId) => {
     if (flowId === "batches") lamps[0].pulse(1);

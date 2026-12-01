@@ -64,7 +64,6 @@ interface Lamp {
 export interface Assembly {
   readonly kit: Kit;
   readonly pickables: Mesh[];
-  readonly inside: readonly { name: string; local: Vector3 }[];
   finish(): void;
   applyLook(look: PieceLook): void;
   tick(dt: number): void;
@@ -144,7 +143,6 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
   const details: Detail[] = [];
   const lamps: Lamp[] = [];
   const pickables: Mesh[] = [];
-  const inside: { name: string; local: Vector3 }[] = [];
   const animators: ((dt: number, time: number) => void)[] = [];
   const arrivals: ((flowId: string) => void)[] = [];
   const departures: ((flowId: string) => void)[] = [];
@@ -220,9 +218,6 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
           lampsDirty = true;
         },
       };
-    },
-    inside(name, at) {
-      inside.push({ name, local: new Vector3(...at) });
     },
     animate(fn) {
       animators.push(fn);
@@ -331,7 +326,7 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
     return target;
   }
 
-  return { kit, pickables, inside, finish, applyLook, tick, arrive, depart, bounds };
+  return { kit, pickables, finish, applyLook, tick, arrive, depart, bounds };
 }
 
 export interface Pane {

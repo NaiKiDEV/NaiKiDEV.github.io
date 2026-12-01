@@ -85,9 +85,6 @@ function build(kit: Kit): CustomBuild {
   const motorLamp: Lamp = kit.indicator([MOTOR.x, BED.h + MOTOR.h + 0.04, MOTOR.z + MOTOR.d / 2 - 0.06], { size: 0.055 });
   const rackSlot = RACK.w / RACK.slots;
   const cacheLamps: Lamp[] = Array.from({ length: RACK.filled }, (_, k) => kit.indicator([RACK.x - RACK.w / 2 + rackSlot * (k + 0.5), BED.h + 0.56, RACK.z], { size: 0.04 }));
-  kit.inside("ramp cache", [RACK.x, BED.h + 0.75, RACK.z]);
-  kit.inside("wipe strip", [-OPENING.w / 2 - 0.2, OPENING.y + OPENING.h + 0.3, OPENING.z]);
-  kit.inside("Web Animations", [MOTOR.x, BED.h + MOTOR.h + 0.3, MOTOR.z]);
 
   let phase: "idle" | "cover" | "hold" | "reveal" | "mount" = "idle";
   let t = 0;

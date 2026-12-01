@@ -76,11 +76,6 @@ function build(kit: Kit): CustomBuild {
   const hooks: Lamp[] = HOOKS.map((z) => kit.indicator([FACE + 0.11, HOOK_Y, z], { size: 0.06 }));
   const inlets: Lamp[] = [kit.indicator([-FACE - 0.12, REACT_PORTS.showcase[1], REACT_PORTS.showcase[2]], { size: 0.05 }), kit.indicator([-FACE - 0.12, REACT_PORTS.game[1], REACT_PORTS.game[2]], { size: 0.05 })];
 
-  kit.inside("17 components", [FACE + 0.1, ROWS[0] + 0.3, 0]);
-  kit.inside("wipe", [FACE + 0.1, HOOK_Y + 0.22, HOOKS[0]]);
-  kit.inside("menus", [FACE + 0.1, HOOK_Y + 0.22, HOOKS[1]]);
-  kit.inside("dialogue", [FACE + 0.1, HOOK_Y + 0.22, HOOKS[2]]);
-
   const rand = seeded(17);
   kit.onDepart((flowId) => {
     if (flowId === "transition") hooks[0].pulse(1);

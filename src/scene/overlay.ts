@@ -4,10 +4,9 @@ import type { InspectorContent, LabelKind, LabelSource, OverlayApi, PreviewActio
 
 const NARROW_QUERY = "(max-width: 820px)";
 const FOLLOW_RATE = 9;
-const RANK: Readonly<Record<LabelKind, number>> = { piece: 50, chamber: 40, flow: 30, mark: 20, inside: 10 };
-const RANK_OPENED_INSIDE = 90;
+const RANK: Readonly<Record<LabelKind, number>> = { piece: 50, chamber: 40, mark: 20 };
 const RANK_FOCUSED = 100;
-const SHOWN_BY_DEFAULT: Readonly<Record<LabelKind, boolean>> = { piece: true, chamber: true, mark: true, flow: false, inside: false };
+const SHOWN_BY_DEFAULT: Readonly<Record<LabelKind, boolean>> = { piece: true, chamber: true, mark: true };
 const CLEARANCE = 4;
 const DOT = 2.5;
 const GAP = 44;
@@ -166,7 +165,7 @@ function newSlot(source: LabelSource, el: HTMLElement): Slot {
 function setOffsets(s: Slot): void {
   const kind = s.source.kind;
   s.ox = kind === "piece" ? (s.flipped ? DOT - s.w : -DOT) : kind === "chamber" ? 0 : -s.w / 2;
-  s.oy = kind === "flow" ? -s.h * 1.4 : -s.h / 2;
+  s.oy = -s.h / 2;
 }
 
 function contentOrder(root: HTMLElement): Map<string, number> {
@@ -200,7 +199,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
   const iLabel = required<HTMLElement>(inspector, "[data-i-label]");
   const iSub = inspector.querySelector<HTMLElement>("[data-i-sub]");
   const iNote = inspector.querySelector<HTMLElement>("[data-i-note]");
-  const iInside = inspector.querySelector<HTMLElement>("[data-i-inside]");
   const chapterButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("button[data-chapter]"));
   const restLayer = root.querySelector<HTMLElement>('[data-layer="rest"]');
   const decisionLayers = chapterButtons.map((_, i) => root.querySelector<HTMLElement>(`[data-layer="${i}"]`));
@@ -219,7 +217,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
   let previewHandler: (action: PreviewAction) => void = () => {};
 
   let openChapter: number | null = null;
-  let chapterAnchor: Vector3 | null = null;
   let inspectorContent: InspectorContent | null = null;
   let previewState: { index: number; count: number; alt: string } | null = null;
   let returnFocus: HTMLElement | null = null;
@@ -235,8 +232,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     headBottom: 0,
     railTop: 0,
     slotTop: 0,
-    title: { x: 0, y: 0, ok: false },
-    layer: newBox(),
     inspectorW: 0,
     inspectorH: 0,
     nameMid: 0,
@@ -260,23 +255,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
       s.h = s.el.offsetHeight;
       setOffsets(s);
     }
-  }
-
-  function measureTitle(): void {
-    ui.title.ok = false;
-    const layerEl = openChapter === null ? null : decisionLayers[openChapter];
-    if (!layerEl) return;
-    readBox(layerEl, ui.layer);
-    const parent = layerEl.offsetParent;
-    const drift = parent ? ui.layer.y - (parent.getBoundingClientRect().top + parent.clientTop + layerEl.offsetTop) : 0;
-    ui.layer.y -= drift;
-    if (ui.narrow) return;
-    const rects = layerEl.querySelector("[data-layer-title] span")?.getClientRects();
-    const last = rects?.[rects.length - 1];
-    if (!last) return;
-    ui.title.x = last.right;
-    ui.title.y = last.top - drift + last.height / 2;
-    ui.title.ok = true;
   }
 
   function measureInspector(): void {
@@ -321,7 +299,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     ui.railTop = railBox.top;
     ui.edge = ui.narrow ? 16 : railBox.left;
     ui.slotTop = slotEl.getBoundingClientRect().top;
-    measureTitle();
     measureInspector();
   }
 
@@ -350,8 +327,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     dirty = true;
   }
 
-  const insideExtent = { minX: 0, maxX: 0, any: false };
-
   function flip(s: Slot, width: number): void {
     const overflows = s.x - DOT + s.w > width - 6;
     const roomBack = s.x - DOT + s.w < width - 32;
@@ -368,7 +343,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
   }
 
   function projectLabels(camera: Camera, width: number, height: number, emphasis: ReadonlyMap<string, number>, hidden: ReadonlySet<string>): void {
-    insideExtent.any = false;
     for (const s of slots) {
       const kind = s.source.kind;
       const inFront = project(s.source.anchor, camera, width, height, s);
@@ -381,14 +355,7 @@ export function createOverlay(root: HTMLElement): OverlayApi {
       s.candidate = !blocked && (wanted || focused) && (focused || inView(s, width, height));
       s.opacity = focused || strength === undefined ? 1 : Math.min(1, 0.35 + strength);
       s.on = (strength ?? 0) > 0.6;
-      const openedInside = kind === "inside" && inspectorContent !== null && (strength ?? 0) > 0.5;
-      s.rank = focused ? RANK_FOCUSED : openedInside ? RANK_OPENED_INSIDE : RANK[kind] + (strength ?? 0.5);
-      if (openedInside && s.candidate) {
-        const left = s.x + s.ox;
-        insideExtent.minX = insideExtent.any ? Math.min(insideExtent.minX, left) : left;
-        insideExtent.maxX = insideExtent.any ? Math.max(insideExtent.maxX, left + s.w) : left + s.w;
-        insideExtent.any = true;
-      }
+      s.rank = focused ? RANK_FOCUSED : RANK[kind] + (strength ?? 0.5);
     }
   }
 
@@ -495,36 +462,16 @@ export function createOverlay(root: HTMLElement): OverlayApi {
   }, { signal });
 
 
-  const chapterLeader = createLeader(root, "chapter");
   const inspectorLeader = createLeader(root, "inspector");
   const pt: Point = { x: 0, y: 0 };
-
-  function placeChapterLeader(camera: Camera, width: number, height: number, k: number): void {
-    if (openChapter === null || !chapterAnchor || inspectorContent || !project(chapterAnchor, camera, width, height, pt)) {
-      hideLeader(chapterLeader);
-      return;
-    }
-    follow(chapterLeader, pt.x, pt.y, k);
-    if (ui.narrow) {
-      leaderFromTop(chapterLeader, ui.layer);
-      return;
-    }
-    const sx = crisp(ui.title.x + LEADER_GAP);
-    const bend = crisp(Math.max(sx + SHOULDER, ui.colRight + SHOULDER));
-    if (!ui.title.ok || chapterLeader.x < bend + 8) {
-      hideLeader(chapterLeader);
-      return;
-    }
-    drawLeader(chapterLeader, false, sx, crisp(ui.title.y), bend);
-  }
 
   function inspectorTarget(ax: number, ay: number): void {
     const w = ui.inspectorW;
     const h = ui.inspectorH;
     const minX = ui.colRight + 24;
     const maxX = ui.vw - ui.edge - w;
-    const right = Math.max(ax, insideExtent.any ? insideExtent.maxX : ax) + GAP;
-    const left = Math.min(ax, insideExtent.any ? insideExtent.minX : ax) - GAP - w;
+    const right = ax + GAP;
+    const left = ax - GAP - w;
     const roomRight = maxX - right;
     const roomLeft = left - minX;
     if (roomRight < 0 && roomLeft < 0) block.side = roomRight >= roomLeft ? 1 : -1;
@@ -594,7 +541,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     placeInspector(camera, width, height, k);
     declutter(now);
     writeLabels(now);
-    placeChapterLeader(camera, width, height, k);
   }
 
 
@@ -610,15 +556,13 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     row.scrollTo({ left: Math.max(0, left), behavior: reducedMotion ? "auto" : "smooth" });
   }
 
-  function setChapter(index: number | null, anchor?: Vector3 | null): void {
+  function setChapter(index: number | null): void {
     const changed = index !== openChapter;
     openChapter = index;
-    chapterAnchor = index === null ? null : (anchor ?? null);
     showLayer(index);
     chapterButtons.forEach((b, i) => b.setAttribute("aria-expanded", String(i === index)));
     root.classList.toggle("has-chapter", index !== null);
     if (changed && index !== null) revealInRail(chapterButtons[index]);
-    if (index === null) hideLeader(chapterLeader);
     dirty = true;
   }
 
@@ -643,7 +587,6 @@ export function createOverlay(root: HTMLElement): OverlayApi {
       iNote.textContent = content.note ?? "";
       iNote.hidden = !content.note;
     }
-    iInside?.replaceChildren(...content.inside.map((name) => Object.assign(document.createElement("li"), { textContent: name })));
   }
 
   function closeInspector(closedId: string, hadFocus: boolean): void {
@@ -749,7 +692,7 @@ export function createOverlay(root: HTMLElement): OverlayApi {
     dispose() {
       setPreview(null);
       setInspector(null);
-      setChapter(null, null);
+      setChapter(null);
       listeners.abort();
       resizeObserver.disconnect();
       chapterHandler = () => {};

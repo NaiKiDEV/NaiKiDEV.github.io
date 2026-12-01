@@ -21,6 +21,8 @@ export interface Director {
   frame(box: Box3, direction?: Vector3, fill?: number, perspective?: boolean): void;
   viewDirection(target: Vector3): Vector3;
   setIdle(idle: boolean): void;
+  zoomOutRatio(): number;
+  holdInput(): void;
   update(dt: number): void;
   resize(width: number, height: number, insets: ScreenInsets): void;
 }
@@ -65,7 +67,14 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   let still = 0;
   let idleAllowed = false;
   let swayCentre: number | null = null;
+  let settled = camera.position.distanceTo(controls.target);
+  const settle = (): void => {
+    settled = camera.position.distanceTo(controls.target);
+  };
+  let holding = false;
+
   controls.addEventListener("start", () => {
+    if (glide) settle();
     glide = null;
     touched = true;
     still = 0;
@@ -78,6 +87,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
       camera.position.set(...shot.position);
       controls.target.set(...shot.target);
       controls.update();
+      settle();
       return;
     }
     glide = { from: { position: camera.position.toArray(), target: controls.target.toArray() }, to: shot, t: 0 };
@@ -133,6 +143,10 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   }
 
   function update(dt: number): void {
+    if (holding && !glide) {
+      holding = false;
+      controls.enabled = true;
+    }
     sway(dt);
     if (glide) {
       glide.t = Math.min(glide.t + dt / GLIDE_SECONDS, 1);
@@ -144,7 +158,12 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
       controls.target.lerpVectors(fromTarget, toTarget, e);
       camera.position.lerpVectors(fromPos, toPos, e);
       camera.position.y += Math.sin(e * Math.PI) * fromPos.distanceTo(toPos) * 0.08;
-      if (glide.t >= 1) glide = null;
+      if (glide.t >= 1) {
+        glide = null;
+        controls.update(dt);
+        settle();
+        return;
+      }
     }
     controls.update(dt);
   }
@@ -182,6 +201,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
         camera.position.set(...to.position);
         controls.target.set(...to.target);
         controls.update();
+        settle();
       }
     }
   }
@@ -198,6 +218,11 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     viewDirection,
     setIdle: (idle) => {
       idleAllowed = idle;
+    },
+    zoomOutRatio: () => (glide ? 1 : camera.position.distanceTo(controls.target) / settled),
+    holdInput: () => {
+      holding = true;
+      controls.enabled = false;
     },
     update,
     resize,

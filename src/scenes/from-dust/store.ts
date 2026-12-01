@@ -8,7 +8,6 @@ const DRUM = { r: 0.5, h: 1.72 };
 const CAP = { r: 0.58, h: 0.1 };
 const BAR = { r: 1.0, w: 0.13 };
 const BANDS = [0.5, 0.86, 1.22, 1.58];
-const FIELDS = ["mass", "counts ×14", "purchased ×14", "darkMatter", "owned upgrades"];
 
 const PORT_ANGLES = {
   actions: -2.6,
@@ -81,8 +80,6 @@ function build(kit: Kit): CustomBuild {
     const lamp = kit.indicator([Math.cos(a) * (BAR.r + 0.2), PLINTH.h + 0.01, Math.sin(a) * (BAR.r + 0.2)], { size: 0.045 });
     return { mesh, bump: 0, height: ledgerBase[i], lamp };
   });
-
-  FIELDS.forEach((name, i) => kit.inside(name, [0, PLINTH.h + 0.3 + i * 0.34, DRUM.r]));
 
   kit.onArrive((flowId) => {
     if (flowId === "tick") {

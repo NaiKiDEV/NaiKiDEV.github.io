@@ -82,7 +82,7 @@ function buildBody(kit: Kit): void {
   kit.lines(taps, { opacity: 0.6 });
 }
 
-function makeScreen(kit: Kit, x: number, index: number): Screen {
+function makeScreen(kit: Kit, x: number): Screen {
   const lines = liveLines(kit, 90, { opacity: 1 });
   const signal = kit.box([CUBE, CUBE, CUBE], { tone: 0.92, at: [x, SLOT.y + SLOT.wall, BODY.z] });
   signal.visible = false;
@@ -90,7 +90,6 @@ function makeScreen(kit: Kit, x: number, index: number): Screen {
   bounce.visible = false;
   const slotLamp = kit.indicator([x + SLOT.w / 2 + 0.06, SLOT.y + 0.04, BODY.z + SLOT.d / 2], { size: 0.05 });
   const inputLamp = kit.indicator([x + TEXT.x1 - 0.02, TEXT.input, FACE_Z + 0.004], { size: 0.04 });
-  kit.inside(`session ${index + 1}`, [x, BODY.y + BODY.h / 2, FACE_Z]);
   return { x, lines, shown: chat.posted, scroll: chat.posted, full: false, wait: 0, signal, fill: 0, bounce, bounceT: 0, slotLamp, inputLamp };
 }
 
@@ -130,10 +129,9 @@ function animateScreen(screen: Screen, dt: number, motion: boolean): void {
 
 function build(kit: Kit): CustomBuild {
   buildBody(kit);
-  const screens = SCREENS.map((x, i) => makeScreen(kit, x, i));
+  const screens = SCREENS.map((x) => makeScreen(kit, x));
   const busLamps = SCREENS.map((x) => kit.indicator([x, BUS.y + 0.07, BUS.z], { size: 0.05 }));
   const busEnd = kit.indicator([BUS.x1 + 0.04, BUS.y, BUS.z], { size: 0.06 });
-  kit.inside("one-slot channel", [SCREENS[3] + 0.2, SLOT.y + 0.1, BODY.z]);
   const pulses: number[] = [];
   kit.onArrive((flowId) => {
     if (flowId === "nudge") {

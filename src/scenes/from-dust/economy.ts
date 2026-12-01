@@ -53,12 +53,6 @@ function build(kit: Kit): CustomBuild {
   const lamps = Array.from({ length: TIER_COUNT }, (_, i) => kit.indicator([stepX(i), stepTop(i) + 0.012, STEP.z + STEP.d * 0.3], { size: 0.05 }));
   const massLamp = kit.indicator([HOPPER.x, PLATE.h + HOPPER.h + 0.02, STEP.z], { size: 0.08 });
 
-  kit.inside("advance()", [stepX(TIER_COUNT - 1), stepTop(TIER_COUNT - 1), STEP.z + STEP.d / 2]);
-  kit.inside("simulate(): 120 steps", [DIAL.x, PLATE.h + 0.05, DIAL.z + DIAL.r]);
-  kit.inside("globalMultiplier()", [stepX(7), stepTop(7), STEP.z + STEP.d / 2]);
-  kit.inside("bulkCostOfTier()", [-1.5, PLATE.h, PLATE.d / 2]);
-  kit.inside("dmGainOf()", [HOPPER.x, PLATE.h + HOPPER.h, STEP.z + HOPPER.r]);
-
   const waves: number[] = [];
   let angle = 0;
   let sweepClock = 0;

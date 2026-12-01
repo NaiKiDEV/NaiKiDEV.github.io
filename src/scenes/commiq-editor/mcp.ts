@@ -6,8 +6,6 @@ import { AT } from "./layout";
 import { RACK, slotX } from "./main";
 
 interface Server {
-  name: string;
-  port: number;
   tools: number;
   slot: string;
   flow: string;
@@ -15,9 +13,9 @@ interface Server {
 }
 
 const SERVERS: readonly Server[] = [
-  { name: "commiq-boards", port: 3300, tools: 38, slot: "boards", flow: "mcp-boards", at: [-3.05, -0.4, -0.3] },
-  { name: "commiq-mock-server", port: 3200, tools: 20, slot: "mock-server", flow: "mcp-in", at: [0, 0, 0] },
-  { name: "commiq-whiteboard", port: 3100, tools: 20, slot: "whiteboard", flow: "mcp-whiteboard", at: [2.55, 0.4, 0.3] },
+  { tools: 38, slot: "boards", flow: "mcp-boards", at: [-3.05, -0.4, -0.3] },
+  { tools: 20, slot: "mock-server", flow: "mcp-in", at: [0, 0, 0] },
+  { tools: 20, slot: "whiteboard", flow: "mcp-whiteboard", at: [2.55, 0.4, 0.3] },
 ];
 const FIN = { pitch: 0.12, t: 0.04, h: 0.3, d: 0.36, banks: [-0.21, 0.21] };
 const BODY = { h: 0.5, d: 1.0, pad: 0.16, deck: 0.78 };
@@ -101,7 +99,6 @@ function build(kit: Kit): CustomBuild {
       dishLines.push(a.x, a.y, a.z, focus.x, focus.y, focus.z);
     }
     lamps.set(s.flow, kit.indicator([focus.x, focus.y, focus.z], { size: 0.075 }));
-    kit.inside(`${s.name} :${s.port}`, [x0 + 0.3, deckTop + FIN.h + 0.3, cz]);
     top = Math.max(top, deckTop + MAST.h + DISH.r);
   }
 

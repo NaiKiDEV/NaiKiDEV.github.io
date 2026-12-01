@@ -24,13 +24,13 @@ export const scene: SceneSpec = {
   chambers: [{ id: "core", label: "@gdui/core", center: CORE.center, size: CORE.size }],
   preview: { device: "window", position: [-6.3, 1.75, 0.5], rotationY: 0.22, tilt: 0.16, width: 4.4, hides: ["showcase", "game"] },
   pieces: [
-    { id: "showcase", position: AT.showcase, shape: showcaseShape, labelAt: [-1.2, 2.45, -0.6], inside: ["Tokens", "Components", "Playground", "Title demo"] },
-    { id: "game", position: AT.game, shape: gameShape, labelAt: [-1.45, 1.95, -1.0], inside: ["Canvas 2D arena", "HUD", "game store"] },
-    { id: "react", position: AT.react, shape: reactShape, labelAt: [0, 2.85, -0.6], inside: ["17 components", "useMenuNavigation", "useTypewriter", "useScreenTransition", "HalftoneWipeProvider"] },
-    { id: "logic", position: AT.logic, shape: logicShape, labelAt: [-0.4, 2.2, -0.3], inside: ["menuReducer", "typewriter"] },
-    { id: "halftone", position: AT.halftone, shape: halftoneShape, labelAt: [2.3, 1.25, 0.3], inside: ["ramp generator", "ramp cache", "wipe", "reveal", "halftone image"] },
-    { id: "tokens", position: AT.tokens, shape: tokensShape, labelAt: [-0.6, 0.95, 0.4], inside: ["colour", "type", "notch", "motion", "z-layers", "Tailwind bridge"] },
-    { id: "skins", position: AT.skins, shape: skinsShape, labelAt: [0.6, 1.75, -0.6], inside: ["button", "panel", "meter", "menu", "card", "skill tree", "stat chip", "banner"] },
+    { id: "showcase", position: AT.showcase, shape: showcaseShape, labelAt: [-1.2, 2.45, -0.6] },
+    { id: "game", position: AT.game, shape: gameShape, labelAt: [-1.45, 1.95, -1.0] },
+    { id: "react", position: AT.react, shape: reactShape, labelAt: [0, 2.85, -0.6] },
+    { id: "logic", position: AT.logic, shape: logicShape, labelAt: [-0.4, 2.2, -0.3] },
+    { id: "halftone", position: AT.halftone, shape: halftoneShape, labelAt: [2.3, 1.25, 0.3] },
+    { id: "tokens", position: AT.tokens, shape: tokensShape, labelAt: [-0.6, 0.95, 0.4] },
+    { id: "skins", position: AT.skins, shape: skinsShape, labelAt: [0.6, 1.75, -0.6] },
   ],
   flows: [
     {
@@ -50,7 +50,6 @@ export const scene: SceneSpec = {
       path: [world("game", GAME_PORTS.snapshots), [-4.1, 1.3, 2.7], [-3.6, 1.3, 1.4], reactPort("game")],
       rate: 1.2,
       speed: 2.2,
-      label: "HUD snapshots",
     },
     {
       id: "actions",
@@ -60,7 +59,6 @@ export const scene: SceneSpec = {
       path: [reactPort("actions"), [-1.6, 2.1, -0.6], [-0.9, 1.5, -1.6], world("logic", LOGIC_PORTS.actions)],
       rate: 0.9,
       speed: 2.0,
-      label: "menu actions",
     },
     {
       id: "transition",
@@ -70,7 +68,6 @@ export const scene: SceneSpec = {
       path: [reactPort("transition"), [-1.0, 2.8, -0.9], [1.5, 2.6, -1.4], [2.3, 1.6, -1.8], world("halftone", HALFTONE_PORTS.transition)],
       rate: 0.3,
       speed: 2.6,
-      label: "transition()",
     },
     {
       id: "classes",
@@ -80,7 +77,6 @@ export const scene: SceneSpec = {
       path: [reactPort("classes"), [-1.6, 1.3, 1.25], [1.0, 1.75, 1.15], [3.0, 1.75, 1.35], world("skins", SKINS_PORTS.classes)],
       rate: 1.2,
       speed: 2.4,
-      label: "class names",
     },
     {
       id: "vars",
@@ -90,7 +86,6 @@ export const scene: SceneSpec = {
       path: [world("tokens", TOKENS_PORTS.vars), [2.6, 0.55, 2.6], world("skins", SKINS_PORTS.vars)],
       rate: 1.0,
       speed: 1.4,
-      label: "var(--gdui-*)",
     },
     {
       id: "ink",

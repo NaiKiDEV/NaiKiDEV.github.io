@@ -120,10 +120,6 @@ function build(kit: Kit): CustomBuild {
   const rooms = ROOMS.map((spec) => buildRoom(kit, spec));
   const lockLamp = kit.indicator([0, LOCK.y + LOCK.h / 2, LOCK.d / 2 + 0.01], { size: 0.07 });
   const nameLamp = kit.indicator([NAMES.x - 0.5, PLATFORM.h + 0.42, NAMES.z], { size: 0.05 });
-  kit.inside("one lock", [0, LOCK.y + LOCK.h, 0]);
-  kit.inside("public", [ROOMS[0].at[0], PLATE.base + 0.2, ROOMS[0].at[2] + PLATE.d / 2]);
-  kit.inside("unlisted room", [ROOMS[1].at[0], PLATE.base + 0.2, ROOMS[1].at[2] + PLATE.d / 2]);
-  kit.inside("names", [NAMES.x, PLATFORM.h + 0.35, NAMES.z]);
 
   hubControl.current = {
     dropRoom(index) {

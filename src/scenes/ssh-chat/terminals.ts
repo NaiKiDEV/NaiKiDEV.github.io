@@ -66,10 +66,8 @@ function terminal(kit: Kit, spot: number): { lamp: { pulse(strength?: number): v
     const key = kit.solid(keyGeometry(teeth), { tone: 0.86, at: [0.7, 0, 0.36], rotate: [0, -0.5, 0] });
     key.name = KEY_NAME(spot);
     holder.add(key);
-    kit.inside("id_ed25519", toPiece(spot, [0.7, 0.06, 0.36]));
   } else {
     holder.add(kit.lines(rectXZ(0.48, 0.27, 0.92, 0.45, 0.004), { opacity: 0.55, dash: 0.05 }));
-    kit.inside("no key: guest", toPiece(spot, [0.7, 0.06, 0.36]));
   }
   const lamp = kit.indicator(toPiece(spot, [BODY.w / 2 - 0.08, BODY.y + BODY.h - 0.07, FACE_Z + 0.004]), { size: 0.05 });
   return { lamp, cursor };

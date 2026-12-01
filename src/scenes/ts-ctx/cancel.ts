@@ -2,7 +2,7 @@ import { Group } from "three";
 import type { CustomBuild, Kit, PieceShape } from "../../scene/types";
 import { circleXZ, cylinderAt, merge } from "./draw";
 import { UNIT_TOP } from "./layout";
-import { housing, knifeSwitch, SWITCH_INSIDE } from "./unit";
+import { housing, knifeSwitch } from "./unit";
 
 const SWITCH_AT = { x: -0.45, z: -0.05 };
 const BUTTON = { x: 0.52, z: 0.0, collar: 0.32, cap: 0.24, travel: 0.08 };
@@ -37,9 +37,6 @@ function build(kit: Kit): CustomBuild {
     unit.open();
     lamp.pulse(1);
   });
-  kit.inside("AbortController", SWITCH_INSIDE(SWITCH_AT.x, SWITCH_AT.z));
-  kit.inside("cancel()", [BUTTON.x, UNIT_TOP + 0.4, BUTTON.z]);
-  kit.inside("parent listener", [0, 0.6, -1.15]);
   return { top: UNIT_TOP + 0.3 };
 }
 
