@@ -1,0 +1,149 @@
+---
+import { url } from "../../lib/url";
+import SceneHead from "./SceneHead.astro";
+import SceneHeader from "./SceneHeader.astro";
+import { formatDate, type Post, type Project } from "../../lib/content";
+import { FEATURED, PRIVATE_WORK, SITE } from "../../data/site";
+import type { Destination, HubData } from "../../scenes/home/types";
+
+interface Props {
+  projects: Project[];
+  posts: Post[];
+}
+
+const { projects, posts } = Astro.props;
+const privateWork = PRIVATE_WORK.map((w, i) => ({ ...w, id: `private-${i + 1}` }));
+const featured = new Set<string>(FEATURED);
+const destinations: Destination[] = [
+  ...projects.map((p) => ({
+    id: p.id,
+    kind: "project" as const,
+    label: p.data.title,
+    sub: p.data.kind,
+    href: url(`/work/${p.id}/`),
+    featured: featured.has(p.id),
+    diagram: p.data.diagram && {
+      id: p.id,
+      nodes: p.data.diagram.nodes.map((n) => ({ id: n.id, col: n.col, row: n.row, shape: n.shape })),
+      edges: p.data.diagram.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind })),
+    },
+  })),
+  ...privateWork.map((w) => ({ id: w.id, kind: "private" as const, label: w.title, sub: "Private", href: url(`/#${w.id}`) })),
+  { id: "writing", kind: "writing", label: "Writing", href: url("/#writing") },
+  { id: "contact", kind: "contact", label: "Contact", href: url("/#contact") },
+];
+const data: HubData = { destinations, posts: posts.length };
+const json = JSON.stringify(data).replace(/</g, "\\u003c");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <SceneHead>
+      <noscript><style>html .hub:not(.no-gl) .hub-rail { visibility: visible; } html .hub .labels { display: none; }</style></noscript>
+    </SceneHead>
+  </head>
+  <body>
+    <div class="scene hub" data-hub>
+      <canvas id="scene" aria-hidden="true"></canvas>
+
+      <SceneHeader />
+
+      <main class="notes">
+        <section class="lede" data-lede aria-labelledby="about">
+          <div class="lede-head" data-lede-head>
+            <h1 id="about">
+              Senior software engineer in Kaunas, Lithuania. I work across the stack, from frontends to desktop apps and servers, and most of my
+              time goes into deciding where the boundaries in a system should go.
+            </h1>
+          </div>
+          <div class="slot is-empty" data-slot>
+            <div class="slot-layer is-shown" data-layer="rest"></div>
+            {
+              projects.map((p) => (
+                <section class="slot-layer" data-layer={p.id} aria-labelledby={`layer-${p.id}`}>
+                  <h2 id={`layer-${p.id}`}>
+                    <a href={url(`/work/${p.id}/`)}>{p.data.title}</a>
+                  </h2>
+                  <p>{p.data.summary}</p>
+                  <p class="meta">{p.data.kind}</p>
+                </section>
+              ))
+            }
+          </div>
+        </section>
+
+        <nav class="rail hub-rail" aria-label="Projects and pages">
+          <ul class="rail-list">
+            {
+              destinations.map((d) => (
+                <li>
+                  <a class="rail-item" href={d.href} data-rail-dest={d.id}>
+                    <span class="rail-text">{d.label}</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ul>
+        </nav>
+
+        <div class="labels" data-labels>
+          {
+            destinations.map((d) => (
+              <a class="label label-piece" href={d.href} data-dest={d.id}>
+                <span class="label-name">{d.label}</span>
+                {d.sub && <span class="label-sub">{d.sub}</span>}
+              </a>
+            ))
+          }
+        </div>
+
+        <svg class="leaders" aria-hidden="true">
+          <g class="leader" data-leader="note"><path></path><circle r="2.5"></circle></g>
+        </svg>
+
+        {
+          privateWork.map((w) => (
+            <aside class="note" id={w.id} data-note={w.id} role="dialog" aria-labelledby={`${w.id}-title`}>
+              <h2 id={`${w.id}-title`} tabindex="-1">{w.title}</h2>
+              <p>{w.text}</p>
+              <p class="meta">{w.stack.join(", ")}</p>
+              <a class="close" href="#" role="button" data-note-close>Close</a>
+            </aside>
+          ))
+        }
+        <aside class="note" id="writing" data-note="writing" role="dialog" aria-labelledby="writing-title">
+          <h2 id="writing-title" tabindex="-1">Writing</h2>
+          <ul class="posts">
+            {
+              posts.map((post) => (
+                <li>
+                  <a href={url(`/writing/${post.id}/`)}>{post.data.title}</a>
+                  <time datetime={post.data.date.toISOString()}>
+                    {formatDate(post.data.date)}
+                    {post.data.draft && ", draft"}
+                  </time>
+                </li>
+              ))
+            }
+          </ul>
+          <p class="meta"><a href={url("/rss.xml")}>RSS feed</a></p>
+          <a class="close" href="#" role="button" data-note-close>Close</a>
+        </aside>
+        <aside class="note" id="contact" data-note="contact" role="dialog" aria-labelledby="contact-title">
+          <h2 id="contact-title" tabindex="-1">Contact</h2>
+          <p>
+            <a href={SITE.links.linkedin}>LinkedIn</a> is the quickest way to reach me. Code is on <a href={SITE.links.github}>GitHub</a>.
+          </p>
+          <a class="close" href="#" role="button" data-note-close>Close</a>
+        </aside>
+      </main>
+
+      <script type="application/json" id="hub-data" set:html={json} />
+    </div>
+
+    <script>
+      import "../../scene/hub/boot.ts";
+    </script>
+  </body>
+</html>

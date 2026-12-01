@@ -1,0 +1,33 @@
+---
+import plexSans from "@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-latin-wght-normal.woff2?url";
+import { url } from "../../lib/url";
+import { SITE } from "../../data/site";
+
+interface Props {
+  title?: string;
+  description?: string;
+  type?: "website" | "article";
+}
+
+const { title, description = SITE.description, type = "website" } = Astro.props;
+const fullTitle = title ? `${title} · ${SITE.name}` : SITE.name;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<meta charset="utf-8" />
+<script is:inline>document.documentElement.classList.add("js");</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+<meta name="author" content={SITE.name} />
+<meta name="theme-color" content="#121416" />
+<meta name="color-scheme" content="dark" />
+<link rel="preload" href={plexSans} as="font" type="font/woff2" crossorigin />
+<link rel="canonical" href={canonical} />
+<link rel="icon" href={url("/favicon.svg")} type="image/svg+xml" />
+<link rel="alternate" type="application/rss+xml" title={`${SITE.name}: writing`} href={url("/rss.xml")} />
+<meta property="og:type" content={type} />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<slot />

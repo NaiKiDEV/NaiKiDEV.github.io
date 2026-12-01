@@ -1,15 +1,22 @@
 .fig {
+  --accent-wash: rgb(255 178 62 / 0.1);
+  --error: #f28b82;
   display: grid;
   gap: 1rem;
-  margin: 1.75rem 0 2rem;
+  margin: 1.6rem 0 1.9rem;
   padding: 1rem;
-  text-shadow: none;
-  border-radius: 6px;
+  border-radius: 3px;
+  background-color: rgb(var(--scrim, 18 20 22) / 0.72);
   background-image:
     linear-gradient(rgb(255 255 255 / 0.03) 1px, transparent 1px),
     linear-gradient(90deg, rgb(255 255 255 / 0.03) 1px, transparent 1px);
   background-size: 16px 16px;
-  font-size: var(--text-sm);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  color: var(--text);
+  font-size: 0.875rem;
   line-height: 1.5;
 }
 

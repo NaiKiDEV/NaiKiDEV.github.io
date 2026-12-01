@@ -1,0 +1,32 @@
+---
+import "@fontsource-variable/ibm-plex-sans/index.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "../styles/site.css";
+import "../styles/reading.css";
+import SceneHead from "../components/scene/SceneHead.astro";
+import SceneHeader from "../components/scene/SceneHeader.astro";
+
+interface Props {
+  title?: string;
+  description?: string;
+  type?: "website" | "article";
+  current?: "writing";
+}
+
+const { title, description, type, current } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <SceneHead title={title} description={description} type={type} />
+  </head>
+  <body class="reading">
+    <div class="board" aria-hidden="true"></div>
+    <SceneHeader current={current} />
+    <main class="page">
+      <slot />
+    </main>
+  </body>
+</html>

@@ -8,16 +8,15 @@ import { createOverlay } from "./overlay";
 import { createPiece, type PieceHandle } from "./pieces";
 import { createPipeline } from "./pipeline";
 import { createPreview, type PreviewHandle } from "./preview";
+import { createQualityGovernor } from "./quality";
 import type { Beat, BeatContext, LabelSource, PageData, SceneSpec } from "./types";
 import { createWorld } from "./world";
 
 const CLICK_SLOP = 6; 
 const MAX_DT = 1 / 20;
+const LIVE_AFTER_FRAMES = 2;
 const INSPECT_FILL = 0.6;
 const PREVIEW_FILL = 0.86;
-const SLOW_FRAME = 0.024;
-const QUALITY_WINDOW = 2; 
-const QUALITY_STEPS = [1, 0.85, 0.7, 0.6] as const;
 
 interface Focus {
   chapter: number | null;
@@ -479,41 +478,34 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     if (!signal.aborted) resize();
   });
 
-  let quality = 0;
-  let qualityTime = 0;
-  let qualityFrames = 0;
-  function measure(rawDt: number): void {
-    if (quality >= QUALITY_STEPS.length - 1 || document.hidden) return;
-    if (rawDt > 0.25) {
-      qualityTime = 0;
-      qualityFrames = 0;
-      return;
-    }
-    qualityTime += rawDt;
-    qualityFrames++;
-    if (qualityTime < QUALITY_WINDOW) return;
-    const average = qualityTime / qualityFrames;
-    qualityTime = 0;
-    qualityFrames = 0;
-    if (average > SLOW_FRAME) {
-      quality++;
-      pipeline.setResolutionScale(QUALITY_STEPS[quality]);
-      resize();
-    }
-  }
+  const quality = createQualityGovernor((scale) => {
+    pipeline.setResolutionScale(scale);
+    resize();
+  });
 
   let last = performance.now();
   let frame = 0;
+  let rendered = 0;
   let time = 0;
   const motion = reducedMotion ? 0.35 : 1;
 
   function tick(now: number): void {
     frame = requestAnimationFrame(tick);
+    try {
+      step(now);
+    } catch (error: unknown) {
+      console.error("The 3D scene stopped after a frame failed.", error);
+      stop();
+      root.dispatchEvent(new CustomEvent("scene:lost"));
+    }
+  }
+
+  function step(now: number): void {
     const rawDt = (now - last) / 1000;
     const dt = Math.min(rawDt, MAX_DT);
     last = now;
     time += dt;
-    if (time > 3) measure(rawDt);
+    if (time > 3) quality.measure(rawDt);
 
     if (pendingPick) {
       pendingPick = false;
@@ -545,11 +537,11 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     if (!focus.shots && preview && !preview.isOpen() && !preview.group.visible) restoreAfterShots();
     updateChapterAnchor();
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
+    if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
     overlay.place(director.camera, width, height, emphasis, hiddenLabels);
   }
 
   applyFocus();
-  root.classList.add("is-live");
   frame = requestAnimationFrame(tick);
 
   function stop(): void {

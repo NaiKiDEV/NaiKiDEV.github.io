@@ -18,7 +18,7 @@ export interface Director {
   camera: PerspectiveCamera;
   controls: OrbitControls;
   glideTo(shot: Shot): void;
-  frame(box: Box3, direction?: Vector3, fill?: number): void;
+  frame(box: Box3, direction?: Vector3, fill?: number, perspective?: boolean): void;
   viewDirection(target: Vector3): Vector3;
   setIdle(idle: boolean): void;
   update(dt: number): void;
@@ -58,7 +58,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     return { position: p.toArray(), target: shot.target };
   };
 
-  type Request = { kind: "shot"; shot: Shot } | { kind: "frame"; box: Box3; direction?: Vector3; fill: number };
+  type Request = { kind: "shot"; shot: Shot } | { kind: "frame"; box: Box3; direction?: Vector3; fill: number; perspective: boolean };
   let lastRequest: Request | null = null;
   let touched = false;
 
@@ -88,10 +88,10 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   const centre = new Vector3();
   const right = new Vector3();
   const up = new Vector3();
-  function frame(box: Box3, direction?: Vector3, fill = 1): void {
+  function frame(box: Box3, direction?: Vector3, fill = 1, perspective = false): void {
     if (box.isEmpty()) return;
     touched = false;
-    lastRequest = { kind: "frame", box: box.clone(), direction: direction?.clone(), fill };
+    lastRequest = { kind: "frame", box: box.clone(), direction: direction?.clone(), fill, perspective };
     const dir = (direction ?? viewDirection(new Vector3())).clone().normalize();
     right.crossVectors(dir, camera.up).normalize();
     up.crossVectors(right, dir).normalize();
@@ -101,7 +101,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     let distance = controls.minDistance;
     for (let i = 0; i < 8; i++) {
       corner.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(centre);
-      const depth = corner.dot(dir);
+      const depth = perspective ? -corner.dot(dir) : corner.dot(dir);
       distance = Math.max(distance, depth + Math.abs(corner.dot(right)) / tanH, depth + Math.abs(corner.dot(up)) / tanV);
     }
     distance = Math.min(distance, MAX_DISTANCE);
@@ -175,7 +175,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
       const request = lastRequest;
       const wasGliding = glide !== null;
       if (request.kind === "shot") glideExact(pulledBack(request.shot));
-      else frame(request.box, request.direction, request.fill);
+      else frame(request.box, request.direction, request.fill, request.perspective);
       if (!wasGliding && glide) {
         const to: Shot = glide.to;
         glide = null;

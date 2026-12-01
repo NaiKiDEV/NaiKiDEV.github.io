@@ -97,7 +97,7 @@ export default function RenderFigure() {
   };
 
   return (
-    <figure className="fig glass">
+    <figure className="fig">
       <div className="fig-controls">
         <button type="button" className="fig-button" onClick={() => store.setState({ count: store.getState().count + 1 })}>
           Count + 1

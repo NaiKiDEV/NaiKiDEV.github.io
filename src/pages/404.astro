@@ -1,23 +1,28 @@
 ---
+import Reading from "../layouts/Reading.astro";
 import { url } from "../lib/url";
-import Base from "../layouts/Base.astro";
 ---
 
-<Base title="Page not found">
-  <section class="wrap missing">
-    <h1>This page doesn't exist.</h1>
-    <p class="muted">It may have moved when the site was rebuilt. Try the <a href={url("/")}>home page</a>, the <a href={url("/work/")}>work</a> or the <a href={url("/writing/")}>writing</a>.</p>
+<Reading title="Page not found">
+  <section class="head missing">
+    <h1>This page doesn’t exist.</h1>
+    <p class="summary">
+      It may have moved when the site was rebuilt. Try the <a href={url("/")}>home page</a> or the <a href={url("/#writing")}>writing</a>.
+    </p>
   </section>
-</Base>
+</Reading>
 
 <style>
   .missing {
-    display: grid;
-    gap: 1.25rem;
-    padding-top: clamp(4rem, 12vw, 10rem);
+    border-bottom: 0;
   }
 
-  h1 {
-    font-size: var(--text-xl);
+  .missing a {
+    color: var(--text);
+    text-decoration-color: rgb(255 178 62 / 0.5);
+  }
+
+  .missing a:hover {
+    text-decoration-color: var(--accent);
   }
 </style>

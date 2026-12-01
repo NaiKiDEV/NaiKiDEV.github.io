@@ -2,10 +2,14 @@
 import { url } from "../../lib/url";
 import { SITE } from "../../data/site";
 
+interface Props {
+  current?: "writing";
+}
+
+const { current } = Astro.props;
 const items = [
-  { href: url("/work/"), label: "Work", current: true },
-  { href: url("/writing/"), label: "Writing", current: false },
-  { href: url("/#contact"), label: "Contact", current: false },
+  { href: url("/#writing"), label: "Writing", key: "writing" },
+  { href: url("/#contact"), label: "Contact", key: "contact" },
 ] as const;
 ---
 
@@ -16,7 +20,7 @@ const items = [
       {
         items.map((item) => (
           <li>
-            <a href={item.href} aria-current={item.current ? "true" : undefined}>
+            <a href={item.href} aria-current={item.key === current ? "true" : undefined}>
               {item.label}
             </a>
           </li>

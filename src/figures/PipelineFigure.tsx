@@ -56,7 +56,7 @@ export default function PipelineFigure() {
   const steps = useMemo(() => run(INPUTS[inputIndex].value), [inputIndex]);
 
   return (
-    <figure className="fig glass">
+    <figure className="fig">
       <div className="fig-controls" role="radiogroup" aria-label="Input">
         {INPUTS.map((input, i) => (
           <button

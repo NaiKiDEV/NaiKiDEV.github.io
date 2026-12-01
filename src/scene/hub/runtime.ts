@@ -1,0 +1,363 @@
+import { Box3, Group, Plane, Raycaster, Vector2, Vector3, type Object3D } from "three";
+import { createDirector } from "../director";
+import { createFlows } from "../flows";
+import { createPiece, type PieceHandle } from "../pieces";
+import { createPipeline } from "../pipeline";
+import { createQualityGovernor } from "../quality";
+import { createWorld } from "../world";
+import type { HomeScene } from "../../scenes/home";
+import { NOTE_KINDS, type Destination } from "../../scenes/home/types";
+import { readHash, sameDocumentHash, writeHash, type Notes } from "./notes";
+import type { HubUi } from "./ui";
+
+const CLICK_SLOP = 6;
+const MAX_DT = 1 / 20;
+const LIVE_AFTER_FRAMES = 2;
+const OVERVIEW_FILL = 1.15;
+const PORTRAIT_FILL = 1;
+const SWING = 0.55;
+const HOT_RATE = 3;
+const GHOST = 0.55;
+const CURSOR_HEIGHT = 0.8;
+const NOTE_LIFT = 0.15;
+
+export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeScene, destinations: readonly Destination[], ui: HubUi, notes: Notes): () => void {
+  const { spec } = home;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pipeline = createPipeline(canvas);
+  const world = createWorld(spec);
+  const content = new Group();
+  content.scale.setScalar(home.scale);
+  world.root.add(content);
+  const director = createDirector(canvas, spec.overview, reducedMotion);
+  director.controls.enablePan = false;
+  const byId = new Map(destinations.map((d) => [d.id, d]));
+  const isNote = (id: string): boolean => NOTE_KINDS.includes(byId.get(id)?.kind ?? "project");
+
+  const pieces = new Map<string, PieceHandle>();
+  for (const p of spec.pieces) {
+    const handle = createPiece(p, { reducedMotion });
+    content.add(handle.group);
+    pieces.set(p.id, handle);
+  }
+  const flowSystem = createFlows(content, spec.flows);
+  flowSystem.onArrive((flowId, to) => pieces.get(to)?.arrive(flowId));
+  flowSystem.onDepart((flowId, from) => pieces.get(from)?.depart(flowId));
+  const pickables = [...pieces.values()].flatMap((p) => p.pickables);
+  const anchors = new Map([...pieces.values()].map((p) => [p.id, p.anchor]));
+
+  const allBounds = new Box3();
+  const scratch = new Box3();
+  const noteAnchors = new Map<string, Vector3>();
+  for (const p of pieces.values()) {
+    p.bounds(scratch);
+    allBounds.union(scratch);
+    const centre = scratch.getCenter(new Vector3());
+    noteAnchors.set(p.id, centre.setY(scratch.max.y + NOTE_LIFT));
+  }
+  const overviewDirection = new Vector3(...spec.overview.target).sub(new Vector3(...spec.overview.position)).normalize();
+
+  const state = { hover: null as string | null, labelHover: null as string | null, current: null as string | null };
+  const hot = (): string | null => state.labelHover ?? state.hover;
+  const lit = (): string | null => hot() ?? notes.current() ?? state.current;
+  const labelFor = (id: string | null): HTMLAnchorElement | undefined => ui.labels.find((l) => l.dataset.dest === id);
+
+  function apply(): void {
+    const active = hot();
+    const note = notes.current();
+    const on = lit();
+    for (const p of pieces.values()) {
+      const isOn = p.id === on;
+      p.setLook({ hover: isOn ? 1 : 0, focus: isOn && (active !== null || p.id === note) ? 1 : 0, ghost: active !== null && !isOn ? GHOST : 0 });
+    }
+    for (const f of flowSystem.flows.values()) {
+      const isOn = f.spec.to === on;
+      f.setLook({ emphasis: isOn ? 1 : 0, ghost: active !== null && !isOn ? 1 : 0 });
+      f.setRate(isOn ? HOT_RATE : 1);
+    }
+    if (active !== null) state.current = active;
+    ui.showLayer(state.current !== null && !isNote(state.current) ? state.current : null);
+  }
+
+  function select(id: string | null): void {
+    state.current = id;
+    apply();
+  }
+
+  function openNote(id: string): void {
+    if (!notes.open(id)) return;
+    state.current = id;
+    writeHash(id);
+    apply();
+  }
+
+  function afterClose(id: string, hadFocus: boolean): void {
+    writeHash(null);
+    if (hadFocus) labelFor(id)?.focus({ preventScroll: true });
+    apply();
+  }
+
+  function closeNote(): void {
+    const hadFocus = notes.contains(document.activeElement);
+    const id = notes.close();
+    if (id) afterClose(id, hadFocus);
+  }
+  notes.onClose((id) => afterClose(id, true));
+
+  function activate(id: string, newTab: boolean): void {
+    const destination = byId.get(id);
+    if (!destination) return;
+    if (isNote(id)) openNote(id);
+    else if (newTab) window.open(destination.href, "_blank", "noopener");
+    else window.location.assign(destination.href);
+  }
+
+  const raycaster = new Raycaster();
+  const ndc = new Vector2();
+  const boardPlane = new Plane(new Vector3(0, 1, 0), 0);
+  const cursor = new Vector3();
+  const cursorTarget = new Vector3();
+  let pointerIn = false;
+  let pendingPick = false;
+  let down: { x: number; y: number; touch: boolean } | null = null;
+  const lastPointer = { x: 0, y: 0 };
+
+  function isShown(object: Object3D): boolean {
+    for (let o: Object3D | null = object; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  }
+
+  function pickAt(x: number, y: number): string | null {
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, director.camera);
+    if (raycaster.ray.intersectPlane(boardPlane, cursorTarget)) cursorTarget.y = CURSOR_HEIGHT;
+    const hit = raycaster.intersectObjects(pickables, false).find((h) => isShown(h.object));
+    return (hit?.object.userData.piece as string | undefined) ?? null;
+  }
+
+  const listeners = new AbortController();
+  const { signal } = listeners;
+  canvas.addEventListener(
+    "pointermove",
+    (e) => {
+      lastPointer.x = e.clientX;
+      lastPointer.y = e.clientY;
+      pointerIn = e.pointerType === "mouse";
+      pendingPick = true;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) down = null;
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    "pointerleave",
+    () => {
+      pointerIn = false;
+      if (state.hover === null) return;
+      state.hover = null;
+      apply();
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    "pointerdown",
+    (e) => {
+      down = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY, touch: e.pointerType !== "mouse" } : null;
+    },
+    { signal },
+  );
+  canvas.addEventListener(
+    "pointerup",
+    (e) => {
+      if (!down || !e.isPrimary || e.button !== 0) return;
+      const touch = down.touch;
+      down = null;
+      const id = pickAt(e.clientX, e.clientY);
+      if (!id) {
+        closeNote();
+        if (touch) select(null);
+        return;
+      }
+      if (touch && !isNote(id) && state.current !== id) select(id);
+      else activate(id, e.ctrlKey || e.metaKey);
+    },
+    { signal },
+  );
+
+  for (const el of ui.labels) {
+    const id = el.dataset.dest ?? "";
+    el.addEventListener(
+      "pointerenter",
+      (e) => {
+        if (e.pointerType !== "mouse") return;
+        state.labelHover = id;
+        apply();
+      },
+      { signal },
+    );
+    el.addEventListener(
+      "pointerleave",
+      () => {
+        if (state.labelHover !== id) return;
+        state.labelHover = null;
+        apply();
+      },
+      { signal },
+    );
+    el.addEventListener(
+      "focus",
+      () => {
+        if (el.matches(":focus-visible") && !isNote(id)) select(id);
+      },
+      { signal },
+    );
+    el.addEventListener(
+      "click",
+      (e) => {
+        const pointer = e instanceof PointerEvent ? e.pointerType : "";
+        if (isNote(id)) {
+          e.preventDefault();
+          openNote(id);
+          return;
+        }
+        if ((pointer === "touch" || pointer === "pen") && state.current !== id) {
+          e.preventDefault();
+          select(id);
+        }
+      },
+      { signal },
+    );
+  }
+
+  const fromHash = (): void => {
+    const id = readHash();
+    if (id && isNote(id)) openNote(id);
+    else if (notes.current() !== null) closeNote();
+  };
+  window.addEventListener("hashchange", fromHash, { signal });
+  root.addEventListener(
+    "click",
+    (e) => {
+      const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || link.dataset.dest) return;
+      const id = sameDocumentHash(link);
+      if (!id || !isNote(id)) return;
+      e.preventDefault();
+      openNote(id);
+    },
+    { signal },
+  );
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape") return;
+      if (notes.current() !== null) {
+        closeNote();
+        return;
+      }
+      if (state.current === null) return;
+      if (document.activeElement?.closest("[data-slot]")) labelFor(state.current)?.focus({ preventScroll: true });
+      select(null);
+    },
+    { signal },
+  );
+
+  let width = 1;
+  let height = 1;
+  let framed = false;
+  function resize(): void {
+    width = canvas.clientWidth || window.innerWidth;
+    height = canvas.clientHeight || window.innerHeight;
+    const { dpr } = pipeline.resize(width, height);
+    director.resize(width, height, ui.insets());
+    flowSystem.setPixelScale(height * dpr * 0.62, dpr);
+    if (framed) return;
+    framed = true;
+    director.frame(allBounds, overviewDirection, width < height ? PORTRAIT_FILL : OVERVIEW_FILL, true);
+    const azimuth = Math.atan2(-overviewDirection.x, -overviewDirection.z);
+    director.controls.minAzimuthAngle = azimuth - SWING;
+    director.controls.maxAzimuthAngle = azimuth + SWING;
+  }
+  const resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(canvas);
+  resize();
+  void document.fonts?.ready.then(() => {
+    if (!signal.aborted) resize();
+  });
+
+  const quality = createQualityGovernor((scale) => {
+    pipeline.setResolutionScale(scale);
+    resize();
+  });
+
+  let last = performance.now();
+  let frame = 0;
+  let rendered = 0;
+  let time = 0;
+  const motion = reducedMotion ? 0.35 : 1;
+
+  function tick(now: number): void {
+    frame = requestAnimationFrame(tick);
+    try {
+      step(now);
+    } catch (error: unknown) {
+      console.error("The 3D scene stopped after a frame failed.", error);
+      stop();
+      root.dispatchEvent(new CustomEvent("scene:lost"));
+    }
+  }
+
+  function step(now: number): void {
+    const rawDt = (now - last) / 1000;
+    const dt = Math.min(rawDt, MAX_DT);
+    last = now;
+    time += dt;
+    if (time > 3) quality.measure(rawDt);
+
+    if (pendingPick || pointerIn) {
+      pendingPick = false;
+      const id = pointerIn ? pickAt(lastPointer.x, lastPointer.y) : null;
+      canvas.style.cursor = id ? "pointer" : "";
+      if (id !== state.hover) {
+        state.hover = id;
+        apply();
+      }
+    }
+    cursor.lerp(cursorTarget, 1 - Math.exp(-dt * 8));
+    world.cursorLight.position.copy(cursor);
+    world.cursorLight.intensity += ((pointerIn ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
+
+    director.setIdle(hot() === null && notes.current() === null && !reducedMotion);
+    director.update(dt);
+    for (const p of pieces.values()) p.update(dt, motion);
+    flowSystem.update(dt, motion);
+    pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
+    if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
+    const note = notes.current();
+    const noteBox = notes.place(director.camera, width, height, note ? (noteAnchors.get(note) ?? null) : null, dt);
+    ui.place(director.camera, width, height, anchors, lit(), noteBox);
+  }
+
+  apply();
+  fromHash();
+  frame = requestAnimationFrame(tick);
+
+  function stop(): void {
+    cancelAnimationFrame(frame);
+    resizeObserver.disconnect();
+    listeners.abort();
+    director.controls.dispose();
+    pipeline.dispose();
+    ui.dispose();
+  }
+  canvas.addEventListener(
+    "webglcontextlost",
+    (e) => {
+      e.preventDefault();
+      stop();
+      root.dispatchEvent(new CustomEvent("scene:lost"));
+    },
+    { signal },
+  );
+  return stop;
+}

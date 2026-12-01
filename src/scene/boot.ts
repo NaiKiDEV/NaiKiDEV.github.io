@@ -5,6 +5,7 @@ import "./scene.css";
 import "../components/scene/scene-labels.css";
 import { SCENES } from "../scenes";
 import { createOverlay } from "./overlay";
+import { canRunScene } from "./quality";
 import type { PageData } from "./types";
 
 function readData(): PageData | null {
@@ -42,18 +43,6 @@ function fallBack(root: HTMLElement): void {
   window.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && open !== null) setChapter(null);
   });
-}
-
-function canRunScene(): boolean {
-  try {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    if (!gl) return false;
-    const ok = gl.getExtension("EXT_color_buffer_float") !== null || gl.getExtension("EXT_color_buffer_half_float") !== null;
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 async function boot(): Promise<void> {

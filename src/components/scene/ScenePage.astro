@@ -1,6 +1,7 @@
 ---
 import { url } from "../../lib/url";
 import Diagram from "../Diagram.astro";
+import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
 import type { Project } from "../../lib/content";
 import { SITE } from "../../data/site";
@@ -26,13 +27,7 @@ const pageData = JSON.stringify({
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>{data.title} · {SITE.name}</title>
-    <meta name="description" content={data.summary} />
-    <meta name="theme-color" content="#121416" />
-    <meta name="color-scheme" content="dark" />
-    <link rel="icon" href={url("/favicon.svg")} type="image/svg+xml" />
+    <SceneHead title={data.title} description={data.summary} />
   </head>
   <body>
     <div class="scene" data-scene={project.id}>
