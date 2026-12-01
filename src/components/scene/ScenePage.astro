@@ -118,7 +118,7 @@ const pageData = JSON.stringify({
       <p class="visually-hidden" data-live aria-live="polite"></p>
 
       <div class="fallback">
-        <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`How ${data.title} fits together`} />
+        <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`${data.title} architecture`} />
         <div class="fallback-shots" id="shots">
           {data.shots.map((shot) => <img src={url(shot.src)} width={shot.width} height={shot.height} alt={shot.alt} loading="lazy" decoding="async" />)}
         </div>

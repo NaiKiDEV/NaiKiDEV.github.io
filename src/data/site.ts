@@ -3,7 +3,7 @@ export const SITE = {
   role: "Senior Software Engineer",
   location: "Kaunas, Lithuania",
   description:
-    "Paulius Čepovič, senior software engineer in Kaunas, Lithuania. Projects, how they're built, and things I've learned along the way.",
+    "Paulius Čepovič, senior software engineer in Kaunas, Lithuania. Projects and writing.",
   links: {
     linkedin: "https://www.linkedin.com/in/pauliuscepovic/",
     github: "https://github.com/NaiKiDEV",

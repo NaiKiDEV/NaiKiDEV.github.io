@@ -1,50 +1,63 @@
 # naikidev-aboutme
 
-Personal site of Paulius Čepovič: projects as case studies and writing.
+Personal site of Paulius Čepovič: projects and writing.
 
-Each case study is a 3D drawing of the project's architecture. The pieces sit on
-a drafting board, data moves between them as packets, and each decision is a
-camera shot with its own animation. Opening a piece shows what it does.
-Screenshots open inside the scene, as a window or a phone, and develop from a
-halftone print into the real image. Without WebGL the page shows a flat drawing
-and the screenshots instead.
+The home page is a three.js drafting board with a small model of each project.
+Each project page is a 3D drawing of its architecture, with chapters as camera
+shots and screenshots that open inside the scene. Without WebGL both fall back
+to flat drawings and plain links.
 
 ## Stack
 
-Astro (static), TypeScript, three.js for the case studies. React only hydrates
-the live figures in posts.
+Astro (static), TypeScript, three.js. React only hydrates the live figures in
+posts.
 
 ```
 src/content/projects/*.md   one file per project: summary, stack, links, shots,
                             intro, facts, diagram (nodes with a role), decisions
-src/content/posts/*.mdx     writing, with live figures from src/figures/ (React islands)
+src/content/posts/*.mdx     posts, with live figures from src/figures/
 src/content.config.ts       schemas for both collections
-src/data/site.ts            name, role, links, and the anonymised private work
-src/pages/                  /, /work/, /work/[slug]/, /writing/...
-src/scene/                  the 3D engine: print pipeline, shape kit, flows,
-                            camera, the annotation UI and the screenshot preview
-src/scenes/<slug>.ts        one scene per project: pieces, routes, shots, beats
-src/lib/diagram.ts          the flat drawing (home page, /work, no-WebGL fallback)
-src/lib/url.ts              internal links, with the deploy base path in front
-src/styles/global.css       design tokens and shared primitives
-public/shots/               optimised screenshots (WebP)
+src/data/site.ts            name, links, featured projects, anonymised private work
+src/pages/                  /, /work/[slug]/, /writing/[slug]/, rss.xml, 404
+src/scene/                  3D engine: print pipeline, shape kit, flows, camera,
+                            annotation UI, screenshot preview; hub/ is the home page
+src/scenes/<slug>.ts        one scene per project; home.ts builds the home board
+src/figures/                post figures; kit/ holds the shared pieces
+src/components/post/        Pitfall, Pitfalls and code-to-figure links
+src/lib/                    content helpers, flat diagram, url(), Shiki transformer
+src/styles/                 site.css (tokens, header), reading.css (posts, 404)
+public/shots/               screenshots (WebP)
 ```
 
 ## Adding a project
 
-Add `src/content/projects/<slug>.md` with the frontmatter fields from
-`content.config.ts`. Each diagram node has a `role`: what that piece does for the
-system. Each decision says what was chosen, why, and what it cost, and lists the
-node ids it `touches`. Keep claims to what the code and docs show.
+Add `src/content/projects/<slug>.md` with the frontmatter from
+`content.config.ts`. Copy is short and in the present tense: how each part works
+and why. Each diagram node has a `role`, and each decision (a chapter in the
+scene) lists the node ids it `touches`. Keep claims to what the code shows.
 
-Then add `src/scenes/<slug>.ts` and register it in `src/scenes/index.ts`. A
-project without a scene gets the flat case study.
+Then add `src/scenes/<slug>.ts` and register it in `src/scenes/index.ts`. Only
+projects with a scene get a page.
 
 ## Adding a post
 
-Add `src/content/posts/<slug>.md` with `title`, `date`, `summary`, `tags` and
-`draft`. Drafts show in `pnpm dev`, and in a build made with `SHOW_DRAFTS=true`;
-they're left out of normal builds and the RSS feed.
+Add `src/content/posts/<slug>.mdx` with `title`, `short`, `date`, `summary`,
+`tags` and `draft`. Drafts show in `pnpm dev` and in builds with
+`SHOW_DRAFTS=true`, and are left out of normal builds and the RSS feed.
+
+Figures are React islands that import the same module the post's code comes
+from. The shared kit:
+
+- `<Pitfalls>` and `<Pitfall title figure flag>`: each pitfall title is a switch
+  that sets a flag on a figure, and a figure passed as `slot="figure"` stays
+  docked above the list.
+- Code-to-figure links: a fenced block with `fig=<id>` in its meta, and a
+  trailing `// [!fig part]` on a line, links that line to a part of the figure.
+  The marker is removed from the output.
+- `src/figures/kit/flags.ts` holds the flags and focus shared between islands.
+- `src/figures/kit/tape/` runs code on a virtual clock and draws a timeline you
+  can scrub.
+- `src/figures/kit/bench/` embeds a small 3D figure using the scene renderer.
 
 ## Develop
 
@@ -59,12 +72,9 @@ pnpm preview
 ## Deploy
 
 Pushing to `main` builds the site and publishes it to GitHub Pages
-(`.github/workflows/deploy.yml`). In the repository settings, set Pages to
-deploy from GitHub Actions.
-
-The workflow sets `SITE_URL` and `BASE_PATH` from the Pages settings, so the
-same code works as a user site (`<user>.github.io`, base `/`) or a project
-site (`<user>.github.io/<repo>/`). Internal links go through `url()` in
-`src/lib/url.ts` so they keep the base path.
+(`.github/workflows/deploy.yml`). The workflow sets `SITE_URL` and `BASE_PATH`
+from the Pages settings, so the same code works as a user site or a project
+site. Internal links go through `url()` in `src/lib/url.ts` to keep the base
+path.
 
 To build by hand: `SITE_URL=https://example.com BASE_PATH=/sub pnpm build`.

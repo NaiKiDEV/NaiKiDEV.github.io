@@ -98,7 +98,6 @@ export function Bench<P>({ spec, props, fallback, label, className, style, child
           className="bench-canvas"
           tabIndex={hint === null ? undefined : 0}
           role={hint === null ? "img" : "application"}
-          aria-roledescription={hint === null ? undefined : "interactive figure"}
           aria-label={label}
           aria-describedby={hint === null ? undefined : hintId}
         />

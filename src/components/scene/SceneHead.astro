@@ -10,7 +10,7 @@ interface Props {
 }
 
 const { title, description = SITE.description, type = "website" } = Astro.props;
-const fullTitle = title ? `${title} · ${SITE.name}` : SITE.name;
+const fullTitle = title ? `${title} | ${SITE.name}` : SITE.name;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 

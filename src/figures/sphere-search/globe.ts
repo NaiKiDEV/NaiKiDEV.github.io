@@ -366,6 +366,6 @@ function build(ctx: BenchContext): BenchScene<GlobeProps> {
 
 export const globeSpec: BenchSpec<GlobeProps> = {
   view: { radius: 1.04, fov: 28, padding: 0.04, minPitch: -80, maxPitch: 80 },
-  keys: "Arrow keys move the origin. Hold Shift for bigger steps. Drag to turn the globe.",
+  keys: "Arrow keys move the origin, Shift for bigger steps.",
   build,
 };
