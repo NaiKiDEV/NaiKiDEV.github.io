@@ -17,7 +17,9 @@ import type { ClusterPart, CustomBuild, Kit, PieceSpec, Rect, Vec3 } from "./typ
 
 export type { PieceLook } from "./kit";
 
-const EASE = 7; 
+const EASE = 7;
+const PRESENCE_EASE = 5;
+const ARRIVAL_DROP = 0.7;
 const EXTERNAL_DASH = 0.18;
 
 export interface PieceHandle {
@@ -26,6 +28,8 @@ export interface PieceHandle {
   anchor: Vector3;
   pickables: Mesh[];
   setLook(target: Partial<PieceLook>): void;
+  setPresence(target: number): void;
+  settle(): void;
   update(dt: number, motion: number): void;
   arrive(flowId: string): void;
   depart(flowId: string): void;
@@ -54,6 +58,20 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
   const look: PieceLook = { focus: 0, ghost: 0, hover: 0, xray: 0 };
   const target: PieceLook = { ...look };
   const tiles = built.tiles;
+  const baseY = group.position.y;
+  const presence = { now: 1, target: 1 };
+  const shownLook: PieceLook = { ...look };
+
+  function bounds(box: Box3): Box3 {
+    if (presence.now >= 1) return assembly.bounds(box);
+    const { visible } = group;
+    group.visible = true;
+    group.position.y = baseY;
+    assembly.bounds(box);
+    group.visible = visible;
+    group.position.y = baseY + (1 - presence.now) * ARRIVAL_DROP;
+    return box;
+  }
 
   return {
     id: spec.id,
@@ -63,20 +81,36 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
     setLook(next) {
       Object.assign(target, next);
     },
+    setPresence(next) {
+      presence.target = next;
+    },
+    settle() {
+      presence.now = presence.target;
+      group.visible = presence.now > 0.01;
+      group.position.y = baseY + (1 - presence.now) * ARRIVAL_DROP;
+    },
     update(dt, motion) {
       const k = 1 - Math.exp(-dt * EASE);
       look.focus += (target.focus - look.focus) * k;
       look.ghost += (target.ghost - look.ghost) * k;
       look.hover += (target.hover - look.hover) * k;
       look.xray += (target.xray - look.xray) * k;
-      assembly.applyLook(look);
+      if (presence.now !== presence.target) {
+        presence.now += (presence.target - presence.now) * (1 - Math.exp(-dt * PRESENCE_EASE * Math.max(motion, 0.5)));
+        if (Math.abs(presence.target - presence.now) < 1e-3) presence.now = presence.target;
+        group.visible = presence.now > 0.01;
+        group.position.y = baseY + (1 - presence.now) * ARRIVAL_DROP;
+      }
+      Object.assign(shownLook, look);
+      shownLook.ghost = Math.max(look.ghost, 1 - presence.now);
+      assembly.applyLook(shownLook);
       assembly.tick(dt * motion);
       group.updateWorldMatrix(true, false);
       anchor.copy(anchorLocal).applyMatrix4(group.matrixWorld);
     },
     arrive: assembly.arrive,
     depart: assembly.depart,
-    bounds: assembly.bounds,
+    bounds,
     ...(tiles && {
       setTiles: (next: readonly Rect[], fade?: readonly number[]) => tiles.set(next, fade),
       tileFrame: (index: number) => tiles.frame(index),

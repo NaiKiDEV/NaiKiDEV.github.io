@@ -1,5 +1,5 @@
 import type { FlowSpec, PieceSpec, SceneSpec, Vec3 } from "../scene/types";
-import { CARD_LABEL, cardShape, SEALED_LABEL, sealedShape, STACK_LABEL, stackShape } from "./home/desk";
+import { CARD_LABEL, cardShape, LAYERS_LABEL, layersShape, SEALED_LABEL, sealedShape, STACK_LABEL, stackShape } from "./home/desk";
 import { layoutModel, modelFlows, modelShape } from "./home/model";
 import type { Destination, HubData } from "./home/types";
 
@@ -17,10 +17,12 @@ export interface HomeScene {
   scale: number;
 }
 
-function piece(d: Destination, position: Vec3, posts: number): PieceSpec | null {
+function piece(d: Destination, position: Vec3, data: HubData): PieceSpec | null {
   switch (d.kind) {
     case "writing":
-      return { id: d.id, position, shape: stackShape(posts), labelAt: STACK_LABEL };
+      return { id: d.id, position, shape: stackShape(data.posts), labelAt: STACK_LABEL };
+    case "patterns":
+      return { id: d.id, position, shape: layersShape, labelAt: LAYERS_LABEL };
     case "contact":
       return { id: d.id, position, shape: cardShape, labelAt: CARD_LABEL };
     case "private":
@@ -37,7 +39,7 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
 function rowsFor(destinations: readonly Destination[], perRow: number): Destination[][] {
   const featured = destinations.filter((d) => d.kind === "project" && d.featured);
   const rest = destinations.filter((d) => (d.kind === "project" && !d.featured) || d.kind === "private");
-  const desk = destinations.filter((d) => d.kind === "writing" || d.kind === "contact");
+  const desk = destinations.filter((d) => d.kind === "writing" || d.kind === "patterns" || d.kind === "contact");
   if (featured.length % perRow !== 0) return chunk([...featured, ...rest, ...desk], perRow);
   return [...chunk(featured, perRow), ...chunk([...rest, ...desk], perRow)];
 }
@@ -54,7 +56,7 @@ export function buildHomeScene(data: HubData, portrait: boolean): HomeScene {
     row.forEach((d, i) => {
       const x = (i - (perRow - 1) / 2) * GAP_X + shift;
       const position: Vec3 = [x, 0, z];
-      const made = piece(d, position, data.posts);
+      const made = piece(d, position, data);
       if (!made) return;
       pieces.push(made);
       if (d.diagram) flows.push(...modelFlows(d.diagram, position));

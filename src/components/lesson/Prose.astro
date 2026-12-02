@@ -1,0 +1,28 @@
+---
+import { inline } from "../../lessons/view";
+
+interface Props {
+  paragraphs: readonly string[];
+  terms: ReadonlyMap<string, string>;
+}
+
+const { paragraphs, terms } = Astro.props;
+---
+
+{
+  paragraphs.map((p) => (
+    <p>
+      {inline(p).map((part) => {
+        if (!part.code) return part.text;
+        const piece = terms.get(part.text);
+        return piece ? (
+          <code class="term" data-term={piece} tabindex="0">
+            {part.text}
+          </code>
+        ) : (
+          <code>{part.text}</code>
+        );
+      })}
+    </p>
+  ))
+}

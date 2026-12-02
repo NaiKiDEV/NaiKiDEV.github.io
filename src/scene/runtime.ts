@@ -12,7 +12,7 @@ import { createQualityGovernor } from "./quality";
 import type { Beat, BeatContext, LabelSource, PageData, SceneSpec } from "./types";
 import { createWorld } from "./world";
 
-const CLICK_SLOP = 6; 
+const CLICK_SLOP = 6;
 const MAX_DT = 1 / 20;
 const LIVE_AFTER_FRAMES = 2;
 const RELEASE_ZOOM = 1.25;
@@ -71,8 +71,15 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     return new Set(data.decisions[spec.chapters[chapter].decision]?.touches ?? []);
   }
 
+  function presentIn(chapter: number | null): Set<string> | null {
+    const list = (chapter === null ? undefined : spec.chapters[chapter]?.show) ?? spec.show;
+    return list ? new Set(list) : null;
+  }
+
   function applyFocus(): void {
     const active = focus.preview ?? focus.chapter;
+    const present = presentIn(focus.chapter);
+    const cued = new Set(active === null ? [] : (spec.chapters[active].flows ?? []));
     const touched = touchedBy(active);
     const chapterFlows = new Set(active === null ? [] : (spec.chapters[active].flows ?? []));
     const hover = focus.labelHover ?? focus.hover;
@@ -91,6 +98,9 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     }
 
     for (const p of pieces.values()) {
+      const isPresent = present === null || present.has(p.id);
+      p.setPresence(isPresent ? 1 : 0);
+      if (!isPresent) hiddenLabels.add(p.id);
       if (shotsHidden && hiddenPieces.has(p.id)) hiddenLabels.add(p.id);
       const isInspected = focus.inspect === p.id;
       const isTouched = touched?.has(p.id) ?? false;
@@ -109,7 +119,8 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       const nearHover = hover !== null && ends.includes(hover);
       const lit = inChapter || nearInspect || nearHover;
       const inScope = touched ? ends.every((e) => touched.has(e)) || inChapter : focus.inspect ? nearInspect : true;
-      f.setLook({ emphasis: lit ? 1 : 0, ghost: inScope ? 0 : 1 });
+      const isPresent = (present === null || ends.every((e) => present.has(e))) && (!f.spec.cued || cued.has(id));
+      f.setLook({ emphasis: lit ? 1 : 0, ghost: inScope ? 0 : 1, presence: isPresent ? 1 : 0 });
     }
   }
 
@@ -509,6 +520,8 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   }
 
   applyFocus();
+  for (const p of pieces.values()) p.settle();
+  for (const f of flowSystem.flows.values()) f.settle();
   frame = requestAnimationFrame(tick);
 
   function stop(): void {

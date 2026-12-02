@@ -17,9 +17,9 @@ export interface HubDiagram {
   edges: HubEdge[];
 }
 
-export type DestinationKind = "project" | "private" | "writing" | "contact";
+export type DestinationKind = "project" | "private" | "writing" | "patterns" | "contact";
 
-export const NOTE_KINDS: readonly DestinationKind[] = ["private", "writing", "contact"];
+export const NOTE_KINDS: readonly DestinationKind[] = ["private", "writing", "patterns", "contact"];
 
 export interface Destination {
   id: string;

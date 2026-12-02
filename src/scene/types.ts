@@ -89,6 +89,7 @@ export interface FlowSpec {
   rate: number;
   burst?: number;
   speed: number;
+  cued?: boolean;
 }
 
 export interface Shot {
@@ -102,6 +103,7 @@ export interface ChapterSpec {
   view?: Vec3;
   flows?: readonly string[];
   beat?: string;
+  show?: readonly string[];
 }
 
 export interface BeatContext {
@@ -134,6 +136,7 @@ export interface SceneSpec {
   marks?: readonly { id: string; label: string; at: Vec3 }[];
   lamp?: { position: Vec3; target: Vec3; angle: number };
   preview?: PreviewSpec;
+  show?: readonly string[];
 }
 
 

@@ -2,16 +2,21 @@
 import { url } from "../../lib/url";
 import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
-import { formatDate, type Post, type Project } from "../../lib/content";
+import { AREAS, formatDate, type Pattern, type Post, type Project } from "../../lib/content";
 import { FEATURED, PRIVATE_WORK, SITE } from "../../data/site";
 import type { Destination, HubData } from "../../scenes/home/types";
 
 interface Props {
   projects: Project[];
   posts: Post[];
+  patterns: Pattern[];
 }
 
-const { projects, posts } = Astro.props;
+const { projects, posts, patterns } = Astro.props;
+const areas = Object.entries(AREAS).flatMap(([key, label]) => {
+  const items = patterns.filter((p) => p.data.area === key);
+  return items.length > 0 ? [{ key, label, items }] : [];
+});
 const privateWork = PRIVATE_WORK.map((w, i) => ({ ...w, id: `private-${i + 1}` }));
 const featured = new Set<string>(FEATURED);
 const destinations: Destination[] = [
@@ -30,6 +35,7 @@ const destinations: Destination[] = [
   })),
   ...privateWork.map((w) => ({ id: w.id, kind: "private" as const, label: w.title, sub: "Private", href: url(`/#${w.id}`) })),
   { id: "writing", kind: "writing", label: "Writing", href: url("/#writing") },
+  ...(patterns.length > 0 ? [{ id: "patterns", kind: "patterns" as const, label: "Patterns", href: url("/#patterns") }] : []),
   { id: "contact", kind: "contact", label: "Contact", href: url("/#contact") },
 ];
 const data: HubData = { destinations, posts: posts.length };
@@ -128,6 +134,25 @@ const json = JSON.stringify(data).replace(/</g, "\\u003c");
             }
           </ul>
           <p class="meta"><a href={url("/rss.xml")}>RSS feed</a></p>
+          <a class="close" href="#" role="button" data-note-close>Close</a>
+        </aside>
+        <aside class="note" id="patterns" data-note="patterns" role="dialog" aria-labelledby="patterns-title">
+          <h2 id="patterns-title" tabindex="-1">Patterns</h2>
+          {
+            areas.map((area) => (
+              <section class="pattern-area" aria-label={area.label}>
+                <p class="meta">{area.label}</p>
+                <ul class="posts">
+                  {area.items.map((p) => (
+                    <li>
+                      <a href={url(`/patterns/${p.id}/`)}>{p.data.title}</a>
+                      <span class="pattern-summary">{p.data.summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          }
           <a class="close" href="#" role="button" data-note-close>Close</a>
         </aside>
         <aside class="note" id="contact" data-note="contact" role="dialog" aria-labelledby="contact-title">

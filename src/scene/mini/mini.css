@@ -1,0 +1,29 @@
+.mini-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mini-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-soft);
+  text-shadow: var(--halo);
+  white-space: nowrap;
+  transition: opacity 0.4s ease;
+  will-change: transform;
+}
+
+.mini-label[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-label {
+    transition: none;
+  }
+}

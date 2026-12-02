@@ -1,10 +1,11 @@
 ---
 import HubPage from "../components/scene/HubPage.astro";
-import { getPosts, getProjects } from "../lib/content";
+import { getPatterns, getPosts, getProjects } from "../lib/content";
 import { hasScene } from "../scenes";
 
 const projects = (await getProjects()).filter((p) => hasScene(p) && (p.data.diagram?.nodes.length ?? 0) > 0);
 const posts = await getPosts();
+const patterns = await getPatterns();
 ---
 
-<HubPage projects={projects} posts={posts} />
+<HubPage projects={projects} posts={posts} patterns={patterns} />

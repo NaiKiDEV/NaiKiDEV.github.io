@@ -67,4 +67,43 @@ const posts = defineCollection({
   }),
 });
 
-export const collections = { projects, posts };
+const part = z.object({
+  id: z.string(),
+  label: z.string(),
+  sub: z.string().optional(),
+  role: z.string().optional(),
+  col: z.number().int().min(0).optional(),
+  row: z.number().int().min(0).optional(),
+  shape: z.enum(["box", "core", "store", "external"]).default("box"),
+  terms: z.array(z.string()).default([]),
+});
+
+const step = z.object({
+  title: z.string(),
+  body: z.string(),
+  detail: z.string().optional(),
+  focus: z.array(z.enum(["preview", "editor", "calls", "layers"])).min(1),
+  file: z.string().optional(),
+  lines: z.array(z.tuple([z.number().int().min(1), z.number().int().min(1)])).default([]),
+  play: z.string().optional(),
+  touches: z.array(z.string()).default([]),
+});
+
+const patterns = defineCollection({
+  loader: glob({ pattern: "**/*.md", base: "./src/content/patterns" }),
+  schema: z.object({
+    title: z.string(),
+    summary: z.string(),
+    area: z.enum(["frontend", "backend", "games", "cli"]),
+    order: z.number(),
+    intro: z.string(),
+    parts: z.array(part),
+    edges: z.array(diagram.shape.edges.element).default([]),
+    zones: z.array(z.object({ label: z.string(), nodes: z.array(z.string()) })).default([]),
+    files: z.array(z.string()).min(1),
+    steps: z.array(step).min(1),
+    draft: z.boolean().default(false),
+  }),
+});
+
+export const collections = { projects, posts, patterns };

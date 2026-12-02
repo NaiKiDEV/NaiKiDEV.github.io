@@ -1,0 +1,82 @@
+---
+import SceneHead from "../scene/SceneHead.astro";
+import SceneHeader from "../scene/SceneHeader.astro";
+import Prose from "./Prose.astro";
+import Windows from "./Windows.astro";
+import { lessonJson, paragraphs, termPieces } from "../../lessons/view";
+import { url } from "../../lib/url";
+import type { Pattern } from "../../lib/content";
+
+interface Props {
+  pattern: Pattern;
+  next: Pattern | null;
+}
+
+const { pattern, next } = Astro.props;
+const { data } = pattern;
+const terms = termPieces(pattern);
+const steps = data.steps.map((s) => ({ ...s, text: [...paragraphs(s.body), ...paragraphs(s.detail)] }));
+const lessonData = lessonJson(pattern);
+---
+
+<!doctype html>
+<html lang="en" class="article-root">
+  <head>
+    <SceneHead title={data.title} description={data.summary} type="article" />
+  </head>
+  <body>
+    <SceneHeader current="patterns" />
+
+    <div class="read" data-read>
+      <main class="read-text">
+        <header class="read-hero" data-section="0">
+          <h1>{data.title}</h1>
+          <p class="read-lede">{data.summary}</p>
+          <Prose paragraphs={paragraphs(data.intro)} terms={terms} />
+        </header>
+
+        {
+          steps.map((s, i) => (
+            <section class="read-step" id={`step-${i + 1}`} data-section={i + 1} aria-labelledby={`step-${i + 1}-title`}>
+              <h2 id={`step-${i + 1}-title`}>{s.title}</h2>
+              <Prose paragraphs={s.text} terms={terms} />
+              {s.file && (
+                <p class="read-ref">
+                  <button type="button" data-open-file={s.file} data-lines={JSON.stringify(s.lines)}>
+                    {s.file}
+                  </button>
+                </p>
+              )}
+            </section>
+          ))
+        }
+
+        <footer class="read-end">
+          {
+            next ? (
+              <a href={url(`/patterns/${next.id}/`)}>
+                <span>Next</span> {next.data.title}
+              </a>
+            ) : (
+              <a href={url("/#patterns")}>All patterns</a>
+            )
+          }
+        </footer>
+      </main>
+
+      <aside class="stage" data-stage aria-label="Example">
+        <div class="stage-frame">
+          <Windows pattern={pattern} />
+        </div>
+        <button type="button" class="stage-replay" data-replay hidden>Run again</button>
+      </aside>
+    </div>
+
+    <p class="visually-hidden" data-live aria-live="polite"></p>
+
+    <script type="application/json" id="lesson-data" set:html={lessonData} />
+    <script>
+      import "../../lessons/reading.ts";
+    </script>
+  </body>
+</html>

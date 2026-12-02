@@ -61,6 +61,16 @@
   font-size: 0.75rem;
 }
 
+.posts .pattern-summary {
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.pattern-area + .pattern-area {
+  margin-top: 0.4rem;
+}
+
 .hub .label-piece {
   text-decoration: none;
 }

@@ -1,0 +1,92 @@
+---
+import SceneHead from "../scene/SceneHead.astro";
+import SceneHeader from "../scene/SceneHeader.astro";
+import Windows from "./Windows.astro";
+import { inline, lessonJson, paragraphs } from "../../lessons/view";
+import { url } from "../../lib/url";
+import type { Pattern } from "../../lib/content";
+
+interface Props {
+  pattern: Pattern;
+  next: Pattern | null;
+}
+
+const { pattern, next } = Astro.props;
+const { data } = pattern;
+const steps = data.steps.map((s) => ({ ...s, paragraphs: paragraphs(s.body) }));
+const lessonData = lessonJson(pattern);
+---
+
+<!doctype html>
+<html lang="en" class="lesson-root">
+  <head>
+    <SceneHead title={data.title} description={data.summary} type="article" />
+  </head>
+  <body>
+    <div class="ws" data-workspace data-primary={steps[0]?.focus[0]}>
+      <SceneHeader current="patterns" />
+
+      <div class="desk" data-desk>
+        <Windows pattern={pattern} />
+      </div>
+
+      <nav class="switcher" aria-label="Windows">
+        <button type="button" data-show="preview">Preview</button>
+        <button type="button" data-show="editor">Code</button>
+        <button type="button" data-show="calls">Calls</button>
+        <button type="button" data-show="layers">Layers</button>
+      </nav>
+
+      <div class="caption" data-caption>
+        <div class="caption-layers">
+          <section class="caption-layer is-shown" data-caption-layer="0" aria-labelledby="lesson-title">
+            <h1 id="lesson-title">{data.title}</h1>
+            <p class="caption-summary">{data.summary}</p>
+            <p>{data.intro}</p>
+          </section>
+          {
+            steps.map((s, i) => (
+              <section class="caption-layer" data-caption-layer={i + 1} aria-labelledby={`step-${i + 1}-title`}>
+                <h2 id={`step-${i + 1}-title`}>{s.title}</h2>
+                {s.paragraphs.map((p) => (
+                  <p>{inline(p).map((part) => (part.code ? <code>{part.text}</code> : part.text))}</p>
+                ))}
+                {next && i === steps.length - 1 && (
+                  <p class="caption-next">
+                    <a href={url(`/patterns/${next.id}/`)}>
+                      <span>Next</span> {next.data.title}
+                    </a>
+                  </p>
+                )}
+              </section>
+            ))
+          }
+        </div>
+        <ol class="progress" aria-label="Steps">
+          <li>
+            <button type="button" class="progress-step" data-goto="0" aria-label={data.title}></button>
+          </li>
+          {
+            steps.map((s, i) => (
+              <li>
+                <button type="button" class="progress-step" data-goto={i + 1} aria-label={s.title}></button>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <p class="visually-hidden" data-live aria-live="polite"></p>
+    </div>
+
+    <div class="stops" aria-hidden="true">
+      <div class="stop" id="intro"></div>
+      {steps.map((_, i) => <div class="stop" id={`step-${i + 1}`}></div>)}
+    </div>
+
+    <script type="application/json" id="lesson-data" set:html={lessonData} />
+    <script>
+      import "../../lessons/workspace.ts";
+    </script>
+  </body>
+</html>

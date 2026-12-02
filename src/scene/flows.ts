@@ -27,6 +27,7 @@ interface Packet {
 export interface FlowLook {
   emphasis: number;
   ghost: number;
+  presence: number;
 }
 
 export interface FlowHandle {
@@ -34,6 +35,7 @@ export interface FlowHandle {
   spec: FlowSpec;
   setLook(target: Partial<FlowLook>): void;
   setRate(factor: number): void;
+  settle(): void;
 }
 
 export interface FlowSystem {
@@ -54,6 +56,7 @@ interface FlowState extends FlowHandle {
   look: FlowLook;
   target: FlowLook;
   line: LineMaterial;
+  objects: readonly (Line | Mesh)[];
 }
 
 export function createFlows(root: Group, specs: readonly FlowSpec[]): FlowSystem {
@@ -80,12 +83,14 @@ export function createFlows(root: Group, specs: readonly FlowSpec[]): FlowSystem
     const route = new Line(new BufferGeometry().setFromPoints(curve.getSpacedPoints(160)), line);
     route.computeLineDistances();
     root.add(route);
+    let tube: Mesh | null = null;
     if (spec.kind === "stream") {
-      const tube = new Mesh(new TubeGeometry(curve, 160, 0.13, 12, false), surfaceMaterial(0.45, 0.22));
+      tube = new Mesh(new TubeGeometry(curve, 160, 0.13, 12, false), surfaceMaterial(0.45, 0.22));
       tube.castShadow = true;
       tube.receiveShadow = true;
       root.add(tube);
     }
+    const objects = tube ? [route, tube] : [route];
     const state: FlowState = {
       id: spec.id,
       spec,
@@ -95,14 +100,18 @@ export function createFlows(root: Group, specs: readonly FlowSpec[]): FlowSystem
       spawn: Math.random(),
       rate: 1,
       rateTarget: 1,
-      look: { emphasis: 0, ghost: 0 },
-      target: { emphasis: 0, ghost: 0 },
+      look: { emphasis: 0, ghost: 0, presence: 1 },
+      target: { emphasis: 0, ghost: 0, presence: 1 },
       line,
+      objects,
       setLook(next) {
         Object.assign(state.target, next);
       },
       setRate(factor) {
         state.rateTarget = factor;
+      },
+      settle() {
+        Object.assign(state.look, state.target);
       },
     };
     flows.set(spec.id, state);
@@ -120,13 +129,17 @@ export function createFlows(root: Group, specs: readonly FlowSpec[]): FlowSystem
     for (const f of states) {
       f.look.emphasis += (f.target.emphasis - f.look.emphasis) * k;
       f.look.ghost += (f.target.ghost - f.look.ghost) * k;
+      f.look.presence += (f.target.presence - f.look.presence) * k;
       f.rate += (f.rateTarget - f.rate) * k;
       const lit = f.look.emphasis;
+      const present = f.look.presence;
+      for (const o of f.objects) o.visible = present > 0.01;
       f.line.uniforms.uColor.value.copy(INK).lerp(ACCENT, lit);
-      f.line.uniforms.uOpacity.value = (0.3 + lit * 0.55) * (1 - f.look.ghost * 0.75);
+      f.line.uniforms.uOpacity.value = (0.3 + lit * 0.55) * (1 - f.look.ghost * 0.75) * present;
+      if (f.target.presence <= 0 && present < 0.01) f.packets.length = 0;
 
       const speed = f.spec.speed * motion * (f.spec.kind === "stream" ? 0.6 + 0.4 * Math.min(f.rate, 3) : 1);
-      f.spawn += dt * motion * f.spec.rate * f.rate;
+      f.spawn += dt * motion * f.spec.rate * f.rate * (f.target.presence > 0 ? 1 : 0);
       while (f.spawn >= 1) {
         f.spawn -= 1;
         const burst = f.spec.burst ?? 1;
@@ -144,7 +157,7 @@ export function createFlows(root: Group, specs: readonly FlowSpec[]): FlowSystem
 
       const tail = TAIL[f.spec.kind];
       const size = SIZE[f.spec.kind] * (1 + lit * 0.35);
-      const visible = 1 - f.look.ghost * 0.85;
+      const visible = (1 - f.look.ghost * 0.85) * present;
       for (const p of f.packets) {
         for (let i = 0; i < tail && n < MAX_POINTS; i++) {
           const s = p.s - i * 0.07;

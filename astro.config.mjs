@@ -15,6 +15,7 @@ export default defineConfig({
   redirects: {
     "/work": root,
     "/writing": `${root}#writing`,
+    "/patterns": `${root}#patterns`,
   },
   integrations: [mdx(), react(), sitemap()],
   markdown: {
