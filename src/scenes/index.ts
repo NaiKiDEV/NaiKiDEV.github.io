@@ -9,7 +9,6 @@ export const SCENES: Record<string, () => Promise<SceneSpec>> = {
   "gdui": () => import("./gdui").then((m) => m.scene),
   "ssh-chat": () => import("./ssh-chat").then((m) => m.scene),
   "ts-ctx": () => import("./ts-ctx").then((m) => m.scene),
-  "layered-frontend": () => import("./layered-frontend").then((m) => m.scene),
 };
 
 export const SCENE_SLUGS = Object.keys(SCENES);

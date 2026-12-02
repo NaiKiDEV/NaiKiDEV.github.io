@@ -78,11 +78,13 @@ const part = z.object({
   terms: z.array(z.string()).default([]),
 });
 
+const windowId = z.enum(["preview", "editor", "calls", "layers", "wire"]);
+
 const step = z.object({
   title: z.string(),
   body: z.string(),
   detail: z.string().optional(),
-  focus: z.array(z.enum(["preview", "editor", "calls", "layers"])).min(1),
+  focus: z.array(windowId).min(1),
   file: z.string().optional(),
   lines: z.array(z.tuple([z.number().int().min(1), z.number().int().min(1)])).default([]),
   play: z.string().optional(),
@@ -90,7 +92,7 @@ const step = z.object({
 });
 
 const patterns = defineCollection({
-  loader: glob({ pattern: "**/*.md", base: "./src/content/patterns" }),
+  loader: glob({ pattern: "*/lesson.md", base: "./src/patterns", generateId: ({ entry }) => entry.split("/")[0] }),
   schema: z.object({
     title: z.string(),
     summary: z.string(),
@@ -101,6 +103,9 @@ const patterns = defineCollection({
     edges: z.array(diagram.shape.edges.element).default([]),
     zones: z.array(z.object({ label: z.string(), nodes: z.array(z.string()) })).default([]),
     files: z.array(z.string()).min(1),
+    windows: z.array(windowId).default(["preview", "editor", "calls", "layers"]),
+    introFocus: z.array(windowId).min(1).default(["layers", "preview"]),
+    columns: z.tuple([z.string(), z.string(), z.string(), z.string()]).default(["Presentation", "Business logic", "Services", "Server"]),
     steps: z.array(step).min(1),
     draft: z.boolean().default(false),
   }),

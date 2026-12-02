@@ -1,13 +1,13 @@
 ---
 import type { GetStaticPaths } from "astro";
-import WorkspacePage from "../../../components/lesson/WorkspacePage.astro";
+import WorkspacePage from "../../../pattern-kit/components/WorkspacePage.astro";
 import { getPatterns, type Pattern } from "../../../lib/content";
 
 export const getStaticPaths = (async () => {
   const patterns = await getPatterns();
   return patterns.map((pattern, i) => ({
     params: { slug: pattern.id },
-    props: { pattern, next: patterns.length > 1 ? patterns[(i + 1) % patterns.length] : null },
+    props: { pattern, next: patterns[i + 1] ?? null },
   }));
 }) satisfies GetStaticPaths;
 
