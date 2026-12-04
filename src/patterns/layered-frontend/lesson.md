@@ -18,15 +18,22 @@ parts:
     label: "Components"
     sub: "AddButton"
     role: "Render what they're given and call the hook. No URLs, no rules."
-    terms: [AddButton]
+    terms: [AddButton, CartSummary]
     col: 0
     row: 0
   - id: hook
     label: "useCart"
     sub: "hook"
-    role: "Holds the cart in React state and calls the use case."
-    terms: [useCart, add, useStore, StoreContext]
+    role: "Reads the shared cart for a component and hands it the add action."
+    terms: [useCart, add, useCartState, CartContext, useSyncExternalStore]
     col: 1
+    row: 0
+  - id: state
+    label: "Cart state"
+    sub: "shared"
+    role: "The cart every component reads. Plain TypeScript with a subscribe method, so React can follow it without owning it."
+    terms: [createCartState, CartState, CartView, refused]
+    col: 2
     row: 0
   - id: rules
     label: "Cart rules"
@@ -74,7 +81,8 @@ parts:
     shape: external
 edges:
   - { from: views, to: hook }
-  - { from: hook, to: usecase }
+  - { from: hook, to: state }
+  - { from: state, to: usecase }
   - { from: usecase, to: rules }
   - { from: usecase, to: port }
   - { from: api, to: port, kind: event }
@@ -83,8 +91,10 @@ edges:
 files:
   - main.tsx
   - presentation/AddButton.tsx
+  - presentation/CartSummary.tsx
   - presentation/use-cart.ts
-  - presentation/store-context.ts
+  - presentation/cart-context.ts
+  - logic/cart-state.ts
   - logic/cart.ts
   - logic/rules.ts
   - logic/add-to-cart.ts
@@ -93,7 +103,7 @@ files:
   - services/http.ts
 zones:
   - { label: "Presentation", nodes: [views, hook] }
-  - { label: "Business logic", nodes: [rules, usecase, port] }
+  - { label: "Business logic", nodes: [state, rules, usecase, port] }
   - { label: "Services", nodes: [api, http] }
 steps:
   - title: "Three layers"
@@ -107,24 +117,36 @@ steps:
     touches: [presentation, logic, services]
   - title: "Presentation"
     body: |
-      `AddButton` renders a button and calls `add` when it's clicked. It doesn't know the cart's URL or how stock works. The only thing it reads back is `problem`, to pick its label.
+      `AddButton` renders a button and calls `add` when it's clicked. It doesn't know the cart's URL or how stock works. The only thing it reads back is whether its own product was `refused`, to pick its label.
     detail: |
       I try to keep components this plain. When a component starts deciding things, like whether a product can still be added, I move that decision into business logic and pass the result down.
     focus: [editor, preview]
     file: "presentation/AddButton.tsx"
-    lines: [[7, 9]]
+    lines: [[7, 8]]
     play: add
     touches: [presentation, views, hook]
   - title: "The hook in between"
     body: |
-      `useCart` is where React meets the rest of the code. It keeps the cart and the last problem in state, calls the `addToCart` use case and stores what comes back.
+      `useCart` is where React meets the rest of the code, and it's short on purpose. It finds the cart state from `CartContext`, subscribes to it with `useSyncExternalStore`, and passes the state's `add` through.
     detail: |
-      The hook gets its store from `useStore` instead of importing `cartApi`. That keeps HTTP out of presentation, and it's also what lets a test render `AddButton` with an in-memory store.
+      The hook doesn't keep its own copy of anything. If it held the cart in `useState`, every component calling it would get its own cart, and a button and a summary would disagree as soon as both were on screen.
     focus: [editor, calls]
     file: "presentation/use-cart.ts"
-    lines: [[11, 15]]
+    lines: [[4, 8]]
     play: add
-    touches: [presentation, hook, usecase]
+    touches: [presentation, hook, state]
+  - title: "Where the cart lives"
+    body: |
+      The cart the screen shows lives in `createCartState`, outside React. It holds the current `CartView`, lets anything subscribe, and runs the `addToCart` use case when asked to add. `AddButton` and `CartSummary` both read from it, so they always agree.
+    detail: |
+      It also runs adds one at a time. Without the queue, two quick clicks would both load the same cart and the second save would overwrite the first. A request that fails sets `failed` instead of throwing into a click handler, and `CartSummary` shows it.
+
+      Keeping all this outside React means it's plain TypeScript: easy to test, and it doesn't care which framework renders the page. React only follows it through `useSyncExternalStore`.
+    focus: [editor, preview]
+    file: "logic/cart-state.ts"
+    lines: [[30, 44], [57, 60]]
+    play: add
+    touches: [logic, state, views, hook]
   - title: "Business logic"
     body: |
       The rules are plain functions. `addProduct` takes a cart and a product and returns either a new cart or the reason it couldn't add the product. There's no React and no `fetch` in here.
@@ -166,23 +188,23 @@ steps:
     touches: [port, usecase, api]
   - title: "Picking the real store"
     body: |
-      Something has to decide that the app talks to `cartApi`. I do that once, in `main.tsx`, by putting it into `StoreContext` at the root.
+      Something has to decide that the app talks to `cartApi`. I do that once, in `main.tsx`: create the cart state with `cartApi`, load it, and put it into `CartContext` at the root.
     detail: |
       `main.tsx` is the only file that imports from every layer. Everything else gets its dependencies handed in, so swapping the store for a test or a demo doesn't touch any other file.
     focus: [editor, layers]
     file: "main.tsx"
-    lines: [[9, 13]]
-    touches: [hook, port, api]
+    lines: [[11, 12], [14, 18]]
+    touches: [hook, state, port, api]
   - title: "One click, top to bottom"
     body: |
-      The button calls `add` on the hook. The hook calls `addToCart`, which loads the cart through the store, checks the rules and saves. The answer goes back up the same way and React renders the new cart.
+      The button calls `add`, which runs `addToCart` through the cart state. The use case loads the cart through the store, checks the rules and saves. The cart state takes the answer, and every component reading it renders the new cart.
     detail: |
       Only the two requests take real time. The rest are function calls in the same tab, so the layers cost very little when the app runs. What they cost is files, and I think that's worth it once more than one screen uses the same rules.
     focus: [calls, layers]
     file: "logic/add-to-cart.ts"
     lines: [[9, 12]]
     play: add
-    touches: [views, hook, usecase, rules, api, http, server]
+    touches: [views, hook, state, usecase, rules, api, http, server]
   - title: "Where I'd stop"
     body: |
       Not every app needs all of this. In a small app I start with components and services, and add a business layer the first time a rule needs its own tests, or a second screen needs the same rule.

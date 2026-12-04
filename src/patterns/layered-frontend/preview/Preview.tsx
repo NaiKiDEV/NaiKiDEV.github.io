@@ -1,13 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { emitTrace, useLesson } from "../../../pattern-kit/bus";
-import { cartApi } from "../example/services/cart-api";
+import { useEffect, useRef, useState } from "react";
+import { clearTraces, useLesson } from "../../../pattern-kit/bus";
 import { useReducedMotion } from "../../../figures/kit/tape/useTape";
-import { describeLines, money, productOf, type ServerLine } from "./catalog";
+import type { CartState } from "../example/logic/cart-state";
+import { CartContext } from "../example/presentation/cart-context";
+import { CartSummary } from "../example/presentation/CartSummary";
+import { useCart } from "../example/presentation/use-cart";
+import { cartApi } from "../example/services/cart-api";
 import { watchEntries } from "./entry";
 import { isPlay, runPlay } from "./play";
-import { resetServer, serverSnapshot, subscribeServer, type ServerSnapshot } from "./server";
+import { useScreenTrace } from "./screen";
+import { resetServer } from "./server";
 import { Shop } from "./Shop";
-import { tracedStore } from "./tracing";
+import { openCart, tracedStore, type OpenCart } from "./tracing";
 import "./preview.css";
 
 const STORE = tracedStore(cartApi);
@@ -15,28 +19,42 @@ const PLAY_DELAY_MS = 600;
 
 watchEntries();
 
-function isOver(line: ServerLine): boolean {
-  return line.qty > (productOf(line.sku)?.stock ?? Infinity);
+interface CartSession {
+  readonly cart: CartState;
+  restart(): Promise<void>;
 }
 
-function totalOf(lines: readonly ServerLine[]): number {
-  return lines.reduce((sum, l) => sum + (productOf(l.sku)?.price ?? 0) * l.qty, 0);
-}
+function useCartSession(): CartSession {
+  const [session, setSession] = useState<OpenCart>(() => openCart(STORE));
+  const current = useRef(session);
+  const latest = useRef(0);
 
-function useScreenTrace(server: ServerSnapshot): void {
-  const shown = useRef(server.lines);
-  useLayoutEffect(() => {
-    if (shown.current === server.lines) return;
-    shown.current = server.lines;
-    if (server.cause !== "request") return;
-    const over = server.lines.some(isOver);
-    emitTrace({
-      layer: "presentation",
-      piece: "views",
-      label: `cart: ${describeLines(server.lines)}`,
-      tone: over ? "error" : "return",
-    });
-  }, [server.lines, server.cause]);
+  useEffect(() => {
+    void current.current.cart.load();
+    return () => current.current.close();
+  }, []);
+
+  async function restart(): Promise<void> {
+    latest.current += 1;
+    const ticket = latest.current;
+    resetServer();
+    const next = openCart(STORE);
+    try {
+      await next.cart.load();
+    } catch {
+      next.close();
+      return;
+    }
+    if (ticket !== latest.current) {
+      next.close();
+      return;
+    }
+    current.current.close();
+    current.current = next;
+    setSession(next);
+  }
+
+  return { cart: session.cart, restart };
 }
 
 function CartIcon() {
@@ -49,43 +67,34 @@ function CartIcon() {
   );
 }
 
-function Summary({ server, onReset }: { readonly server: ServerSnapshot; readonly onReset: () => void }) {
-  const { lines } = server;
+function CartBadge() {
+  const { cart } = useCart();
+  const count = cart.lines.reduce((sum, l) => sum + l.quantity, 0);
   return (
-    <footer className="lf-summary">
-      <ul className="lf-lines" aria-label="Cart">
-        {lines.length === 0 && <li className="lf-line is-empty">Cart is empty</li>}
-        {lines.map((l) => (
-          <li key={l.sku} className={isOver(l) ? "lf-line is-over" : "lf-line"}>
-            {productOf(l.sku)?.name ?? l.sku}
-            <span className="lf-qty">×{l.qty}</span>
-          </li>
-        ))}
-      </ul>
-      <span className="lf-total">
-        Total <strong>{money(totalOf(lines))}</strong>
+    <span className="lf-cart" aria-label={`${count} in cart`}>
+      <CartIcon />
+      <span key={count} className="lf-count">
+        {count}
       </span>
-      <button type="button" className="lf-reset" onClick={onReset}>
-        Reset
-      </button>
-    </footer>
+    </span>
   );
 }
 
 export default function Preview() {
   const { step } = useLesson();
-  const server = useSyncExternalStore(subscribeServer, serverSnapshot);
   const reduced = useReducedMotion();
-  const [reloads, setReloads] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  useScreenTrace(server);
+  const { cart, restart } = useCartSession();
+  useScreenTrace(root);
 
   useEffect(() => {
     const el = root.current;
     const name = step.play;
     if (!el || !name || !isPlay(name)) return;
+    void restart();
     const controller = new AbortController();
     const timer = setTimeout(() => {
+      clearTraces();
       void runPlay(name, {
         root: el,
         reduced,
@@ -98,25 +107,21 @@ export default function Preview() {
     };
   }, [step.entry]);
 
-  function reset(): void {
-    resetServer();
-    setReloads((n) => n + 1);
-  }
-
-  const count = server.lines.reduce((sum, l) => sum + l.qty, 0);
-  const key = `${step.entry}-${reloads}`;
-
   return (
-    <div className="lf" ref={root}>
-      <header className="lf-head">
-        <span className="lf-brand">Shop</span>
-        <span className="lf-cart" aria-label={`${count} in cart`}>
-          <CartIcon />
-          <span className="lf-count">{count}</span>
-        </span>
-      </header>
-      <Shop key={key} store={STORE} />
-      <Summary server={server} onReset={reset} />
-    </div>
+    <CartContext value={cart}>
+      <div className="lf" ref={root}>
+        <header className="lf-head">
+          <span className="lf-brand">Shop</span>
+          <CartBadge />
+        </header>
+        <Shop />
+        <div className="lf-summary">
+          <CartSummary />
+          <button type="button" className="lf-reset" onClick={() => void restart()}>
+            Reset
+          </button>
+        </div>
+      </div>
+    </CartContext>
   );
 }

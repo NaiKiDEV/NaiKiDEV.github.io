@@ -1,6 +1,7 @@
 import { PRODUCTS, lowStock } from "./catalog";
 import { isServerIdle } from "./server";
 import { isStoreIdle } from "./tracing";
+import { pressWith } from "../../../pattern-kit/pointer";
 
 export const PLAYS = ["add", "add-until-empty"] as const;
 
@@ -12,8 +13,6 @@ export interface PlayContext {
   readonly reduced: boolean;
 }
 
-const PRESS_MS = 170;
-const RELEASE_MS = 140;
 const POLL_MS = 60;
 const SETTLE_LIMIT_MS = 5000;
 const BETWEEN_MS = 420;
@@ -33,16 +32,7 @@ function addButton(ctx: PlayContext, sku: string): HTMLButtonElement | null {
 }
 
 async function press(ctx: PlayContext, button: HTMLButtonElement): Promise<void> {
-  if (ctx.signal.aborted || !button.isConnected) return;
-  if (ctx.reduced) {
-    button.click();
-    return;
-  }
-  button.classList.add("is-pressed");
-  await wait(PRESS_MS);
-  if (!ctx.signal.aborted && button.isConnected) button.click();
-  await wait(RELEASE_MS);
-  button.classList.remove("is-pressed");
+  await pressWith(ctx.root, button, ctx.signal, ctx.reduced);
 }
 
 async function settle(ctx: PlayContext): Promise<void> {

@@ -2,7 +2,7 @@
 import { url } from "../../lib/url";
 import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
-import { AREAS, formatDate, type Pattern, type Post, type Project } from "../../lib/content";
+import { AREAS, type Pattern, type Post, type Project } from "../../lib/content";
 import { FEATURED, PRIVATE_WORK, SITE } from "../../data/site";
 import type { Destination, HubData } from "../../scenes/home/types";
 
@@ -17,6 +17,17 @@ const areas = Object.entries(AREAS).flatMap(([key, label]) => {
   const items = patterns.filter((p) => p.data.area === key);
   return items.length > 0 ? [{ key, label, items }] : [];
 });
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+const years = [...Map.groupBy(posts, (post) => post.data.date.getUTCFullYear())];
+const tagCounts = Map.groupBy(
+  posts.flatMap((post) => post.data.tags),
+  (tag) => tag,
+);
+const tags = [...tagCounts]
+  .filter(([, uses]) => uses.length > 1)
+  .toSorted((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+  .slice(0, 8)
+  .map(([tag]) => tag);
 const privateWork = PRIVATE_WORK.map((w, i) => ({ ...w, id: `private-${i + 1}` }));
 const featured = new Set<string>(FEATURED);
 const destinations: Destination[] = [
@@ -104,63 +115,96 @@ const json = JSON.stringify(data).replace(/</g, "\\u003c");
           }
         </div>
 
-        <svg class="leaders" aria-hidden="true">
-          <g class="leader" data-leader="note"><path></path><circle r="2.5"></circle></g>
-        </svg>
-
-        {
-          privateWork.map((w) => (
-            <aside class="note" id={w.id} data-note={w.id} role="dialog" aria-labelledby={`${w.id}-title`}>
-              <h2 id={`${w.id}-title`} tabindex="-1">{w.title}</h2>
-              <p>{w.text}</p>
-              <p class="meta">{w.stack.join(", ")}</p>
-              <a class="close" href="#" role="button" data-note-close>Close</a>
-            </aside>
-          ))
-        }
-        <aside class="note" id="writing" data-note="writing" role="dialog" aria-labelledby="writing-title">
-          <h2 id="writing-title" tabindex="-1">Writing</h2>
-          <ul class="posts">
+        <div class="drawer-scrim" data-drawer-close aria-hidden="true"></div>
+        <aside class="drawer" data-drawer role="dialog" aria-labelledby="writing-title" tabindex="-1">
+          <span class="drawer-handle" data-drawer-close aria-hidden="true"></span>
+          <a class="drawer-close" href="#" role="button" data-drawer-close>Close</a>
+          <div class="drawer-body" data-drawer-body>
+            <section class="drawer-panel" id="writing" data-panel="writing" aria-labelledby="writing-title">
+              <header class="drawer-head">
+                <h2 id="writing-title" tabindex="-1">Writing</h2>
+                {
+                  tags.length > 1 && (
+                    <div class="tags" role="group" aria-label="Filter by tag">
+                      <button type="button" data-tag="" aria-pressed="true">All</button>
+                      {tags.map((tag) => (
+                        <button type="button" data-tag={tag} aria-pressed="false">
+                          {tag.replaceAll("-", " ")}
+                        </button>
+                      ))}
+                    </div>
+                  )
+                }
+              </header>
+              {
+                years.map(([year, items]) => (
+                  <section class="group" data-year={year} aria-labelledby={`writing-${year}`}>
+                    <h3 id={`writing-${year}`}>{year}</h3>
+                    <ol class="entries">
+                      {items.map((post) => (
+                        <li class="entry" data-tags={post.data.tags.join(" ")}>
+                          <time datetime={post.data.date.toISOString().slice(0, 10)}>
+                            {DAY.format(post.data.date)}
+                            {post.data.draft && <span class="draft">draft</span>}
+                          </time>
+                          <div>
+                            <a href={url(`/writing/${post.id}/`)}>{post.data.title}</a>
+                            <p>{post.data.summary}</p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </section>
+                ))
+              }
+              <p class="feed"><a href={url("/rss.xml")}>RSS feed</a></p>
+            </section>
             {
-              posts.map((post) => (
-                <li>
-                  <a href={url(`/writing/${post.id}/`)}>{post.data.title}</a>
-                  <time datetime={post.data.date.toISOString()}>
-                    {formatDate(post.data.date)}
-                    {post.data.draft && ", draft"}
-                  </time>
-                </li>
+              areas.length > 0 && (
+                <section class="drawer-panel" id="patterns" data-panel="patterns" aria-labelledby="patterns-title">
+                  <header class="drawer-head">
+                    <h2 id="patterns-title" tabindex="-1">Patterns</h2>
+                  </header>
+                  {areas.map((area) => (
+                    <section class="group" aria-labelledby={`patterns-${area.key}`}>
+                      <h3 id={`patterns-${area.key}`}>{area.label}</h3>
+                      <ul class="entries is-plain">
+                        {area.items.map((p) => (
+                          <li class="entry">
+                            <div>
+                              <a href={url(`/patterns/${p.id}/`)}>{p.data.title}</a>
+                              <p>{p.data.summary}</p>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                </section>
+              )
+            }
+            <section class="drawer-panel" id="contact" data-panel="contact" aria-labelledby="contact-title">
+              <header class="drawer-head">
+                <h2 id="contact-title" tabindex="-1">Contact</h2>
+              </header>
+              <p class="prose">
+                <a href={SITE.links.linkedin}>LinkedIn</a> is the quickest way to reach me. Code is on <a href={SITE.links.github}>GitHub</a>.
+              </p>
+            </section>
+            {
+              privateWork.map((w) => (
+                <section class="drawer-panel" id={w.id} data-panel={w.id} aria-labelledby={`${w.id}-title`}>
+                  <header class="drawer-head">
+                    <h2 id={`${w.id}-title`} tabindex="-1">
+                      {w.title}
+                    </h2>
+                  </header>
+                  <p class="prose">{w.text}</p>
+                  <p class="stack">{w.stack.join(", ")}</p>
+                </section>
               ))
             }
-          </ul>
-          <p class="meta"><a href={url("/rss.xml")}>RSS feed</a></p>
-          <a class="close" href="#" role="button" data-note-close>Close</a>
-        </aside>
-        <aside class="note" id="patterns" data-note="patterns" role="dialog" aria-labelledby="patterns-title">
-          <h2 id="patterns-title" tabindex="-1">Patterns</h2>
-          {
-            areas.map((area) => (
-              <section class="pattern-area" aria-label={area.label}>
-                <p class="meta">{area.label}</p>
-                <ul class="posts">
-                  {area.items.map((p) => (
-                    <li>
-                      <a href={url(`/patterns/${p.id}/`)}>{p.data.title}</a>
-                      <span class="pattern-summary">{p.data.summary}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))
-          }
-          <a class="close" href="#" role="button" data-note-close>Close</a>
-        </aside>
-        <aside class="note" id="contact" data-note="contact" role="dialog" aria-labelledby="contact-title">
-          <h2 id="contact-title" tabindex="-1">Contact</h2>
-          <p>
-            <a href={SITE.links.linkedin}>LinkedIn</a> is the quickest way to reach me. Code is on <a href={SITE.links.github}>GitHub</a>.
-          </p>
-          <a class="close" href="#" role="button" data-note-close>Close</a>
+          </div>
         </aside>
       </main>
 

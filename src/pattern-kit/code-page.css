@@ -1,0 +1,251 @@
+@import "../styles/site.css";
+@import "./windows.css";
+
+:root {
+  --lamp: 255 214 160;
+}
+
+html.code-root {
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+.code-root body {
+  background:
+    radial-gradient(ellipse 60rem 36rem at 70% 0, rgb(var(--lamp) / 0.05), transparent 70%) fixed,
+    var(--bg);
+}
+
+.code-root ::selection {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.cp {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.9rem;
+  height: 100dvh;
+  max-width: 112rem;
+  margin: 0 auto;
+  padding: calc(var(--header-h) + 0.85rem) var(--edge) 1rem;
+}
+
+.cp :is(h1, h2, p, ul, ol) {
+  margin: 0;
+}
+
+.cp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem 1.5rem;
+}
+
+.cp-head h1 {
+  font-size: 1.25rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.cp-head a {
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 178 62 / 0.5);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.cp-head a:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+.cp :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.cp-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(22rem, 1fr);
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-areas:
+    "main pinned"
+    "main dock";
+  gap: 0.9rem;
+  min-height: 0;
+}
+
+.cp-desk:not(.has-dock) {
+  grid-template-areas:
+    "main pinned"
+    "main pinned";
+}
+
+.cp-desk:not(.has-side) {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "main"
+    "main";
+}
+
+.cp .win {
+  display: grid;
+  grid-template-rows: var(--win-bar) minmax(0, 1fr);
+  min-height: 0;
+  border-radius: var(--win-radius);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 40px -18px rgb(0 0 0 / 0.75),
+    0 2px 6px rgb(0 0 0 / 0.35);
+  overflow: hidden;
+  contain: layout paint;
+}
+
+.cp .win[data-slot="main"] {
+  grid-area: main;
+  box-shadow:
+    0 0 0 1px rgb(255 178 62 / 0.4),
+    0 24px 60px -20px rgb(0 0 0 / 0.85),
+    0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+.cp .win[data-slot="main"] .win-title {
+  color: var(--accent);
+}
+
+.cp .win[data-slot="pinned"] {
+  grid-area: pinned;
+}
+
+.cp .win[data-slot="dock"] {
+  grid-area: dock;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.cp .win[data-slot="dock"].is-docked {
+  visibility: visible;
+  opacity: 1;
+}
+
+.cp .editor {
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+}
+
+.cp .tree {
+  padding-top: 0.8rem;
+}
+
+.cp .tree-folder,
+.cp .tree-file {
+  font-size: 0.75rem;
+}
+
+.cp .code pre {
+  padding-top: 0.9rem;
+  font-size: 0.8125rem;
+}
+
+.cp .code .line::before {
+  width: 2.6rem;
+  margin-right: 1.1rem;
+}
+
+@media (max-width: 1000px) {
+  .cp {
+    height: auto;
+    padding-bottom: 2rem;
+  }
+
+  .cp-desk,
+  .cp-desk:not(.has-dock),
+  .cp-desk:not(.has-side) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: none;
+  }
+
+  .cp .win[data-slot] {
+    grid-area: auto;
+    height: 52svh;
+    min-height: 18rem;
+  }
+
+  .cp .win[data-slot="main"] {
+    order: -1;
+    height: 72svh;
+  }
+
+  .cp .win[data-slot="dock"] {
+    visibility: visible;
+    opacity: 1;
+  }
+
+  .cp .win-tabs {
+    display: none;
+  }
+
+  .cp .win-title.is-tabbed {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+
+  .cp .editor {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .cp .tree {
+    display: flex;
+    gap: 0.9rem;
+    overflow-x: auto;
+    padding: 0.4rem 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .cp .tree-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .cp .tree-group + .tree-group {
+    margin-top: 0;
+  }
+
+  .cp .tree-folder {
+    padding: 0 0.3rem 0 0;
+  }
+
+  .cp .tree ul {
+    display: flex;
+  }
+
+  .cp .tree-file {
+    padding: 0.12rem 0.45rem;
+  }
+
+  .cp .code pre {
+    font-size: 0.75rem;
+  }
+
+  .cp .code .line::before {
+    width: 2rem;
+    margin-right: 0.7rem;
+  }
+}

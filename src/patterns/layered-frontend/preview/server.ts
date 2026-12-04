@@ -1,14 +1,6 @@
 import { emitTrace } from "../../../pattern-kit/bus";
 import { SEED, productOf, type ServerLine } from "./catalog";
 
-export type ServerCause = "request" | "reset";
-
-export interface ServerSnapshot {
-  readonly lines: readonly ServerLine[];
-  readonly version: number;
-  readonly cause: ServerCause;
-}
-
 interface Outcome {
   readonly status: number;
   readonly label: string;
@@ -17,8 +9,7 @@ interface Outcome {
 }
 
 interface Registry {
-  snapshot: ServerSnapshot;
-  listeners: Set<() => void>;
+  lines: readonly ServerLine[];
   pending: number;
   original: typeof fetch | null;
   handle: (request: Request) => Promise<Response>;
@@ -26,27 +17,17 @@ interface Registry {
 
 const LATENCY_MS = 250;
 const PREFIX = "/api/cart";
-const KEY = Symbol.for("naikidev.layered-frontend.server");
+const KEY = Symbol.for("naikidev.layered-frontend.cart-server");
 
 function registry(): Registry {
   const host = globalThis as typeof globalThis & { [KEY]?: Registry };
   host[KEY] ??= {
-    snapshot: { lines: SEED, version: 0, cause: "reset" },
-    listeners: new Set(),
+    lines: SEED,
     pending: 0,
     original: null,
     handle,
   };
   return host[KEY];
-}
-
-function commit(patch: Partial<Omit<ServerSnapshot, "version">>, cause: ServerCause): void {
-  const r = registry();
-  r.snapshot = { ...r.snapshot, ...patch, cause, version: r.snapshot.version + 1 };
-}
-
-function notify(): void {
-  registry().listeners.forEach((listener) => listener());
 }
 
 function wire(line: ServerLine): Record<string, string | number> {
@@ -77,7 +58,7 @@ function readLines(body: unknown): ServerLine[] | null {
 }
 
 function route(method: string, path: string, raw: string): Outcome {
-  const { lines } = registry().snapshot;
+  const { lines } = registry();
   if (path === PREFIX && method === "GET") {
     return { status: 200, label: `200, ${plural(lines.length, "item")}`, body: { items: lines.map(wire) } };
   }
@@ -103,7 +84,7 @@ async function handle(request: Request): Promise<Response> {
     const raw = method === "GET" || method === "HEAD" ? "" : await request.text();
     await sleep(LATENCY_MS);
     const outcome = route(method, path, raw);
-    if (outcome.lines) commit({ lines: outcome.lines }, "request");
+    if (outcome.lines) r.lines = outcome.lines;
     emitTrace({
       layer: "server",
       piece: "server",
@@ -120,7 +101,6 @@ async function handle(request: Request): Promise<Response> {
         responseBody: outcome.body === undefined ? undefined : JSON.stringify(outcome.body),
       },
     });
-    if (outcome.lines) notify();
     if (outcome.body === undefined) return new Response(null, { status: outcome.status });
     return new Response(JSON.stringify(outcome.body), {
       status: outcome.status,
@@ -152,25 +132,12 @@ export function installCartServer(): void {
   };
 }
 
-export function serverSnapshot(): ServerSnapshot {
-  return registry().snapshot;
-}
-
-export function subscribeServer(listener: () => void): () => void {
-  const { listeners } = registry();
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
 export function isServerIdle(): boolean {
   return registry().pending === 0;
 }
 
 export function resetServer(): void {
-  commit({ lines: SEED }, "reset");
-  notify();
+  registry().lines = SEED;
 }
 
 installCartServer();

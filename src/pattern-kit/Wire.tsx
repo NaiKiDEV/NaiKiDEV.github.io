@@ -160,12 +160,12 @@ export default function Wire() {
 
   return (
     <div className="wr">
-      <div className="wr-scroll" key={trace.id}>
-        <Part title="Request" line={request}>
+      <div className="wr-scroll">
+        <Part key={`${exchange.method} ${exchange.url} ${exchange.requestBody ?? ""}`} title="Request" line={request}>
           <Headers type={exchange.requestType} />
           <Body body={exchange.requestBody} />
         </Part>
-        <Response exchange={exchange} />
+        <Response key={trace.id} exchange={exchange} />
       </div>
     </div>
   );

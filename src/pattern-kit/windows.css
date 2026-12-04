@@ -99,17 +99,36 @@
   color: var(--accent);
 }
 
+.tree-file:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tree-file.has-match {
+  background: rgb(255 178 62 / 0.06);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 rgb(255 178 62 / 0.7);
+}
+
 .code {
   position: relative;
   min-width: 0;
+}
+
+.code-file {
+  position: absolute;
+  inset: 0;
   overflow: auto;
   overscroll-behavior: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
+  visibility: hidden;
+  opacity: 0;
 }
 
-.code-file[hidden] {
-  display: none;
+.code-file.is-open {
+  visibility: visible;
+  opacity: 1;
 }
 
 .code pre {
@@ -130,10 +149,12 @@
 }
 
 .code .line {
+  position: relative;
+  isolation: isolate;
   display: inline-block;
   min-width: 100%;
   padding-right: 1.2rem;
-  transition: background-color 360ms ease;
+  transition: opacity 360ms ease;
 }
 
 .code .line::before {
@@ -148,23 +169,107 @@
   transition: color 360ms ease;
 }
 
-.code .line.is-hl {
-  background: linear-gradient(90deg, rgb(255 178 62 / 0.16), rgb(255 178 62 / 0.05));
+.code .line::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(255 178 62 / 0.17), rgb(255 178 62 / 0.05) 70%, rgb(255 178 62 / 0.03));
   box-shadow: inset 2px 0 0 var(--accent);
+  transform-origin: 0 50%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 280ms ease;
+}
+
+.code .line.is-hl::after {
+  opacity: 1;
+  animation: line-sweep 520ms var(--ease-out) var(--sweep-delay, 0ms) backwards;
 }
 
 .code .line.is-hl::before {
   color: var(--accent);
 }
 
-.code.has-hl .line:not(.is-hl) {
+.code .has-hl .line:not(.is-hl) {
   opacity: 0.55;
 }
 
-.code .line {
-  transition:
-    background-color 360ms ease,
-    opacity 360ms ease;
+::highlight(lesson-term) {
+  background-color: rgb(255 178 62 / 0.42);
+  color: #fff8ec;
+}
+
+@keyframes line-sweep {
+  from {
+    opacity: 0.4;
+    transform: scaleX(0);
+  }
+}
+
+.win-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 0.15rem;
+  margin-left: -0.45rem;
+}
+
+.win-tab {
+  position: relative;
+  padding: 0 0.45rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 560;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.win-tab::after {
+  content: "";
+  position: absolute;
+  left: 0.45rem;
+  right: 0.45rem;
+  bottom: -1px;
+  height: 1px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform 260ms var(--ease-out);
+}
+
+.win-tab:hover {
+  color: var(--text);
+}
+
+.win-tab[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.win-tab[aria-pressed="true"]::after {
+  transform: none;
+}
+
+.win-tab:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 3px;
+}
+
+.win-title.is-tabbed {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .code .line.is-hl::after {
+    animation: none;
+  }
 }
 
 .layers {

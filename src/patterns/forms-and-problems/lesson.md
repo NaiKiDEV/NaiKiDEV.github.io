@@ -6,7 +6,7 @@ order: 2
 draft: true
 intro: "Forms end up with two sets of errors: the ones the browser can catch and the ones only the server knows about. This is the setup I use to keep them in one place, with problem details (RFC 9457) as the format between the two. The example is the delivery step of the same shop, with a server that only delivers to some postcodes."
 windows: [preview, editor, calls, wire]
-introFocus: [preview, wire]
+introFocus: [preview, editor]
 columns: ["Form", "Shared rules", "Services", "Server"]
 parts: []
 files:

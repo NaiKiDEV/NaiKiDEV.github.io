@@ -1,17 +1,26 @@
 import { emitTrace } from "../../../pattern-kit/bus";
 import type { Cart } from "../example/logic/cart";
+import { createCartState, type CartState, type CartView } from "../example/logic/cart-state";
 import type { CartStore } from "../example/logic/cart-store";
 
-interface Loaded {
-  readonly sku: string | null;
+type Caller = { readonly kind: "add"; readonly sku: string } | { readonly kind: "load" };
+
+export interface OpenCart {
+  readonly cart: CartState;
+  close(): void;
 }
 
-let clicked: string | null = null;
+let caller: Caller | null = null;
 let busy = 0;
-let undecided: readonly Loaded[] = [];
+let deciding: readonly string[] = [];
 
 function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function describe(cart: Cart): string {
+  if (cart.lines.length === 0) return "empty";
+  return cart.lines.map((l) => `${l.productId} ×${l.quantity}`).join(", ");
 }
 
 function failed(label: string, error: unknown): void {
@@ -19,69 +28,89 @@ function failed(label: string, error: unknown): void {
   emitTrace({ layer: "services", piece: "api", label, detail, tone: "error" });
 }
 
-export function noteAddClick(sku: string): void {
-  clicked = sku;
-  setTimeout(() => {
-    if (clicked === sku) clicked = null;
-  }, 0);
-}
-
-export function flushDecisions(): void {
-  const open = undecided;
-  undecided = [];
-  for (const flow of open) {
-    const label = flow.sku ? `addProduct(${flow.sku}): out of stock` : "addProduct: out of stock";
-    emitTrace({ layer: "logic", piece: "rules", label, tone: "error" });
+async function track<T>(work: () => Promise<T>): Promise<T> {
+  busy += 1;
+  try {
+    return await work();
+  } finally {
+    busy -= 1;
   }
 }
 
+function settle(sku: string): void {
+  const at = deciding.indexOf(sku);
+  if (at >= 0) deciding = deciding.filter((_, i) => i !== at);
+}
+
+function traceView(view: CartView): void {
+  if (!view.refused) {
+    emitTrace({ layer: "logic", piece: "state", label: `cartState: ${describe(view.cart)}`, tone: "return" });
+    return;
+  }
+  const sku = view.refused.productId;
+  settle(sku);
+  emitTrace({ layer: "logic", piece: "rules", label: `addProduct(${sku}): out of stock`, tone: "error" });
+  emitTrace({ layer: "logic", piece: "state", label: `cartState: refused ${sku}`, tone: "error" });
+}
+
 export function isStoreIdle(): boolean {
-  return busy === 0 && undecided.length === 0;
+  return busy === 0;
 }
 
 export function tracedStore(inner: CartStore): CartStore {
   return {
     async load(): Promise<Cart> {
-      const sku = clicked;
-      clicked = null;
-      if (sku) emitTrace({ layer: "presentation", piece: "hook", label: `useCart().add(${sku})` });
-      emitTrace({ layer: "logic", piece: "usecase", label: "addToCart: store.load()" });
+      const from = caller;
+      caller = null;
+      const label = from?.kind === "add" ? "addToCart: store.load()" : "cartState.load(): store.load()";
+      emitTrace({ layer: "logic", piece: from?.kind === "add" ? "usecase" : "state", label });
       emitTrace({ layer: "services", piece: "api", label: "cartApi.load()" });
-      busy += 1;
       try {
-        const cart = await inner.load();
-        undecided = [...undecided, { sku }];
-        busy += 1;
-        setTimeout(() => {
-          busy -= 1;
-          flushDecisions();
-        }, 0);
+        const cart = await track(() => inner.load());
+        if (from?.kind === "add") deciding = [...deciding, from.sku];
         return cart;
       } catch (error) {
         failed("cartApi.load() threw", error);
         throw error;
-      } finally {
-        busy -= 1;
       }
     },
     async save(cart: Cart): Promise<void> {
-      const flow = undecided[0];
-      undecided = undecided.slice(1);
-      if (flow) {
-        const label = flow.sku ? `addProduct(${flow.sku}): ok` : "addProduct: ok";
-        emitTrace({ layer: "logic", piece: "rules", label });
-      }
+      const [sku, ...rest] = deciding;
+      deciding = rest;
+      if (sku) emitTrace({ layer: "logic", piece: "rules", label: `addProduct(${sku}): ok` });
       emitTrace({ layer: "logic", piece: "usecase", label: `store.save(${plural(cart.lines.length, "line")})` });
       emitTrace({ layer: "services", piece: "api", label: "cartApi.save()" });
-      busy += 1;
       try {
-        await inner.save(cart);
+        await track(() => inner.save(cart));
       } catch (error) {
         failed("cartApi.save() threw", error);
         throw error;
-      } finally {
-        busy -= 1;
       }
     },
   };
+}
+
+function via<T>(from: Caller, run: () => Promise<T>): Promise<T> {
+  caller = from;
+  try {
+    return track(run);
+  } finally {
+    caller = null;
+  }
+}
+
+export function openCart(store: CartStore): OpenCart {
+  const inner = createCartState(store);
+  const close = inner.subscribe(() => traceView(inner.get()));
+  const cart: CartState = {
+    ...inner,
+    add(product) {
+      emitTrace({ layer: "presentation", piece: "hook", label: `useCart().add(${product.id})` });
+      return via({ kind: "add", sku: product.id }, () => inner.add(product));
+    },
+    load() {
+      return via({ kind: "load" }, () => inner.load());
+    },
+  };
+  return { cart, close };
 }

@@ -24,8 +24,3 @@ export function lowStock(): Product {
 export function money(cents: number): string {
   return (cents / 100).toFixed(2);
 }
-
-export function describeLines(lines: readonly ServerLine[]): string {
-  if (lines.length === 0) return "empty";
-  return lines.map((l) => `${l.sku} ×${l.qty}`).join(", ");
-}

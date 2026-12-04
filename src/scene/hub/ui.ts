@@ -1,6 +1,5 @@
 import { Vector3, type Camera } from "three";
 import type { ScreenInsets } from "../types";
-import type { NoteBox } from "./notes";
 
 const NARROW_QUERY = "(max-width: 820px)";
 const DOT = 2.5;
@@ -9,7 +8,7 @@ const COLUMN_GAP = 24;
 const NARROW_BOTTOM = 0.3;
 const NARROW_BOTTOM_MAX = 190;
 
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
@@ -31,7 +30,7 @@ interface Label {
 export interface HubUi {
   labels: readonly HTMLAnchorElement[];
   showLayer(id: string | null): void;
-  place(camera: Camera, width: number, height: number, anchors: ReadonlyMap<string, Vector3>, active: string | null, note: NoteBox | null): void;
+  place(camera: Camera, width: number, height: number, anchors: ReadonlyMap<string, Vector3>, active: string | null, cover: Box | null): void;
   insets(): ScreenInsets;
   dispose(): void;
 }
@@ -118,11 +117,11 @@ export function createHubUi(root: HTMLElement): HubUi {
     return true;
   }
 
-  let noteBox: NoteBox | null = null;
+  let coverBox: Box | null = null;
 
-  function place(camera: Camera, width: number, height: number, anchors: ReadonlyMap<string, Vector3>, active: string | null, note: NoteBox | null): void {
+  function place(camera: Camera, width: number, height: number, anchors: ReadonlyMap<string, Vector3>, active: string | null, cover: Box | null): void {
     if (dirty) measure();
-    noteBox = note;
+    coverBox = cover;
     let count = 0;
     const first = labels.find((l) => l.id === active);
     if (first) count = placeLabel(first, camera, width, height, anchors, active, count);
@@ -142,7 +141,7 @@ export function createHubUi(root: HTMLElement): HubUi {
     if (show && !focused) {
       const margin = l.shown ? -1 : CLEARANCE;
       for (let i = 0; show && i < exclusionCount; i++) if (overlaps(box, exclusions[i], margin)) show = false;
-      if (show && noteBox && overlaps(box, noteBox, margin)) show = false;
+      if (show && coverBox && overlaps(box, coverBox, margin)) show = false;
       for (let i = 0; show && i < count; i++) if (overlaps(box, placed[i], margin)) show = false;
     }
     show ||= focused;

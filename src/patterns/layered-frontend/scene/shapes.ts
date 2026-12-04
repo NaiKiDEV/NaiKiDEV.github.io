@@ -98,6 +98,32 @@ export const useCaseShape: PieceShape = {
   },
 };
 
+const TRAY = { w: 1.3, d: 0.96, h: 0.28, wall: 0.07, floor: 0.06 };
+const TRAY_ITEMS: readonly { at: Vec3; size: Vec3; tone: number }[] = [
+  { at: [-0.27, TRAY.floor, -0.1], size: [0.38, 0.22, 0.32], tone: 0.84 },
+  { at: [0.2, TRAY.floor, 0.08], size: [0.34, 0.16, 0.4], tone: 0.7 },
+  { at: [-0.24, TRAY.floor + 0.22, -0.08], size: [0.26, 0.11, 0.24], tone: 0.92 },
+];
+
+export const stateShape: PieceShape = {
+  kind: "custom",
+  build(kit) {
+    const { w, d, h, wall, floor } = TRAY;
+    kit.solid(
+      merge([
+        boxAt(w, floor, d, 0, 0, 0),
+        boxAt(w, h, wall, 0, 0, -d / 2 + wall / 2),
+        boxAt(w, h, wall, 0, 0, d / 2 - wall / 2),
+        boxAt(wall, h, d - wall * 2, -w / 2 + wall / 2, 0, 0),
+        boxAt(wall, h, d - wall * 2, w / 2 - wall / 2, 0, 0),
+      ]),
+      { tone: 0.6 },
+    );
+    for (const item of TRAY_ITEMS) kit.box(item.size, { tone: item.tone, at: item.at });
+    return { top: h };
+  },
+};
+
 export const portShape: PieceShape = {
   kind: "custom",
   build(kit) {

@@ -3,7 +3,7 @@ import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
 import Prose from "./Prose.astro";
 import Windows from "./Windows.astro";
-import { lessonJson, paragraphs, termPieces } from "../view";
+import { codeTokens, lessonJson, paragraphs, termPieces } from "../view";
 import { url } from "../../lib/url";
 import type { Pattern } from "../../lib/content";
 
@@ -15,8 +15,11 @@ interface Props {
 const { pattern, next } = Astro.props;
 const { data } = pattern;
 const terms = termPieces(pattern);
+const tokens = codeTokens(pattern);
 const steps = data.steps.map((s) => ({ ...s, text: [...paragraphs(s.body), ...paragraphs(s.detail)] }));
 const lessonData = lessonJson(pattern);
+const codeHref = url(`/patterns/${pattern.id}/code/`);
+const marks = [data.title, ...steps.map((s) => s.title)];
 ---
 
 <!doctype html>
@@ -32,14 +35,15 @@ const lessonData = lessonJson(pattern);
         <header class="read-hero" data-section="0">
           <h1>{data.title}</h1>
           <p class="read-lede">{data.summary}</p>
-          <Prose paragraphs={paragraphs(data.intro)} terms={terms} />
+          <p class="read-links"><a href={codeHref}>Code and preview</a></p>
+          <Prose paragraphs={paragraphs(data.intro)} terms={terms} tokens={tokens} />
         </header>
 
         {
           steps.map((s, i) => (
             <section class="read-step" id={`step-${i + 1}`} data-section={i + 1} aria-labelledby={`step-${i + 1}-title`}>
               <h2 id={`step-${i + 1}-title`}>{s.title}</h2>
-              <Prose paragraphs={s.text} terms={terms} />
+              <Prose paragraphs={s.text} terms={terms} tokens={tokens} />
               {s.file && (
                 <p class="read-ref">
                   <button type="button" data-open-file={s.file} data-lines={JSON.stringify(s.lines)}>
@@ -61,14 +65,29 @@ const lessonData = lessonJson(pattern);
               <a href={url("/#patterns")}>All patterns</a>
             )
           }
+          <a href={codeHref}>Code and preview</a>
         </footer>
       </main>
 
       <aside class="stage" data-stage aria-label="Example">
+        <nav class="rail" aria-label="Sections">
+          <span class="rail-line" aria-hidden="true"><span class="rail-fill" data-rail-fill></span></span>
+          <ol>
+            {
+              marks.map((title, i) => (
+                <li style={`--at: ${i / Math.max(marks.length - 1, 1)}`}>
+                  <button type="button" class="rail-tick" data-goto={i} aria-label={title} title={title} />
+                </li>
+              ))
+            }
+          </ol>
+        </nav>
         <div class="stage-frame">
           <Windows pattern={pattern} />
         </div>
-        <button type="button" class="stage-replay" data-replay hidden>Run again</button>
+        <div class="stage-bar">
+          <button type="button" class="stage-replay" data-replay disabled>Run again</button>
+        </div>
       </aside>
     </div>
 

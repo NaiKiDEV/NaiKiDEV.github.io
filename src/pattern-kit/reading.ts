@@ -1,36 +1,125 @@
 import "@fontsource-variable/ibm-plex-sans/index.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "./article.css";
-import { clearTraces, onTrace, setStep } from "./bus";
-import { createEditor, readLessonData, startLayers, type Mini, type StepData, type WindowId } from "./windows";
+import { clearTraces, getLesson, onTrace, setStep } from "./bus";
+import { createSlots } from "./slots";
+import { createEditor, prefersReducedMotion, readLessonData, startLayers, type Editor, type Mini, type StepData, type WindowId } from "./windows";
 
 const READ_LINE = 0.45;
+const SETTLE_MS = 180;
+const JUMP_LINE = 0.2;
+
+interface Rail {
+  setActive(section: number): void;
+  setProgress(position: number): void;
+}
+
+function createRail(stage: HTMLElement, sections: readonly HTMLElement[]): Rail {
+  const ticks = Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-goto]"));
+  const fill = stage.querySelector<HTMLElement>("[data-rail-fill]");
+  const last = Math.max(sections.length - 1, 1);
+
+  for (const tick of ticks) {
+    tick.addEventListener("click", () => {
+      const target = sections[Number(tick.dataset.goto)];
+      if (!target) return;
+      const top = Number(tick.dataset.goto) === 0 ? 0 : target.getBoundingClientRect().top + window.scrollY - window.innerHeight * JUMP_LINE;
+      window.scrollTo({ top, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    });
+  }
+
+  return {
+    setActive(section) {
+      ticks.forEach((tick, i) => {
+        if (i === section) tick.setAttribute("aria-current", "step");
+        else tick.removeAttribute("aria-current");
+        tick.classList.toggle("is-past", i < section);
+      });
+    },
+    setProgress(position) {
+      fill?.style.setProperty("transform", `scaleY(${Math.min(Math.max(position / last, 0), 1)})`);
+    },
+  };
+}
+
+function linkTerms(root: HTMLElement, editor: Editor, pulse: (piece: string) => void): void {
+  for (const term of root.querySelectorAll<HTMLElement>(".term")) {
+    const on = (): void => {
+      if (term.dataset.term) pulse(term.dataset.term);
+      if (term.dataset.token) term.classList.toggle("is-found", editor.mark(term.dataset.token) > 0);
+    };
+    const off = (): void => {
+      term.classList.remove("is-found");
+      if (term.dataset.token) editor.mark(null);
+    };
+    term.addEventListener("pointerenter", on);
+    term.addEventListener("focus", on);
+    term.addEventListener("pointerleave", off);
+    term.addEventListener("blur", off);
+  }
+}
 
 function boot(): void {
   const root = document.querySelector<HTMLElement>("[data-read]");
   const stage = document.querySelector<HTMLElement>("[data-stage]");
+  const frame = stage?.querySelector<HTMLElement>(".stage-frame");
   const data = readLessonData();
-  if (!root || !stage || !data) return;
+  if (!root || !stage || !frame || !data) return;
   const introFocus = data.introFocus;
 
-  const windows = new Map(Array.from(stage.querySelectorAll<HTMLElement>("[data-window]")).map((el) => [el.dataset.window as WindowId, el]));
+  const windows = new Map(Array.from(frame.querySelectorAll<HTMLElement>("[data-window]")).map((el) => [el.dataset.window as WindowId, el]));
   const sections = Array.from(root.querySelectorAll<HTMLElement>("[data-section]"));
   const replay = stage.querySelector<HTMLButtonElement>("[data-replay]");
   const live = document.querySelector<HTMLElement>("[data-live]");
-  const editor = createEditor(stage);
+  const editor = createEditor(frame);
+  const slots = createSlots(frame, [...windows.values()]);
+  const rail = createRail(stage, sections);
 
   let mini: Mini | null = null;
   let current = -1;
+  let committed = -1;
+  let settleTimer = 0;
+  let slotA: WindowId | null = null;
+  let slotB: WindowId | null = null;
 
   const stepAt = (section: number): StepData | null => (section === 0 ? null : (data.steps[section - 1] ?? null));
 
-  function place(a: WindowId, b: WindowId | null): void {
-    for (const [id, el] of windows) {
-      el.classList.toggle("slot-a", id === a);
-      el.classList.toggle("slot-b", id === b);
-      el.classList.toggle("is-primary", id === a);
+  function hasData(id: WindowId, step: StepData | null): boolean {
+    if (id !== "calls" && id !== "wire") return true;
+    if (step?.play) return true;
+    const { traces } = getLesson();
+    return id === "wire" ? traces.some((t) => t.http) : traces.length > 0;
+  }
+
+  function choose(focus: readonly WindowId[], step: StepData | null): WindowId[] {
+    const picked: WindowId[] = [];
+    for (const id of focus) {
+      if (picked.length === 2) break;
+      if (!windows.has(id) || picked.includes(id)) continue;
+      if (hasData(id, step)) {
+        picked.push(id);
+        continue;
+      }
+      const stand = (["editor", "preview", "layers"] as const).find((alt) => windows.has(alt) && !picked.includes(alt) && !focus.includes(alt));
+      if (stand) picked.push(stand);
     }
-    stage?.classList.toggle("is-single", b === null);
+    return picked;
+  }
+
+  function place(a: WindowId, b: WindowId | null, primary: WindowId = a): void {
+    const keep = b !== null && (slotA === b || slotB === a);
+    const top = keep ? b : a;
+    const bottom = keep ? a : b;
+    slotA = top;
+    slotB = bottom;
+    slots(() => {
+      for (const [id, el] of windows) {
+        el.classList.toggle("slot-a", id === top);
+        el.classList.toggle("slot-b", id === bottom);
+        el.classList.toggle("is-primary", id === primary);
+      }
+      frame?.classList.toggle("is-single", bottom === null);
+    });
   }
 
   function announce(section: number): void {
@@ -38,29 +127,44 @@ function boot(): void {
     setStep(section === 0 ? null : section - 1, step?.play ?? null);
   }
 
+  function commit(section: number): void {
+    if (section === committed) return;
+    committed = section;
+    const step = stepAt(section);
+    const [a, b = null] = choose(step?.focus ?? introFocus, step);
+    if (a) place(a, b);
+    if (step?.file) editor.open(step.file, step.lines);
+    if (replay) replay.disabled = !step?.play;
+    stage?.classList.toggle("has-play", Boolean(step?.play));
+    if (step?.play) clearTraces();
+    announce(section);
+    mini?.setStep(section === 0 ? null : section - 1);
+  }
+
   function apply(section: number): void {
     if (section === current) return;
     const first = current === -1;
     current = section;
-    const step = stepAt(section);
-    const focus = step?.focus ?? introFocus;
-    place(focus[0], focus[1] ?? null);
     sections.forEach((el, i) => el.classList.toggle("is-active", i === section));
-    if (step?.file) editor.open(step.file, step.lines);
-    if (replay) replay.hidden = !step?.play;
-    clearTraces();
-    announce(section);
-    mini?.setStep(section === 0 ? null : section - 1);
+    rail.setActive(section);
     if (live && !first) live.textContent = sections[section]?.querySelector("h1, h2")?.textContent?.trim() ?? "";
+    window.clearTimeout(settleTimer);
+    if (first) commit(section);
+    else settleTimer = window.setTimeout(() => commit(current), SETTLE_MS);
   }
 
-  function sectionAtReadLine(): number {
+  function read(): void {
     const line = window.innerHeight * READ_LINE;
     let found = 0;
+    let fraction = 0;
     sections.forEach((el, i) => {
-      if (el.getBoundingClientRect().top <= line) found = i;
+      const box = el.getBoundingClientRect();
+      if (box.top > line) return;
+      found = i;
+      fraction = Math.min((line - box.top) / Math.max(box.height, 1), 1);
     });
-    return found;
+    apply(found);
+    rail.setProgress(found + fraction);
   }
 
   let pending = false;
@@ -69,7 +173,7 @@ function boot(): void {
     pending = true;
     requestAnimationFrame(() => {
       pending = false;
-      apply(sectionAtReadLine());
+      read();
     });
   };
   window.addEventListener("scroll", onScroll, { passive: true });
@@ -86,19 +190,16 @@ function boot(): void {
       const lines = JSON.parse(button.dataset.lines ?? "[]") as [number, number][];
       const step = stepAt(current);
       const other = step?.focus.find((id) => id !== "editor") ?? "preview";
-      place("editor", other);
+      place("editor", windows.has(other) ? other : null);
       editor.open(path, lines);
     });
   });
 
-  root.querySelectorAll<HTMLElement>("[data-term]").forEach((term) => {
-    const pulse = (): void => mini?.pulse(term.dataset.term ?? "");
-    term.addEventListener("pointerenter", pulse);
-    term.addEventListener("focus", pulse);
-  });
+  linkTerms(root, editor, (piece) => mini?.pulse(piece));
 
-  apply(sectionAtReadLine());
-  void startLayers(stage, data).then((started) => {
+  root.classList.add("is-live");
+  read();
+  void startLayers(frame, data).then((started) => {
     mini = started;
     mini?.setStep(current <= 0 ? null : current - 1);
   });

@@ -6,6 +6,7 @@
   --read-measure: 39rem;
   --slot-a: 60%;
   --slot-gap: 0.9rem;
+  --read-gap: clamp(2rem, 5vw, 6rem);
 }
 
 html.article-root {
@@ -30,7 +31,7 @@ html.article-root {
   display: grid;
   grid-template-columns: minmax(0, var(--read-measure)) minmax(0, 44rem);
   justify-content: space-between;
-  gap: clamp(2rem, 5vw, 6rem);
+  gap: var(--read-gap);
   max-width: 96rem;
   margin: 0 auto;
   padding: calc(var(--header-h) + 2.75rem) var(--edge) 0;
@@ -69,9 +70,32 @@ html.article-root {
   margin-top: 2rem;
 }
 
+.read-links {
+  margin-top: 1.15rem !important;
+  font-size: 0.875rem !important;
+}
+
+.read-links a,
+.read-end a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 178 62 / 0.5);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.read-links a:hover,
+.read-end a:hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
 .read-step {
-  min-height: 62vh;
-  padding: 2.75rem 0 3rem;
+  min-height: clamp(22rem, 50vh, 31rem);
+  padding: 2.5rem 0 3.5rem;
   border-top: 1px solid var(--rule);
 }
 
@@ -93,6 +117,11 @@ html.article-root {
   color: var(--text-soft);
   font-size: 1.0625rem;
   line-height: 1.72;
+  transition: color 400ms ease;
+}
+
+.read.is-live .read-step:not(.is-active) p {
+  color: rgb(236 232 223 / 0.6);
 }
 
 .read-text p + p {
@@ -110,10 +139,11 @@ html.article-root {
 
 .read-text .term {
   cursor: default;
-  box-shadow: inset 0 -1px 0 rgb(255 178 62 / 0.55);
+  box-shadow: inset 0 -1px 0 rgb(255 178 62 / 0.45);
   transition:
     background-color 160ms ease,
-    color 160ms ease;
+    color 160ms ease,
+    box-shadow 160ms ease;
 }
 
 .read-text .term:hover,
@@ -121,6 +151,10 @@ html.article-root {
   outline: none;
   background: rgb(255 178 62 / 0.14);
   color: var(--accent);
+}
+
+.read-text .term.is-found {
+  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .read-ref {
@@ -147,7 +181,8 @@ html.article-root {
   height: 1px;
   background: currentColor;
   opacity: 0.6;
-  transition: width 320ms var(--ease-out);
+  transform-origin: 0 50%;
+  transition: transform 320ms var(--ease-out);
 }
 
 .read-ref button:hover {
@@ -155,38 +190,48 @@ html.article-root {
 }
 
 .read-ref button:hover::before {
-  width: 2rem;
+  transform: scaleX(1.45);
+}
+
+.read-step.is-active .read-ref button {
+  color: var(--text-soft);
 }
 
 .read-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
   padding-top: 2.5rem;
   border-top: 1px solid var(--rule);
   font-size: 0.9375rem;
-}
-
-.read-end a {
-  color: var(--text);
-  text-decoration-color: rgb(255 178 62 / 0.55);
-}
-
-.read-end a:hover {
-  color: var(--accent);
 }
 
 .read-end span {
   color: var(--muted);
 }
 
+.read :is(a, button):focus-visible,
+.stage :is(a, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
 .stage {
+  --stage-bar: 2rem;
   position: sticky;
   top: 1rem;
   align-self: start;
-  height: calc(100dvh - 2rem);
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--stage-bar);
+  height: calc(100dvh - 1.25rem);
 }
 
 .stage-frame {
   position: relative;
-  height: 100%;
+  min-height: 0;
 }
 
 .stage :is(h2, p, ul, ol) {
@@ -211,19 +256,18 @@ html.article-root {
   contain: layout paint;
   opacity: 0;
   visibility: hidden;
-  transform: translateY(0.75rem);
-  transition:
-    opacity 320ms ease,
-    transform 560ms var(--ease-out),
-    visibility 0s linear 320ms;
+  transition: box-shadow 320ms ease;
 }
 
 .stage .win.slot-a,
 .stage .win.slot-b {
+  z-index: 1;
   opacity: 1;
   visibility: visible;
-  transform: none;
-  transition-delay: 80ms, 80ms, 0s;
+}
+
+.stage .win.is-leaving {
+  z-index: 0;
 }
 
 .stage .win.slot-b {
@@ -231,7 +275,7 @@ html.article-root {
   height: calc(100% - var(--slot-a) - var(--slot-gap));
 }
 
-.stage.is-single .win.slot-a {
+.stage-frame.is-single .win.slot-a {
   height: 100%;
 }
 
@@ -242,20 +286,27 @@ html.article-root {
     0 2px 8px rgb(0 0 0 / 0.4);
 }
 
+.stage-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 0.15rem;
+}
+
 .stage-replay {
-  position: absolute;
-  z-index: 6;
-  top: 0.4rem;
-  right: 0.75rem;
   padding: 0.15rem 0;
   border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--text-soft);
   font-size: 0.75rem;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 0.22em;
   cursor: pointer;
+  transition:
+    color 160ms ease,
+    opacity 240ms ease,
+    visibility 0s;
 }
 
 .stage-replay:hover {
@@ -263,8 +314,92 @@ html.article-root {
   text-decoration-color: var(--accent);
 }
 
-.stage-replay[hidden] {
-  display: none;
+.stage-replay:disabled {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 160ms ease,
+    visibility 0s linear 160ms;
+}
+
+.rail {
+  --rail-pad: 0.6rem;
+  position: absolute;
+  top: 0;
+  bottom: var(--stage-bar);
+  left: calc(var(--read-gap) / -2 - 0.75rem);
+  width: 1.5rem;
+}
+
+.rail-line {
+  position: absolute;
+  top: var(--rail-pad);
+  bottom: var(--rail-pad);
+  left: 50%;
+  width: 1px;
+  background: rgb(236 232 223 / 0.1);
+}
+
+.rail-fill {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 178 62 / 0.5);
+  transform: scaleY(0);
+  transform-origin: 50% 0;
+  transition: transform 180ms linear;
+}
+
+.rail ol {
+  position: absolute;
+  inset: var(--rail-pad) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rail li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--at) * 100%);
+}
+
+.rail-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.6rem;
+  height: 1.2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.rail-tick::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: calc(50% - 4px);
+  width: 9px;
+  height: 1px;
+  background: var(--line-strong);
+  transition:
+    transform 320ms var(--ease-out),
+    background-color 240ms ease;
+}
+
+.rail-tick.is-past::before {
+  background: rgb(255 178 62 / 0.55);
+}
+
+.rail-tick:hover::before {
+  background: var(--text);
+  transform: scaleX(1.5);
+}
+
+.rail-tick[aria-current]::before {
+  background: var(--accent);
+  transform: scaleX(2);
 }
 
 @media (max-width: 1000px) {
@@ -275,13 +410,18 @@ html.article-root {
   }
 
   .stage {
+    --stage-bar: 1.6rem;
     order: -1;
     z-index: 3;
     top: 0;
-    height: 44dvh;
+    height: 46dvh;
     margin: 0 calc(-1 * var(--edge));
-    padding: 0.6rem var(--edge) 0.8rem;
-    background: linear-gradient(rgb(var(--scrim)) 85%, rgb(var(--scrim) / 0));
+    padding: 0.6rem var(--edge) 0.2rem;
+    background: linear-gradient(rgb(var(--scrim)) 88%, rgb(var(--scrim) / 0));
+  }
+
+  .rail {
+    display: none;
   }
 
   .stage .win.slot-a {
@@ -304,11 +444,16 @@ html.article-root {
   .read-text {
     max-width: var(--read-measure);
     margin: 0 auto;
-    padding-top: 1.5rem;
+    padding-top: 1.25rem;
+  }
+
+  .read-hero {
+    padding-bottom: 2.5rem;
   }
 
   .read-step {
-    min-height: 50vh;
+    min-height: 42vh;
+    padding: 2rem 0 2.75rem;
   }
 
   .read-text p {
@@ -317,7 +462,10 @@ html.article-root {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage .win {
+  .stage .win,
+  .rail-fill,
+  .rail-tick::before,
+  .read-text p {
     transition-duration: 0s !important;
   }
 }

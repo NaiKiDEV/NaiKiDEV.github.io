@@ -21,6 +21,7 @@ export const AT = {
   hook: [1.6, top("presentation"), row("presentation")],
   rules: [-2.2, top("logic"), row("logic")],
   usecase: [1.6, top("logic"), row("logic")],
+  state: [4.0, top("logic"), row("logic")],
   port: [1.6, top("logic"), LEVEL.logic.z + PLATE.d / 2 - 0.18],
   api: [1.6, top("services"), row("services")],
   http: [4.1, top("services"), row("services")],
@@ -29,7 +30,7 @@ export const AT = {
 
 export type PieceId = keyof typeof AT;
 
-export const LAYERED: readonly PieceId[] = ["presentation", "logic", "services", "views", "hook", "usecase", "rules", "port", "api", "http", "server"];
+export const LAYERED: readonly PieceId[] = ["presentation", "logic", "services", "views", "hook", "state", "usecase", "rules", "port", "api", "http", "server"];
 
 export function without(...ids: readonly PieceId[]): PieceId[] {
   return LAYERED.filter((id) => !ids.includes(id));

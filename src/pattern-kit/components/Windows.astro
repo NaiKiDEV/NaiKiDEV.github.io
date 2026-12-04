@@ -3,44 +3,44 @@ import { Code } from "astro:components";
 import Diagram from "../../components/Diagram.astro";
 import CallLog from "../CallLog.tsx";
 import Wire from "../Wire.tsx";
+import Window from "./Window.astro";
 import { lessonDiagram, lessonFiles } from "../view";
+import type { WindowId } from "../windows";
 import type { Pattern } from "../../lib/content";
 import type { AstroComponentFactory } from "astro/runtime/server/index.js";
 
 interface Props {
   pattern: Pattern;
+  slots?: Partial<Record<WindowId, string>>;
+  tabs?: readonly WindowId[];
 }
 
-const { pattern } = Astro.props;
+const { pattern, slots = {}, tabs = [] } = Astro.props;
 const previews = import.meta.glob<{ default: AstroComponentFactory }>("../../patterns/*/preview/Preview.astro", { eager: true });
 const LessonPreview = previews[`../../patterns/${pattern.id}/preview/Preview.astro`]?.default;
 if (!LessonPreview) throw new Error(`Pattern "${pattern.id}" has no preview/Preview.astro.`);
 const { folders, files, firstFile } = lessonFiles(pattern);
 const diagram = lessonDiagram(pattern);
-const has = (id: string): boolean => pattern.data.windows.some((w) => w === id);
+const has = (id: WindowId): boolean => pattern.data.windows.includes(id);
+const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] === id });
 ---
 
-{has("preview") && (
-<section class="win win-preview" data-window="preview" aria-labelledby="win-preview-title">
-  <header class="win-bar">
-    <h2 class="win-title" id="win-preview-title">Preview</h2>
-  </header>
-  <div class="win-body">
-    <LessonPreview />
-  </div>
-</section>
-)}
+{
+  has("preview") && (
+    <Window {...common("preview")}>
+      <LessonPreview />
+    </Window>
+  )
+}
 
-{has("editor") && (
-<section class="win win-editor" data-window="editor" aria-labelledby="win-editor-title">
-  <header class="win-bar">
-    <h2 class="win-title" id="win-editor-title">Code</h2>
-    <span class="win-path" data-editor-path>{firstFile}</span>
-  </header>
-  <div class="win-body editor">
-    <nav class="tree" aria-label="Files">
-      {
-        folders.map((group) => (
+{
+  has("editor") && (
+    <Window {...common("editor")} bodyClass="editor">
+      <span slot="bar" class="win-path" data-editor-path>
+        {firstFile}
+      </span>
+      <nav class="tree" aria-label="Files">
+        {folders.map((group) => (
           <div class="tree-group">
             <p class="tree-folder">{group.folder}</p>
             <ul>
@@ -53,54 +53,42 @@ const has = (id: string): boolean => pattern.data.windows.some((w) => w === id);
               ))}
             </ul>
           </div>
-        ))
-      }
-    </nav>
-    <div class="code" data-code>
-      {
-        files.map((f) => (
-          <div class="code-file" data-file-panel={f.path} hidden={f.path !== firstFile}>
+        ))}
+      </nav>
+      <div class="code" data-code>
+        {files.map((f) => (
+          <div class:list={["code-file", { "is-open": f.path === firstFile }]} data-file-panel={f.path}>
             <Code code={f.code} lang={f.path.endsWith(".tsx") ? "tsx" : "ts"} theme="github-dark-dimmed" />
           </div>
-        ))
-      }
-    </div>
-  </div>
-</section>
-)}
+        ))}
+      </div>
+    </Window>
+  )
+}
 
-{has("calls") && (
-<section class="win win-calls" data-window="calls" aria-labelledby="win-calls-title">
-  <header class="win-bar">
-    <h2 class="win-title" id="win-calls-title">Calls</h2>
-  </header>
-  <div class="win-body">
-    <CallLog client:only="react" columns={pattern.data.columns} />
-  </div>
-</section>
-)}
+{
+  has("calls") && (
+    <Window {...common("calls")}>
+      <CallLog client:only="react" columns={pattern.data.columns} />
+    </Window>
+  )
+}
 
-{has("wire") && (
-<section class="win win-wire" data-window="wire" aria-labelledby="win-wire-title">
-  <header class="win-bar">
-    <h2 class="win-title" id="win-wire-title">Network</h2>
-  </header>
-  <div class="win-body">
-    <Wire client:only="react" />
-  </div>
-</section>
-)}
+{
+  has("wire") && (
+    <Window {...common("wire")}>
+      <Wire client:only="react" />
+    </Window>
+  )
+}
 
-{has("layers") && (
-<section class="win win-layers" data-window="layers" aria-labelledby="win-layers-title">
-  <header class="win-bar">
-    <h2 class="win-title" id="win-layers-title">Layers</h2>
-  </header>
-  <div class="win-body layers" data-layers>
-    <canvas class="layers-canvas" data-layers-canvas aria-hidden="true"></canvas>
-    <div class="layers-fallback">
-      <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`${pattern.data.title} layers`} zones={diagram.zones} legend={false} />
-    </div>
-  </div>
-</section>
-)}
+{
+  has("layers") && (
+    <Window {...common("layers")} bodyClass="layers" bodyData={{ "data-layers": "" }}>
+      <canvas class="layers-canvas" data-layers-canvas aria-hidden="true" />
+      <div class="layers-fallback">
+        <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`${pattern.data.title} layers`} zones={diagram.zones} legend={false} />
+      </div>
+    </Window>
+  )
+}

@@ -1,0 +1,49 @@
+---
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Windows from "./Windows.astro";
+import { lessonJson } from "../view";
+import { url } from "../../lib/url";
+import type { WindowId } from "../windows";
+import type { Pattern } from "../../lib/content";
+
+interface Props {
+  pattern: Pattern;
+}
+
+const { pattern } = Astro.props;
+const { data } = pattern;
+const side = data.windows.filter((w) => w !== "editor");
+const pinned: WindowId | undefined = side.includes("preview") ? "preview" : side[0];
+const dock = side.filter((w) => w !== pinned);
+const slots: Partial<Record<WindowId, string>> = Object.fromEntries([
+  ["editor", "main"],
+  ...(pinned ? [[pinned, "pinned"]] : []),
+  ...dock.map((w) => [w, "dock"]),
+]);
+---
+
+<!doctype html>
+<html lang="en" class="code-root">
+  <head>
+    <SceneHead title={`${data.title}: code`} description={data.summary} type="article" />
+  </head>
+  <body>
+    <SceneHeader current="patterns" />
+
+    <main class="cp" data-code-page>
+      <header class="cp-head">
+        <h1>{data.title}</h1>
+        <a href={url(`/patterns/${pattern.id}/`)}>Read the lesson</a>
+      </header>
+      <div class:list={["cp-desk", { "has-dock": dock.length > 0, "has-side": side.length > 0 }]}>
+        <Windows pattern={pattern} slots={slots} tabs={dock} />
+      </div>
+    </main>
+
+    <script type="application/json" id="lesson-data" set:html={lessonJson(pattern)} />
+    <script>
+      import "../code-page.ts";
+    </script>
+  </body>
+</html>

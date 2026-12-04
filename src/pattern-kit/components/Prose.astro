@@ -4,9 +4,10 @@ import { inline } from "../view";
 interface Props {
   paragraphs: readonly string[];
   terms: ReadonlyMap<string, string>;
+  tokens: (text: string) => boolean;
 }
 
-const { paragraphs, terms } = Astro.props;
+const { paragraphs, terms, tokens } = Astro.props;
 ---
 
 {
@@ -15,8 +16,9 @@ const { paragraphs, terms } = Astro.props;
       {inline(p).map((part) => {
         if (!part.code) return part.text;
         const piece = terms.get(part.text);
-        return piece ? (
-          <code class="term" data-term={piece} tabindex="0">
+        const token = tokens(part.text) ? part.text : undefined;
+        return piece || token ? (
+          <code class="term" data-term={piece} data-token={token} tabindex="0">
             {part.text}
           </code>
         ) : (

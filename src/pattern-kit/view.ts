@@ -1,4 +1,14 @@
 import type { Pattern } from "../lib/content";
+import { hasToken } from "./tokens";
+import type { WindowId } from "./windows";
+
+export const WINDOW_TITLES: Readonly<Record<WindowId, string>> = {
+  preview: "Preview",
+  editor: "Code",
+  calls: "Calls",
+  wire: "Network",
+  layers: "Layers",
+};
 
 export interface LessonFile {
   path: string;
@@ -35,6 +45,19 @@ export function inline(text: string): Fragment[] {
 export function termPieces(pattern: Pattern): Map<string, string> {
   if (!pattern.data.windows.includes("layers")) return new Map();
   return new Map(pattern.data.parts.flatMap((p) => [[p.label, p.id] as const, ...p.terms.map((t) => [t, p.id] as const)]));
+}
+
+export function codeTokens(pattern: Pattern): (text: string) => boolean {
+  const { files } = pattern.data;
+  const texts = files.map((path) => source(pattern, path));
+  const known = new Map<string, boolean>();
+  return (text) => {
+    const cached = known.get(text);
+    if (cached !== undefined) return cached;
+    const found = files.some((path) => path === text || path.endsWith(`/${text}`)) || texts.some((code) => hasToken(code, text));
+    known.set(text, found);
+    return found;
+  };
 }
 
 export function lessonFiles(pattern: Pattern): { files: LessonFile[]; folders: { folder: string; files: LessonFile[] }[]; firstFile: string } {

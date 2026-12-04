@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from "astro";
+import CodePage from "../../../pattern-kit/components/CodePage.astro";
+import { getPatterns, type Pattern } from "../../../lib/content";
+
+export const getStaticPaths = (async () => {
+  const patterns = await getPatterns();
+  return patterns.map((pattern) => ({
+    params: { slug: pattern.id },
+    props: { pattern },
+  }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  pattern: Pattern;
+}
+
+const { pattern } = Astro.props;
+---
+
+<CodePage pattern={pattern} />

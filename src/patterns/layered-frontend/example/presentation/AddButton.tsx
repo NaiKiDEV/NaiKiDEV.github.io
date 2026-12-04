@@ -4,12 +4,11 @@ import { useCart } from "./use-cart";
 type Props = { product: Product };
 
 export function AddButton({ product }: Props) {
-  const { add, problem } = useCart();
+  const { add, refused } = useCart();
+  const full = refused?.productId === product.id;
   return (
-    <button onClick={() => add(product)}>
-      {problem === "out-of-stock"
-        ? "No more in stock"
-        : "Add to cart"}
+    <button type="button" onClick={() => add(product)}>
+      {full ? "No more in stock" : "Add to cart"}
     </button>
   );
 }

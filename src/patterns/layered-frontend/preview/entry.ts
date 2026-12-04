@@ -1,5 +1,4 @@
 import { clearTraces, getLesson, subscribeLesson } from "../../../pattern-kit/bus";
-import { resetServer } from "./server";
 
 const KEY = Symbol.for("naikidev.layered-frontend.entries");
 
@@ -12,7 +11,6 @@ export function watchEntries(): void {
     const { step } = getLesson();
     if (step.entry === seen) return;
     seen = step.entry;
-    clearTraces();
-    if (step.play) resetServer();
+    if (step.play) clearTraces();
   });
 }

@@ -1,0 +1,38 @@
+---
+import { WINDOW_TITLES } from "../view";
+import type { WindowId } from "../windows";
+
+interface Props {
+  id: WindowId;
+  place?: string | undefined;
+  tabs?: readonly WindowId[] | undefined;
+  docked?: boolean;
+  bodyClass?: string;
+  bodyData?: Record<string, string>;
+}
+
+const { id, place, tabs = [], docked = false, bodyClass = "", bodyData = {} } = Astro.props;
+const title = WINDOW_TITLES[id];
+const tabbed = tabs.length > 1 && tabs.includes(id);
+---
+
+<section class:list={["win", `win-${id}`, { "is-docked": docked }]} id={`win-${id}`} data-window={id} data-slot={place} aria-labelledby={`win-${id}-title`}>
+  <header class="win-bar">
+    <h2 class:list={["win-title", { "is-tabbed": tabbed }]} id={`win-${id}-title`}>{title}</h2>
+    {
+      tabbed && (
+        <div class="win-tabs" role="group" aria-label="Windows">
+          {tabs.map((t) => (
+            <button type="button" class="win-tab" data-dock={t} aria-pressed={String(t === id)}>
+              {WINDOW_TITLES[t]}
+            </button>
+          ))}
+        </div>
+      )
+    }
+    <slot name="bar" />
+  </header>
+  <div class:list={["win-body", bodyClass]} {...bodyData}>
+    <slot />
+  </div>
+</section>

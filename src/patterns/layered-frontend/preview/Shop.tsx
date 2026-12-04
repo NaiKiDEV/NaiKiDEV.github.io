@@ -1,13 +1,8 @@
-import { useEffect, useRef, type MouseEvent, type RefObject } from "react";
+import type { MouseEvent } from "react";
 import { emitTrace } from "../../../pattern-kit/bus";
 import type { Product } from "../example/logic/cart";
-import type { CartStore } from "../example/logic/cart-store";
 import { AddButton } from "../example/presentation/AddButton";
-import { StoreContext } from "../example/presentation/store-context";
 import { PRODUCTS, money } from "./catalog";
-import { flushDecisions, noteAddClick } from "./tracing";
-
-const OUT_OF_STOCK = "No more in stock";
 
 const ICONS: Record<string, string[]> = {
   mug: ["M3 4.5h8v5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z", "M11 6h1.2a1.6 1.6 0 0 1 0 3.2H11"],
@@ -30,40 +25,8 @@ function Icon({ id }: { readonly id: string }) {
 function traceClick(event: MouseEvent<HTMLElement>): void {
   const target = event.target as Element;
   const host = target.closest<HTMLElement>("[data-act]");
-  if (!host || !target.closest("button")) return;
-  const sku = host.dataset.sku ?? "";
-  if (host.dataset.act !== "add") return;
-  emitTrace({ layer: "presentation", piece: "views", label: `AddButton click (${sku})` });
-  noteAddClick(sku);
-}
-
-function useButtonText(root: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const shown = new WeakMap<HTMLButtonElement, string>();
-    el.querySelectorAll<HTMLButtonElement>('[data-act="add"] button').forEach((b) => shown.set(b, b.textContent ?? ""));
-    const observer = new MutationObserver((records) => {
-      const changed = new Set<HTMLButtonElement>();
-      for (const r of records) {
-        const node = r.target instanceof Element ? r.target : r.target.parentElement;
-        const button = node?.closest<HTMLButtonElement>('[data-act="add"] button');
-        if (button) changed.add(button);
-      }
-      for (const button of changed) {
-        const text = button.textContent ?? "";
-        if (shown.get(button) === text) continue;
-        shown.set(button, text);
-        const out = text === OUT_OF_STOCK;
-        button.toggleAttribute("data-out", out);
-        flushDecisions();
-        const sku = button.closest<HTMLElement>("[data-sku]")?.dataset.sku ?? "";
-        emitTrace({ layer: "presentation", piece: "views", label: `AddButton(${sku}): ${text}`, tone: out ? "error" : "return" });
-      }
-    });
-    observer.observe(el, { subtree: true, childList: true, characterData: true });
-    return () => observer.disconnect();
-  }, [root]);
+  if (!host || host.dataset.act !== "add" || !target.closest("button")) return;
+  emitTrace({ layer: "presentation", piece: "views", label: `AddButton click (${host.dataset.sku ?? ""})` });
 }
 
 function ProductRow({ product }: { readonly product: Product }) {
@@ -84,19 +47,14 @@ function ProductRow({ product }: { readonly product: Product }) {
   );
 }
 
-export function Shop({ store }: { readonly store: CartStore }) {
-  const root = useRef<HTMLDivElement>(null);
-  useButtonText(root);
-
+export function Shop() {
   return (
-    <StoreContext value={store}>
-      <div className="lf-main" ref={root} onClickCapture={traceClick}>
-        <ul className="lf-products">
-          {PRODUCTS.map((p) => (
-            <ProductRow key={p.id} product={p} />
-          ))}
-        </ul>
-      </div>
-    </StoreContext>
+    <div className="lf-main" onClickCapture={traceClick}>
+      <ul className="lf-products">
+        {PRODUCTS.map((p) => (
+          <ProductRow key={p.id} product={p} />
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -4,10 +4,11 @@ import { createFlows } from "../flows";
 import { createPiece, type PieceHandle } from "../pieces";
 import { createPipeline } from "../pipeline";
 import { createQualityGovernor } from "../quality";
+import type { ScreenInsets } from "../types";
 import { createWorld } from "../world";
 import type { HomeScene } from "../../scenes/home";
 import { NOTE_KINDS, type Destination } from "../../scenes/home/types";
-import { readHash, sameDocumentHash, writeHash, type Notes } from "./notes";
+import { readHash, sameDocumentHash, writeHash, type Drawer } from "./drawer";
 import type { HubUi } from "./ui";
 
 const CLICK_SLOP = 6;
@@ -19,9 +20,10 @@ const SWING = 0.55;
 const HOT_RATE = 3;
 const GHOST = 0.55;
 const CURSOR_HEIGHT = 0.8;
-const NOTE_LIFT = 0.15;
+const INSET_RATE = 9;
+const ROOMY = 1280;
 
-export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeScene, destinations: readonly Destination[], ui: HubUi, notes: Notes): () => void {
+export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeScene, destinations: readonly Destination[], ui: HubUi, drawer: Drawer): () => void {
   const { spec } = home;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pipeline = createPipeline(canvas);
@@ -48,23 +50,20 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   const allBounds = new Box3();
   const scratch = new Box3();
-  const noteAnchors = new Map<string, Vector3>();
   for (const p of pieces.values()) {
     p.bounds(scratch);
     allBounds.union(scratch);
-    const centre = scratch.getCenter(new Vector3());
-    noteAnchors.set(p.id, centre.setY(scratch.max.y + NOTE_LIFT));
   }
   const overviewDirection = new Vector3(...spec.overview.target).sub(new Vector3(...spec.overview.position)).normalize();
 
   const state = { hover: null as string | null, labelHover: null as string | null, current: null as string | null };
   const hot = (): string | null => state.labelHover ?? state.hover;
-  const lit = (): string | null => hot() ?? notes.current() ?? state.current;
+  const lit = (): string | null => hot() ?? drawer.current() ?? state.current;
   const labelFor = (id: string | null): HTMLAnchorElement | undefined => ui.labels.find((l) => l.dataset.dest === id);
 
   function apply(): void {
     const active = hot();
-    const note = notes.current();
+    const note = drawer.current();
     const on = lit();
     for (const p of pieces.values()) {
       const isOn = p.id === on;
@@ -84,30 +83,27 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     apply();
   }
 
-  function openNote(id: string): void {
-    if (!notes.open(id)) return;
+  function openDrawer(id: string): void {
+    if (!drawer.open(id)) return;
     state.current = id;
     writeHash(id);
     apply();
   }
 
-  function afterClose(id: string, hadFocus: boolean): void {
+  function afterClose(): void {
     writeHash(null);
-    if (hadFocus) labelFor(id)?.focus({ preventScroll: true });
     apply();
   }
 
-  function closeNote(): void {
-    const hadFocus = notes.contains(document.activeElement);
-    const id = notes.close();
-    if (id) afterClose(id, hadFocus);
+  function closeDrawer(): void {
+    if (drawer.close()) afterClose();
   }
-  notes.onClose((id) => afterClose(id, true));
+  drawer.onClose(afterClose);
 
   function activate(id: string, newTab: boolean): void {
     const destination = byId.get(id);
     if (!destination) return;
-    if (isNote(id)) openNote(id);
+    if (isNote(id)) openDrawer(id);
     else if (newTab) window.open(destination.href, "_blank", "noopener");
     else window.location.assign(destination.href);
   }
@@ -174,7 +170,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       down = null;
       const id = pickAt(e.clientX, e.clientY);
       if (!id) {
-        closeNote();
+        closeDrawer();
         if (touch) select(null);
         return;
       }
@@ -217,7 +213,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
         const pointer = e instanceof PointerEvent ? e.pointerType : "";
         if (isNote(id)) {
           e.preventDefault();
-          openNote(id);
+          openDrawer(id);
           return;
         }
         if ((pointer === "touch" || pointer === "pen") && state.current !== id) {
@@ -231,8 +227,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   const fromHash = (): void => {
     const id = readHash();
-    if (id && isNote(id)) openNote(id);
-    else if (notes.current() !== null) closeNote();
+    if (id && isNote(id)) openDrawer(id);
+    else if (drawer.current() !== null) closeDrawer();
   };
   window.addEventListener("hashchange", fromHash, { signal });
   root.addEventListener(
@@ -243,7 +239,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       const id = sameDocumentHash(link);
       if (!id || !isNote(id)) return;
       e.preventDefault();
-      openNote(id);
+      openDrawer(id);
     },
     { signal },
   );
@@ -251,8 +247,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     "keydown",
     (e) => {
       if (e.key !== "Escape") return;
-      if (notes.current() !== null) {
-        closeNote();
+      if (drawer.current() !== null) {
+        closeDrawer();
         return;
       }
       if (state.current === null) return;
@@ -265,11 +261,21 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   let width = 1;
   let height = 1;
   let framed = false;
+  let drawerInset = drawer.inset();
+  let fullInset = drawerInset;
+  const insets = (): ScreenInsets => {
+    const base = ui.insets();
+    const open = fullInset > 0 ? drawerInset / fullInset : 0;
+    const left = width < ROOMY ? base.left * (1 - open) : base.left;
+    return { ...base, left, right: base.right + drawerInset };
+  };
   function resize(): void {
     width = canvas.clientWidth || window.innerWidth;
     height = canvas.clientHeight || window.innerHeight;
+    drawerInset = drawer.inset();
+    if (drawerInset > 0) fullInset = drawerInset;
     const { dpr } = pipeline.resize(width, height);
-    director.resize(width, height, ui.insets());
+    director.resize(width, height, insets());
     flowSystem.setPixelScale(height * dpr * 0.62, dpr);
     if (framed) return;
     framed = true;
@@ -307,6 +313,15 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     }
   }
 
+  function followDrawer(dt: number): void {
+    const target = drawer.inset();
+    if (target > 0) fullInset = target;
+    if (target === drawerInset) return;
+    const next = reducedMotion ? target : drawerInset + (target - drawerInset) * (1 - Math.exp(-dt * INSET_RATE));
+    drawerInset = Math.abs(target - next) < 0.5 ? target : next;
+    director.resize(width, height, insets());
+  }
+
   function step(now: number): void {
     const rawDt = (now - last) / 1000;
     const dt = Math.min(rawDt, MAX_DT);
@@ -327,15 +342,14 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     world.cursorLight.position.copy(cursor);
     world.cursorLight.intensity += ((pointerIn ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
 
-    director.setIdle(hot() === null && notes.current() === null && !reducedMotion);
+    followDrawer(dt);
+    director.setIdle(hot() === null && drawer.current() === null && !reducedMotion);
     director.update(dt);
     for (const p of pieces.values()) p.update(dt, motion);
     flowSystem.update(dt, motion);
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
     if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
-    const note = notes.current();
-    const noteBox = notes.place(director.camera, width, height, note ? (noteAnchors.get(note) ?? null) : null, dt);
-    ui.place(director.camera, width, height, anchors, lit(), noteBox);
+    ui.place(director.camera, width, height, anchors, lit(), drawer.cover());
   }
 
   apply();
