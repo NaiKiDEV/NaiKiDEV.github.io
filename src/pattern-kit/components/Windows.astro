@@ -4,7 +4,7 @@ import Diagram from "../../components/Diagram.astro";
 import CallLog from "../CallLog.tsx";
 import Wire from "../Wire.tsx";
 import Window from "./Window.astro";
-import { lessonDiagram, lessonFiles } from "../view";
+import { lessonDiagram, lessonFiles, windowTitles } from "../view";
 import type { WindowId } from "../windows";
 import type { Pattern } from "../../lib/content";
 import type { AstroComponentFactory } from "astro/runtime/server/index.js";
@@ -19,10 +19,14 @@ const { pattern, slots = {}, tabs = [] } = Astro.props;
 const previews = import.meta.glob<{ default: AstroComponentFactory }>("../../patterns/*/preview/Preview.astro", { eager: true });
 const LessonPreview = previews[`../../patterns/${pattern.id}/preview/Preview.astro`]?.default;
 if (!LessonPreview) throw new Error(`Pattern "${pattern.id}" has no preview/Preview.astro.`);
+const panels = import.meta.glob<{ default: AstroComponentFactory }>("../../patterns/*/panel/Panel.astro", { eager: true });
+const LessonPanel = panels[`../../patterns/${pattern.id}/panel/Panel.astro`]?.default;
+if (pattern.data.windows.includes("panel") && !LessonPanel) throw new Error(`Pattern "${pattern.id}" lists a panel window but has no panel/Panel.astro.`);
 const { folders, files, firstFile } = lessonFiles(pattern);
 const diagram = lessonDiagram(pattern);
 const has = (id: WindowId): boolean => pattern.data.windows.includes(id);
-const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] === id });
+const titles = windowTitles(pattern);
+const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] === id, titles });
 ---
 
 {
@@ -89,6 +93,14 @@ const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] 
       <div class="layers-fallback">
         <Diagram nodes={diagram.nodes} edges={diagram.edges} title={`${pattern.data.title} layers`} zones={diagram.zones} legend={false} />
       </div>
+    </Window>
+  )
+}
+
+{
+  has("panel") && LessonPanel && (
+    <Window {...common("panel")} bodyClass="panel">
+      <LessonPanel />
     </Window>
   )
 }

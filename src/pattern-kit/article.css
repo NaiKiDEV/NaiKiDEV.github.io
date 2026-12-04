@@ -417,7 +417,18 @@ html.article-root {
     height: 46dvh;
     margin: 0 calc(-1 * var(--edge));
     padding: 0.6rem var(--edge) 0.2rem;
-    background: linear-gradient(rgb(var(--scrim)) 88%, rgb(var(--scrim) / 0));
+    background: rgb(var(--scrim));
+  }
+
+  .stage::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 1.25rem;
+    background: linear-gradient(rgb(var(--scrim)), rgb(var(--scrim) / 0));
+    pointer-events: none;
   }
 
   .rail {

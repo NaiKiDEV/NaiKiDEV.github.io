@@ -20,7 +20,7 @@ function plural(n: number, word: string): string {
 
 function describe(cart: Cart): string {
   if (cart.lines.length === 0) return "empty";
-  return cart.lines.map((l) => `${l.productId} ×${l.quantity}`).join(", ");
+  return cart.lines.map((l) => `${l.productId}: ${l.quantity}`).join(", ");
 }
 
 function failed(label: string, error: unknown): void {

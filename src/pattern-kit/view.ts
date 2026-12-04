@@ -8,7 +8,13 @@ export const WINDOW_TITLES: Readonly<Record<WindowId, string>> = {
   calls: "Calls",
   wire: "Network",
   layers: "Layers",
+  panel: "Panel",
 };
+
+export function windowTitles(pattern: Pattern): Readonly<Record<WindowId, string>> {
+  const panel = pattern.data.panel?.title;
+  return panel ? { ...WINDOW_TITLES, panel } : WINDOW_TITLES;
+}
 
 export interface LessonFile {
   path: string;

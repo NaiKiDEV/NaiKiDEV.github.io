@@ -78,7 +78,7 @@ const part = z.object({
   terms: z.array(z.string()).default([]),
 });
 
-const windowId = z.enum(["preview", "editor", "calls", "layers", "wire"]);
+const windowId = z.enum(["preview", "editor", "calls", "layers", "wire", "panel"]);
 
 const step = z.object({
   title: z.string(),
@@ -104,6 +104,7 @@ const patterns = defineCollection({
     zones: z.array(z.object({ label: z.string(), nodes: z.array(z.string()) })).default([]),
     files: z.array(z.string()).min(1),
     windows: z.array(windowId).default(["preview", "editor", "calls", "layers"]),
+    panel: z.object({ title: z.string() }).optional(),
     introFocus: z.array(windowId).min(1).default(["layers", "preview"]),
     columns: z.tuple([z.string(), z.string(), z.string(), z.string()]).default(["Presentation", "Business logic", "Services", "Server"]),
     steps: z.array(step).min(1),

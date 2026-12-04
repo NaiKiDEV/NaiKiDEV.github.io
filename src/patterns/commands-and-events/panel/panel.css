@@ -1,0 +1,350 @@
+.tl {
+  --ok: #8fd19e;
+  --error: #f28b82;
+  --event: #9ecbff;
+  --s-cart: var(--text-soft);
+  --s-stock: #7fd1c7;
+  --s-notices: #c3b2f2;
+  --tl-pad: 14px;
+  --tl-indent: 16px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) 8.5rem;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.s-cart {
+  --store: var(--s-cart);
+}
+
+.s-stock {
+  --store: var(--s-stock);
+}
+
+.s-notices {
+  --store: var(--s-notices);
+}
+
+.tl-lanes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+.tl-lane {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 8px;
+  padding: 8px var(--tl-pad) 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tl-lane + .tl-lane {
+  border-left: 1px solid var(--line);
+}
+
+.tl-lane-name {
+  color: var(--store);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tl-lane-now {
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tl-lane.is-busy .tl-lane-now {
+  color: var(--accent);
+}
+
+.tl-waiting {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tl-waiting.is-on {
+  color: var(--accent);
+}
+
+.tl-list {
+  min-height: 0;
+  margin: 0;
+  padding: 4px 0 8px;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.tl-row button {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: 100%;
+  height: 26px;
+  padding: 0 var(--tl-pad);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, opacity 160ms ease;
+}
+
+.tl-row button:hover {
+  background: rgb(255 255 255 / 0.03);
+}
+
+.tl-row button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.tl-row {
+  animation: tl-in 240ms ease-out;
+}
+
+.tl-store {
+  overflow: hidden;
+  color: var(--store);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.tl-what {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding-left: calc(var(--depth) * var(--tl-indent));
+  overflow: hidden;
+  background: repeating-linear-gradient(90deg, var(--line-strong) 0 1px, transparent 1px var(--tl-indent)) 3px 0 / calc(var(--depth) * var(--tl-indent)) 100% no-repeat;
+  font-family: var(--mono);
+  white-space: nowrap;
+  line-height: 26px;
+}
+
+.tl-name {
+  flex: none;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tl-text {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+}
+
+.tl-row.k-event .tl-name {
+  color: var(--event);
+  font-weight: 500;
+}
+
+.tl-row.k-state .tl-text {
+  color: var(--muted);
+}
+
+.tl-status {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tl-row.p-handled .tl-status {
+  color: var(--ok);
+}
+
+.tl-row.p-running .tl-status {
+  color: var(--accent);
+}
+
+.tl-row:is(.p-failed, .p-invalid, .p-interrupted, .p-discarded) .tl-status,
+.tl-row.p-failed .tl-name {
+  color: var(--error);
+}
+
+.tl-row.is-future button {
+  opacity: 0.3;
+}
+
+.tl-row.is-off button {
+  opacity: 0.42;
+}
+
+.tl-row.is-selected button {
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 2px 0 0 var(--accent);
+  opacity: 1;
+}
+
+.tl-state {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  border-top: 1px solid var(--line);
+  background: rgb(0 0 0 / 0.14);
+}
+
+.tl-state-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px var(--tl-pad) 2px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tl-state-at {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tl.is-scrubbed .tl-state-at {
+  color: var(--accent);
+}
+
+.tl-live {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.tl-live:hover {
+  color: var(--text);
+}
+
+.tl-live:disabled {
+  visibility: hidden;
+}
+
+.tl-states {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.tl-store-state {
+  min-width: 0;
+  padding: 4px var(--tl-pad) 8px;
+}
+
+.tl-store-state + .tl-store-state {
+  border-left: 1px solid var(--line);
+}
+
+.tl-store-state h3 {
+  margin: 0 0 3px;
+  color: var(--store);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.tl-store-state dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.tl-store-state dl > div {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.tl-store-state dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.tl-store-state dd {
+  margin: 0;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.tl-store-state dl > div.is-changed dd {
+  color: var(--accent);
+}
+
+@keyframes tl-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@container (max-width: 460px) {
+  .tl {
+    --tl-pad: 10px;
+    --tl-indent: 8px;
+  }
+
+  .tl-row button {
+    grid-template-columns: 3.6rem minmax(0, 1fr);
+  }
+
+  .tl-status {
+    display: none;
+  }
+
+  .tl-states {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tl-store-state + .tl-store-state {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tl *,
+  .tl *::before,
+  .tl *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

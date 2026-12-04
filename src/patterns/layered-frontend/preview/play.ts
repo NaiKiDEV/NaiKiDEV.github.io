@@ -17,7 +17,7 @@ const POLL_MS = 60;
 const SETTLE_LIMIT_MS = 5000;
 const BETWEEN_MS = 420;
 const MAX_REPEATS = 6;
-const OUT_OF_STOCK = "No more in stock";
+const OUT_OF_STOCK = "Sold out";
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

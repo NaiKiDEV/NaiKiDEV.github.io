@@ -14,6 +14,7 @@ export interface Exchange {
   readonly status?: number;
   readonly responseType?: string;
   readonly responseBody?: string;
+  readonly failed?: string;
 }
 
 export interface Trace {

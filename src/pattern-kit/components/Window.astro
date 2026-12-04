@@ -9,10 +9,11 @@ interface Props {
   docked?: boolean;
   bodyClass?: string;
   bodyData?: Record<string, string>;
+  titles?: Readonly<Record<WindowId, string>>;
 }
 
-const { id, place, tabs = [], docked = false, bodyClass = "", bodyData = {} } = Astro.props;
-const title = WINDOW_TITLES[id];
+const { id, place, tabs = [], docked = false, bodyClass = "", bodyData = {}, titles = WINDOW_TITLES } = Astro.props;
+const title = titles[id];
 const tabbed = tabs.length > 1 && tabs.includes(id);
 ---
 
@@ -24,7 +25,7 @@ const tabbed = tabs.length > 1 && tabs.includes(id);
         <div class="win-tabs" role="group" aria-label="Windows">
           {tabs.map((t) => (
             <button type="button" class="win-tab" data-dock={t} aria-pressed={String(t === id)}>
-              {WINDOW_TITLES[t]}
+              {titles[t]}
             </button>
           ))}
         </div>

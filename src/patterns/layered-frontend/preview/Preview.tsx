@@ -57,22 +57,12 @@ function useCartSession(): CartSession {
   return { cart: session.cart, restart };
 }
 
-function CartIcon() {
-  return (
-    <svg className="lf-cart-icon" viewBox="0 0 16 16" aria-hidden="true">
-      <path d="M1.5 2.5h2l1.6 7.2a1 1 0 0 0 1 .8h5.6a1 1 0 0 0 1-.8l1-4.7H4.2" />
-      <circle cx="6.6" cy="13" r="1" />
-      <circle cx="11.6" cy="13" r="1" />
-    </svg>
-  );
-}
-
 function CartBadge() {
   const { cart } = useCart();
   const count = cart.lines.reduce((sum, l) => sum + l.quantity, 0);
   return (
     <span className="lf-cart" aria-label={`${count} in cart`}>
-      <CartIcon />
+      <span aria-hidden="true">Cart</span>
       <span key={count} className="lf-count">
         {count}
       </span>
@@ -113,13 +103,13 @@ export default function Preview() {
         <header className="lf-head">
           <span className="lf-brand">Shop</span>
           <CartBadge />
+          <button type="button" className="lf-reset" onClick={() => void restart()}>
+            Reset
+          </button>
         </header>
         <Shop />
         <div className="lf-summary">
           <CartSummary />
-          <button type="button" className="lf-reset" onClick={() => void restart()}>
-            Reset
-          </button>
         </div>
       </div>
     </CartContext>

@@ -8,7 +8,7 @@ export function AddButton({ product }: Props) {
   const full = refused?.productId === product.id;
   return (
     <button type="button" onClick={() => add(product)}>
-      {full ? "No more in stock" : "Add to cart"}
+      {full ? "Sold out" : "Add to cart"}
     </button>
   );
 }

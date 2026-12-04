@@ -9,7 +9,7 @@ export function CartSummary() {
       <ul>
         {cart.lines.map((line) => (
           <li key={line.productId}>
-            {line.productId} ×{line.quantity}
+            <span>{line.quantity}</span> {line.productId}
           </li>
         ))}
       </ul>

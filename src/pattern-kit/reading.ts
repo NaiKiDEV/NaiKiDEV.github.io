@@ -67,6 +67,7 @@ function boot(): void {
   if (!root || !stage || !frame || !data) return;
   const introFocus = data.introFocus;
 
+  const narrow = window.matchMedia("(max-width: 1000px)");
   const windows = new Map(Array.from(frame.querySelectorAll<HTMLElement>("[data-window]")).map((el) => [el.dataset.window as WindowId, el]));
   const sections = Array.from(root.querySelectorAll<HTMLElement>("[data-section]"));
   const replay = stage.querySelector<HTMLButtonElement>("[data-replay]");
@@ -107,7 +108,7 @@ function boot(): void {
   }
 
   function place(a: WindowId, b: WindowId | null, primary: WindowId = a): void {
-    const keep = b !== null && (slotA === b || slotB === a);
+    const keep = b !== null && !narrow.matches && (slotA === b || slotB === a);
     const top = keep ? b : a;
     const bottom = keep ? a : b;
     slotA = top;

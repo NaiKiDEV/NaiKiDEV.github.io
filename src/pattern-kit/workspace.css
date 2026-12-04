@@ -134,7 +134,8 @@ html.lesson-root::-webkit-scrollbar {
 }
 
 .win-layers,
-.win-wire {
+.win-wire,
+.win-panel {
   --x: 0%;
   --y: 58.5%;
   --w: 38.6%;

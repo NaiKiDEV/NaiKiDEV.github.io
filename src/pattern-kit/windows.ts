@@ -1,7 +1,7 @@
 import type { SceneSpec } from "../scene/types";
 import { tokenStarts } from "./tokens";
 
-export type WindowId = "preview" | "editor" | "calls" | "layers" | "wire";
+export type WindowId = "preview" | "editor" | "calls" | "layers" | "wire" | "panel";
 
 export interface StepData {
   focus: WindowId[];

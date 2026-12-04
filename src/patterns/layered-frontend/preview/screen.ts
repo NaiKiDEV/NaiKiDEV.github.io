@@ -7,7 +7,7 @@ interface Shown {
   readonly tone: TraceTone;
 }
 
-const OUT_OF_STOCK = "No more in stock";
+const OUT_OF_STOCK = "Sold out";
 
 function summary(root: HTMLElement): Shown[] {
   const list = root.querySelector(".lf-summary footer > ul");
