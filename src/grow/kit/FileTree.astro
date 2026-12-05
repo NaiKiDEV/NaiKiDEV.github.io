@@ -1,0 +1,29 @@
+---
+import type { TreeFile } from "./stages";
+
+interface Props {
+  files: readonly TreeFile[];
+  most: number;
+  root?: string;
+}
+
+const { files, most, root = "src/" } = Astro.props;
+const tag = (f: TreeFile): string =>
+  ({ base: "", new: "new", moved: `from ${f.from ?? ""}`, edited: "edited", same: "", removed: "removed" })[f.status];
+---
+
+<div class="gr-tree">
+  <p class="gr-tree-root">{root}</p>
+  <ul>
+    {
+      files.map((f) => (
+        <li data-status={f.status} style={`--w: ${(f.lines / most).toFixed(3)};`}>
+          <span class="gr-tree-name">{f.name}</span>
+          <span class="gr-tree-bar" aria-hidden="true" />
+          <span class="gr-tree-lines">{f.status === "removed" ? "" : f.lines}</span>
+          <span class="gr-tree-tag">{tag(f)}</span>
+        </li>
+      ))
+    }
+  </ul>
+</div>

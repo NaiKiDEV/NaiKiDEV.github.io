@@ -1,0 +1,354 @@
+.sheet[data-sheet="state-homes"] {
+  --rose: #eaa6d4;
+}
+
+.sheet[data-sheet="state-homes"] h2 {
+  font-size: 1.125rem;
+}
+
+[data-home="component"] {
+  --h: var(--teal);
+}
+
+[data-home="form"] {
+  --h: var(--ok);
+}
+
+[data-home="store"] {
+  --h: var(--violet);
+}
+
+[data-home="storage"] {
+  --h: var(--accent);
+}
+
+[data-home="url"] {
+  --h: var(--blue);
+}
+
+[data-home="cache"],
+[data-home="persisted"] {
+  --h: var(--rose);
+}
+
+[data-home="database"] {
+  --h: var(--ink);
+}
+
+[data-home="derive"] {
+  --h: var(--ink);
+}
+
+.map-grid {
+  display: grid;
+  grid-template-columns: 8.5rem repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: auto auto auto;
+}
+
+.map-life {
+  position: relative;
+  padding: 0 0.9rem 0.7rem;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  line-height: 1.35;
+}
+
+.map-life::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -4px;
+  height: 7px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.map-owner {
+  grid-column: 1;
+  padding: 1rem 1rem 0 0;
+  border-bottom: 1px solid var(--hair);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 560;
+}
+
+.map-cell {
+  display: grid;
+  align-content: start;
+  gap: 0.9rem;
+  min-height: 9rem;
+  padding: 1rem 0.9rem 1.1rem;
+  border-bottom: 1px solid var(--hair);
+  border-left: 1px dashed var(--hair);
+}
+
+.map-cell[data-owner="server"] {
+  background: radial-gradient(circle at center, rgb(236 232 223 / 0.07) 0.7px, transparent 1.1px) 0 0 / 6px 6px;
+}
+
+.home {
+  display: grid;
+  gap: 0.25rem;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--h);
+  transition: opacity 200ms ease;
+}
+
+.home h3 {
+  margin: 0;
+  color: var(--h);
+  font-size: 0.9375rem;
+  font-weight: 560;
+  line-height: 1.3;
+}
+
+.home-holds {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.home-where {
+  display: none;
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+
+.home-tools {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.5;
+}
+
+.sheet.is-tracing .home:not(.is-lit) {
+  opacity: 0.3;
+}
+
+.state-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: start;
+}
+
+.col-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.pick ol {
+  position: relative;
+  margin: 0;
+  padding: 0.5rem 0 0;
+  list-style: none;
+}
+
+.pick ol::before {
+  content: "";
+  position: absolute;
+  top: 1.1rem;
+  bottom: 0.6rem;
+  left: 0.3rem;
+  border-left: 1px solid var(--line-strong);
+}
+
+.pick-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13.5rem;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.5rem 0 0.5rem 1.35rem;
+  border-radius: 2px;
+  outline-offset: 2px;
+  cursor: default;
+}
+
+.pick-step::before {
+  content: "";
+  position: absolute;
+  top: 0.95rem;
+  left: 0.1rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.pick-step:hover::before,
+.pick-step:focus-visible::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.pick-ask {
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.pick-yes {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.pick-if {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.pick-if::after {
+  content: "";
+  display: inline-block;
+  width: 1.2rem;
+  margin-left: 0.45rem;
+  vertical-align: 0.25em;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.pick-answer {
+  color: var(--h);
+}
+
+.pick-end {
+  padding: 0.55rem 0 0 1.35rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.pick-end span {
+  color: var(--h);
+}
+
+.mistakes dl {
+  margin: 0;
+}
+
+.mistake {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.mistake dt {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.mistake dd {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+@media screen and (max-width: 900px) {
+  .map-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .map-corner,
+  .map-life,
+  .map-owner {
+    display: none;
+  }
+
+  .map-cell {
+    grid-row: auto !important;
+    grid-column: 1 !important;
+    min-height: 0;
+    border-left: 0;
+    padding-inline: 0;
+  }
+
+  .map-cell:empty {
+    display: none;
+  }
+
+  .home-where {
+    display: block;
+  }
+
+  .state-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pick-step {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home,
+  .pick-step::before {
+    transition: none;
+  }
+}
+
+@media print {
+  .sheet[data-sheet="state-homes"] {
+    --rose: #a63d7f;
+  }
+
+  .sheet[data-sheet="state-homes"] h2 {
+    font-size: 9pt;
+  }
+
+  .map-life,
+  .map-owner,
+  .pick-ask,
+  .mistake dt {
+    font-size: 8pt;
+  }
+
+  .map-cell {
+    min-height: 0;
+    gap: 2mm;
+    padding: 2mm 2.5mm;
+  }
+
+  .map-cell[data-owner="server"] {
+    background: radial-gradient(circle at center, rgb(0 0 0 / 0.12) 0.6px, transparent 1px) 0 0 / 5px 5px;
+  }
+
+  .home h3 {
+    font-size: 8.5pt;
+  }
+
+  .home-holds,
+  .home-tools,
+  .pick-yes,
+  .pick-end,
+  .mistake dd {
+    font-size: 7pt;
+  }
+
+  .sheet.is-tracing .home:not(.is-lit) {
+    opacity: 1;
+  }
+
+  .state-cols {
+    gap: 6mm;
+  }
+
+  .pick-step {
+    padding-block: 0.8mm;
+  }
+
+  .pick-step::before {
+    top: 1.8mm;
+  }
+
+  .mistake {
+    padding: 1.2mm 0;
+  }
+}

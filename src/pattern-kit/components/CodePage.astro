@@ -1,6 +1,7 @@
 ---
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
 import Windows from "./Windows.astro";
 import { lessonJson } from "../view";
 import { url } from "../../lib/url";
@@ -29,7 +30,8 @@ const slots: Partial<Record<WindowId, string>> = Object.fromEntries([
     <SceneHead title={`${data.title}: code`} description={data.summary} type="article" />
   </head>
   <body>
-    <SceneHeader current="patterns" />
+    <Board />
+    <SceneHeader current="library" />
 
     <main class="cp" data-code-page>
       <header class="cp-head">

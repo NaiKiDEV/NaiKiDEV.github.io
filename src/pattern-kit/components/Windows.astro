@@ -1,6 +1,7 @@
 ---
 import { Code } from "astro:components";
 import Diagram from "../../components/Diagram.astro";
+import CopyButton from "../../components/CopyButton.astro";
 import CallLog from "../CallLog.tsx";
 import Wire from "../Wire.tsx";
 import Window from "./Window.astro";
@@ -43,6 +44,7 @@ const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] 
       <span slot="bar" class="win-path" data-editor-path>
         {firstFile}
       </span>
+      <CopyButton slot="bar" class="win-copy" label="Copy file" />
       <nav class="tree" aria-label="Files">
         {folders.map((group) => (
           <div class="tree-group">

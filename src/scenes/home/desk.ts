@@ -31,8 +31,8 @@ function ruled(top: number, twist: number): number[] {
   return lines;
 }
 
-function buildStack(kit: Kit, posts: number): CustomBuild {
-  const count = BASE_SHEETS + posts;
+function buildStack(kit: Kit, sheets: number): CustomBuild {
+  const count = BASE_SHEETS + sheets;
   for (let i = 0; i < count; i++) {
     const twist = sheetTwist(i);
     kit.solid(new BoxGeometry(SHEET.w, SHEET.t, SHEET.d).translate(0, SHEET.t / 2, 0).rotateY(twist).translate(0, i * SHEET.t, 0), {
@@ -62,8 +62,8 @@ function buildCard(kit: Kit): CustomBuild {
   return { top: STAND.h * 0.6 + CARD.h * Math.cos(CARD.lean) };
 }
 
-export function stackShape(posts: number): PieceShape {
-  return { kind: "custom", build: (kit) => buildStack(kit, posts) };
+export function stackShape(sheets: number): PieceShape {
+  return { kind: "custom", build: (kit) => buildStack(kit, sheets) };
 }
 
 export const cardShape: PieceShape = { kind: "custom", build: buildCard };
@@ -94,22 +94,3 @@ function buildSealed(kit: Kit): CustomBuild {
 
 export const sealedShape: PieceShape = { kind: "custom", build: buildSealed };
 export const SEALED_LABEL: Vec3 = [-SEALED.w / 2 + 0.1, 0.02, SEALED.d / 2 + LABEL_GAP];
-
-const LAYERS = { w: 2.6, d: 1.5, t: 0.08, rise: 0.42, step: 0.55, count: 3 };
-
-function buildLayers(kit: Kit): CustomBuild {
-  const { w, d, t, rise, step, count } = LAYERS;
-  const drops: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const y = rise * (i + 1);
-    const z = (count - 1) * (step / 2) - i * step;
-    kit.solid(boxAt(w, t, d, 0, y, z), { tone: i === count - 1 ? 0.82 : 0.6 });
-    kit.solid(boxAt(0.5, 0.16, 0.4, -0.55 + i * 0.5, y + t, z + 0.15), { tone: 0.4, castShadow: false });
-    for (const [sx, sz] of [[-1, 1], [1, 1]] as const) drops.push((sx * w) / 2, 0, z + (sz * d) / 2, (sx * w) / 2, y, z + (sz * d) / 2);
-  }
-  kit.lines(drops, { opacity: 0.35, dash: 0.12 });
-  return { top: rise * count + t };
-}
-
-export const layersShape: PieceShape = { kind: "custom", build: buildLayers };
-export const LAYERS_LABEL: Vec3 = [-LAYERS.w / 2, 0.02, LAYERS.d / 2 + LAYERS.step + LABEL_GAP];

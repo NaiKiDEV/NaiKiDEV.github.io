@@ -1,0 +1,36 @@
+---
+import Reading from "../../layouts/Reading.astro";
+import { SHEETS, type SheetEntry } from "../../sheets";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import "../../sheets/kit/sheet.css";
+
+export function getStaticPaths() {
+  return SHEETS.map((sheet) => ({ params: { slug: sheet.id }, props: { sheet } }));
+}
+
+interface Props {
+  sheet: SheetEntry;
+}
+
+const { sheet } = Astro.props;
+const bodies = import.meta.glob<{ default: AstroComponentFactory }>("../../sheets/*/Sheet.astro", { eager: true });
+const Body = bodies[`../../sheets/${sheet.id}/Sheet.astro`]?.default;
+if (!Body) throw new Error(`Sheet "${sheet.id}" has no Sheet.astro.`);
+---
+
+<Reading title={sheet.title} description={sheet.summary} current="library" pageClass="sheet-page">
+  <article class="sheet" data-sheet={sheet.id}>
+    <header class="sheet-head">
+      <h1>{sheet.title}</h1>
+      <p>{sheet.lede}</p>
+      <button type="button" class="sheet-print" data-print>Print</button>
+    </header>
+    <div class="sheet-body">
+      <Body />
+    </div>
+  </article>
+</Reading>
+
+<script>
+  document.querySelector<HTMLButtonElement>("[data-print]")?.addEventListener("click", () => window.print());
+</script>

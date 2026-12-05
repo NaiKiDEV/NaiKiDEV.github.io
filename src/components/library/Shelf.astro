@@ -1,0 +1,52 @@
+---
+import FormatMark from "./FormatMark.astro";
+import Preview from "./Preview.astro";
+import { byFormat, topic, type Entry } from "../../lib/library";
+import type { TopicId } from "../../data/topics";
+
+interface Props {
+  entries: readonly Entry[];
+  current?: TopicId;
+}
+
+const { entries, current } = Astro.props;
+const groups = byFormat(entries);
+---
+
+<div class="shelf">
+  {
+    groups.map(({ format, entries: items }) => (
+      <section class="shelf-group" id={`${format.id}s`} data-format={format.id} aria-labelledby={`shelf-${format.id}`}>
+        <header class="shelf-head">
+          <FormatMark format={format.id} />
+          <h2 id={`shelf-${format.id}`}>{format.plural}</h2>
+          <span class="shelf-count">{items.length}</span>
+        </header>
+        <ul class="shelf-list">
+          {items.map((entry) => (
+            <li class="entry" data-format={entry.format}>
+              <a class="entry-preview" href={entry.href} tabindex="-1" aria-hidden="true">
+                <Preview entry={entry.key} format={entry.format} />
+              </a>
+              <a class="entry-title" href={entry.href}>
+                {entry.title}
+              </a>
+              <p class="entry-summary">{entry.summary}</p>
+              <p class="entry-foot">
+                <span class="entry-topics">
+                  {entry.topics
+                    .filter((id) => id !== current)
+                    .map((id) => {
+                      const t = topic(id);
+                      return <a href={t.href}>{t.title}</a>;
+                    })}
+                </span>
+                {entry.meta && <span class="entry-meta">{entry.meta}</span>}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>

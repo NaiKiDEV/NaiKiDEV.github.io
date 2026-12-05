@@ -1,0 +1,9 @@
+protected scheduleGc(): void {
+  this.clearGcTimeout()
+
+  if (isValidTimeout(this.gcTime)) {
+    this.#gcTimeout = timeoutManager.setTimeout(() => {
+      this.optionalRemove()
+    }, this.gcTime)
+  }
+}

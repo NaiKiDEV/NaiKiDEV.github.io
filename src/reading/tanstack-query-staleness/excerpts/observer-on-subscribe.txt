@@ -1,0 +1,13 @@
+protected override onSubscribe(): void {
+  if (this.listeners.size === 1) {
+    this.#currentQuery.addObserver(this)
+
+    if (shouldFetchOnMount(this.#currentQuery, this.options)) {
+      this.#executeFetch()
+    } else {
+      this.updateResult()
+    }
+
+    this.#updateTimers()
+  }
+}

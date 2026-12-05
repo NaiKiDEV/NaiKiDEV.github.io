@@ -1,0 +1,176 @@
+---
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import type { SystemPage } from "../pages";
+import { formatPeople } from "./format";
+
+interface Props {
+  page: SystemPage;
+}
+
+const { page } = Astro.props;
+const { min, max } = page.scale;
+const at = (value: number): number => (Math.log(value / min) / Math.log(max / min)) * 100;
+const ticks: { pos: number; major: boolean }[] = [];
+for (let decade = 10 ** Math.floor(Math.log10(min)); decade <= max; decade *= 10) {
+  for (let m = 1; m <= 9; m++) {
+    const value = decade * m;
+    if (value >= min && value <= max) ticks.push({ pos: at(value), major: m === 1 });
+  }
+}
+const stops = page.stages.map((s) => at(s.people));
+const first = stops[0] ?? 0;
+const span = (stops[stops.length - 1] ?? 100) - first;
+const count = Math.max(page.stages.length - 1, 1);
+
+const MARGIN = 1.6;
+const xs = page.pieces.flatMap((p) => [p.position[0] - p.footprint[0] / 2, p.position[0] + p.footprint[0] / 2]);
+const zs = page.pieces.flatMap((p) => [p.position[2] - p.footprint[1] / 2, p.position[2] + p.footprint[1] / 2]);
+const vb = { x: Math.min(...xs) - MARGIN, y: Math.min(...zs) - MARGIN * 1.4, w: Math.max(...xs) - Math.min(...xs) + MARGIN * 2, h: Math.max(...zs) - Math.min(...zs) + MARGIN * 2.4 };
+const byId = new Map(page.pieces.map((p) => [p.id, p]));
+const wireKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+const firstPieces = new Set(page.first.pieces);
+const firstWires = new Set(page.first.wires.map(([a, b]) => wireKey(a, b)));
+const wirePath = (w: SystemPage["wires"][number]): string => {
+  const a = byId.get(w.from);
+  const b = byId.get(w.to);
+  if (!a || !b) return "";
+  const start = `M${a.position[0]} ${a.position[2]}`;
+  return w.bend ? `${start} Q${w.bend[0]} ${w.bend[2]} ${b.position[0]} ${b.position[2]}` : `${start} L${b.position[0]} ${b.position[2]}`;
+};
+const style = `--stop: 0; --stops: ${count}; --first: ${first}%; --span: ${span}%`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <SceneHead title={page.title} description={page.summary} />
+  </head>
+  <body>
+    <div class="sys" data-system={page.slug} style={style}>
+      <canvas class="sys-canvas" data-canvas aria-hidden="true"></canvas>
+      <svg class="sys-flat" data-flat viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        {
+          page.wires.map((w) => (
+            <path class:list={["sys-flat-wire", w.dashed && "is-dashed", firstWires.has(wireKey(w.from, w.to)) && "is-on"]} data-wire={wireKey(w.from, w.to)} d={wirePath(w)} />
+          ))
+        }
+        {
+          page.pieces.map((p) => (
+            <g
+              class:list={["sys-flat-piece", p.external && "is-external", firstPieces.has(p.id) && "is-on"]}
+              data-piece={p.id}
+              data-x={p.position[0]}
+              data-y={p.position[2] - p.footprint[1] / 2 - 0.25}
+            >
+              {p.round ? (
+                <circle cx={p.position[0]} cy={p.position[2]} r={p.footprint[0] / 2} />
+              ) : (
+                <rect x={p.position[0] - p.footprint[0] / 2} y={p.position[2] - p.footprint[1] / 2} width={p.footprint[0]} height={p.footprint[1]} />
+              )}
+            </g>
+          ))
+        }
+      </svg>
+
+      <div class="sys-tags" aria-hidden="true">
+        {
+          page.pieces.map((p) => (
+            <div class:list={["sys-tag", firstPieces.has(p.id) && "is-shown"]} data-tag={p.id}>
+              <div class="sys-tag-body">
+                <span class="sys-tag-name">{p.name}</span>
+                <span class="sys-tag-reads" data-reads />
+              </div>
+            </div>
+          ))
+        }
+      </div>
+
+      <SceneHeader current="library" />
+
+      <main class="sys-main">
+        <section class="sys-lede" data-lede aria-labelledby="sys-title">
+          <h1 id="sys-title">{page.title}</h1>
+          <p class="sys-summary">{page.summary}</p>
+          <div class="sys-slot">
+            {
+              page.stages.map((s, i) => (
+                <section class:list={["sys-stage", i === 0 && "is-shown"]} data-stage={i} aria-labelledby={`sys-stage-${s.id}`}>
+                  <h2 id={`sys-stage-${s.id}`}>{s.title}</h2>
+                  {s.body.map((para) => (
+                    <p>{para}</p>
+                  ))}
+                  <div class="sys-compare" role="group" aria-label={s.title}>
+                    {s.before && (
+                      <>
+                        <button type="button" class="sys-variant" data-variant="before" aria-pressed="true">
+                          {s.before}
+                        </button>
+                        <button type="button" class="sys-variant" data-variant="after" aria-pressed="false">
+                          {s.after}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </section>
+              ))
+            }
+          </div>
+        </section>
+
+        <div class="sys-dock" data-dock>
+          <table class="sys-ledger">
+            <thead>
+              <tr>
+                <th scope="col"><span class="visually-hidden">Request</span></th>
+                <th scope="col">p50</th>
+                <th scope="col">p95</th>
+                <th scope="col">failed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                page.ledger.map((row) => (
+                  <tr data-paint={row.paint}>
+                    <th scope="row">{row.label}</th>
+                    <td data-cell={`${row.tag}:p50`} />
+                    <td data-cell={`${row.tag}:p95`} />
+                    <td data-cell={`${row.tag}:failed`} />
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <div class="sys-scale" data-scale>
+          <div class="sys-ruler" aria-hidden="true">
+            {ticks.map((t) => <span class:list={["sys-tick", t.major && "is-major"]} style={`left: ${t.pos}%`} />)}
+            {stops.map((pos) => <span class="sys-tick is-stop" style={`left: ${pos}%`} />)}
+            <span class="sys-unit">people</span>
+          </div>
+          <input class="sys-range" data-range type="range" min="0" max={count} step="1" value="0" aria-label="People using the app" aria-valuetext={`${formatPeople(page.stages[0]?.people ?? 0)} people, ${page.stages[0]?.title ?? ""}`} />
+          <div class="sys-track" aria-hidden="true"><span class="sys-cursor"></span></div>
+          <ol class="sys-stops" aria-hidden="true">
+            {
+              page.stages.map((s, i) => (
+                <li style={`left: ${stops[i]}%`}>
+                  <button type="button" tabindex="-1" class:list={["sys-stop", i === 0 && "is-current"]} data-go={i}>
+                    <span class="sys-stop-n">{formatPeople(s.people)}</span>
+                    <span class="sys-stop-name">{s.title}</span>
+                  </button>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </main>
+
+      <p class="visually-hidden" data-live aria-live="polite"></p>
+    </div>
+
+    <script>
+      import "./boot.ts";
+    </script>
+  </body>
+</html>

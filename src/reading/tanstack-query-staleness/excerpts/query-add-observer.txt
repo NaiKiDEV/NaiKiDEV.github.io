@@ -1,0 +1,10 @@
+addObserver(observer: QueryObserver<any, any, any, any, any>): void {
+  if (!this.observers.includes(observer)) {
+    this.observers.push(observer)
+
+    // Stop the query from being garbage collected
+    this.clearGcTimeout()
+
+    this.#cache.notify({ type: 'observerAdded', query: this, observer })
+  }
+}

@@ -1,0 +1,398 @@
+.sheet[data-sheet="cache-control"] [data-tone] {
+  --t: var(--ink-soft);
+}
+
+.sheet[data-sheet="cache-control"] [data-tone="fresh"] {
+  --t: var(--ok);
+}
+
+.sheet[data-sheet="cache-control"] [data-tone="swr"] {
+  --t: var(--accent);
+}
+
+.sheet[data-sheet="cache-control"] [data-tone="check"] {
+  --t: var(--blue);
+}
+
+.sheet[data-sheet="cache-control"] [data-tone="sie"] {
+  --t: var(--violet);
+}
+
+.sheet[data-sheet="cache-control"] [data-tone="fail"] {
+  --t: var(--error);
+}
+
+.sheet[data-sheet="cache-control"] h2 {
+  font-size: 1.125rem;
+}
+
+.life {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.life-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem 1.5rem;
+}
+
+.life-header {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
+.life-header [data-tone] {
+  color: var(--t);
+}
+
+.life-header [data-tone="plain"] {
+  color: var(--ink);
+}
+
+.life-chart {
+  --title: 9rem;
+  display: grid;
+  gap: 0.9rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: var(--title) minmax(36rem, 1fr);
+  align-items: center;
+}
+
+.lane-title {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.lane-track {
+  position: relative;
+  height: 2.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--from) * 1%);
+  width: calc((var(--to) - var(--from)) * 1% - 3px);
+  display: flex;
+  align-items: flex-end;
+  padding: 0 0.55rem 0.4rem;
+  border-top: 2px solid var(--t);
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--t) 42%, transparent) 0.85px, transparent 1.25px) 0 0 / 5px 5px;
+}
+
+.seg span {
+  padding: 0.05rem 0.3rem;
+  margin-left: -0.3rem;
+  border-radius: 2px;
+  background: rgb(var(--scrim) / 0.9);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.seg[data-tone="fail"] {
+  border-top-style: dashed;
+}
+
+.ticks {
+  position: relative;
+  min-width: calc(var(--title) + 36rem);
+  height: 1.3rem;
+  margin: -0.3rem 0 0 var(--title);
+  padding: 0;
+  list-style: none;
+}
+
+.ticks li {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) * 1%);
+  padding: 0.35rem 0 0 0.35rem;
+  border-left: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.cache-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 0.9fr);
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: start;
+}
+
+.col-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.dir-group + .dir-group {
+  margin-top: 1.4rem;
+}
+
+.dir-group h3 {
+  margin: 0.9rem 0 0.1rem;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 560;
+}
+
+.dir-group dl {
+  margin: 0;
+}
+
+.dir {
+  display: grid;
+  grid-template-columns: 12.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.dir dt {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.dir dt code {
+  color: var(--t);
+  font-size: 1em;
+}
+
+.dir dt code[data-tone="plain"] {
+  color: var(--ink);
+}
+
+.dir dd {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.recipes ul,
+.notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recipe {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem 0 0.95rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.recipe-when {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.sheet .recipe .code-block > pre {
+  padding: 0.55rem 0.7rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.recipe pre [data-tone] {
+  color: var(--t);
+}
+
+.recipe pre [data-tone="plain"] {
+  color: var(--ink);
+}
+
+.sheet .recipe .code-block > .copy {
+  top: 0.3rem;
+  right: 0.3rem;
+}
+
+.recipe-extra {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.exchange {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.ex-side {
+  display: grid;
+  gap: 0.1rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line-strong);
+}
+
+.ex-answer {
+  margin-left: 1.25rem;
+  border-left-color: var(--blue);
+}
+
+.ex-who {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.ex-side code {
+  color: var(--ink);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.ex-answer code:first-of-type {
+  color: var(--blue);
+}
+
+.notes {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.notes li {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+@media screen and (max-width: 1080px) {
+  .cache-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .directives {
+    grid-column: 1 / -1;
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .cache-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dir {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+
+  .life-chart {
+    --title: 7rem;
+    margin-inline: calc(-1 * var(--edge));
+    padding-inline: var(--edge);
+  }
+}
+
+@media print {
+  .life {
+    gap: 2.5mm;
+  }
+
+  .life-header {
+    font-size: 8pt;
+  }
+
+  .sheet[data-sheet="cache-control"] h2 {
+    font-size: 9pt;
+  }
+
+  .life-chart {
+    --title: 26mm;
+    gap: 2mm;
+    overflow: visible;
+  }
+
+  .lane {
+    grid-template-columns: var(--title) minmax(0, 1fr);
+  }
+
+  .lane-title,
+  .recipe-when {
+    font-size: 8pt;
+  }
+
+  .lane-track {
+    height: 8mm;
+  }
+
+  .seg span,
+  .dir dt,
+  .dir dd,
+  .recipe-extra,
+  .ex-who,
+  .ex-side code,
+  .notes li,
+  .ticks li {
+    font-size: 7pt;
+  }
+
+  .ticks {
+    min-width: 0;
+  }
+
+  .cache-cols {
+    gap: 6mm;
+  }
+
+  .dir {
+    grid-template-columns: 34mm minmax(0, 1fr);
+    padding: 0.8mm 0;
+  }
+
+  .dir-group h3 {
+    margin: 1.5mm 0 0;
+    font-size: 7.5pt;
+  }
+
+  .dir-group + .dir-group {
+    margin-top: 2mm;
+  }
+
+  .recipe {
+    padding: 1.6mm 0;
+    gap: 1mm;
+  }
+
+  .sheet .recipe .code-block > pre {
+    padding: 1.2mm 2mm;
+    font-size: 7pt;
+  }
+
+  .sheet .recipe .code-block > pre [data-tone] {
+    color: var(--t) !important;
+  }
+
+  .sheet .recipe .code-block > pre [data-tone="plain"] {
+    color: var(--ink) !important;
+  }
+
+  .exchange {
+    padding: 1.6mm 0;
+  }
+
+  .notes {
+    margin-top: 2mm;
+    gap: 1.2mm;
+  }
+}

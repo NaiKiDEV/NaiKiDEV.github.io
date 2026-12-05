@@ -1,0 +1,15 @@
+---
+import type { GetStaticPaths } from "astro";
+import SystemPage from "../../../systems/kit/SystemPage.astro";
+import { SYSTEM_PAGES, type SystemPage as Page } from "../../../systems/pages";
+
+export const getStaticPaths = (() => SYSTEM_PAGES.map((page) => ({ params: { slug: page.slug }, props: { page } }))) satisfies GetStaticPaths;
+
+interface Props {
+  page: Page;
+}
+
+const { page } = Astro.props;
+---
+
+<SystemPage page={page} />

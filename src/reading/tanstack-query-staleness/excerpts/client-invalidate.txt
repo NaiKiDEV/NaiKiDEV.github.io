@@ -1,0 +1,21 @@
+invalidateQueries<TTaggedQueryKey extends QueryKey = QueryKey>(
+  filters?: InvalidateQueryFilters<TTaggedQueryKey>,
+  options: InvalidateOptions = {},
+): Promise<void> {
+  return notifyManager.batch(() => {
+    this.#queryCache.findAll(filters).forEach((query) => {
+      query.invalidate()
+    })
+
+    if (filters?.refetchType === 'none') {
+      return Promise.resolve()
+    }
+    return this.refetchQueries(
+      {
+        ...filters,
+        type: filters?.refetchType ?? filters?.type ?? 'active',
+      },
+      options,
+    )
+  })
+}

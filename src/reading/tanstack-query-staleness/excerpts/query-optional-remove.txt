@@ -1,0 +1,5 @@
+protected override optionalRemove() {
+  if (!this.observers.length && this.state.fetchStatus === 'idle') {
+    this.#cache.remove(this)
+  }
+}

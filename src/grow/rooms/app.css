@@ -1,0 +1,249 @@
+.rb {
+  --mine: var(--teal);
+  height: 100%;
+  font-size: 0.8125rem;
+}
+
+.rb .app {
+  position: relative;
+  height: 100%;
+  padding: 0 0.85rem;
+}
+
+.rb .bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: 2.6rem;
+}
+
+.rb .bar h1,
+.rb nav button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-decoration: underline 2px transparent;
+  text-underline-offset: 0.5em;
+}
+
+.rb .bar h1 {
+  color: var(--text);
+  text-decoration-color: var(--mine);
+}
+
+.rb nav {
+  display: flex;
+  gap: 1.1rem;
+}
+
+.rb nav button {
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+
+.rb nav button:hover {
+  color: var(--text);
+}
+
+.rb nav button[aria-current="true"] {
+  color: var(--text);
+  text-decoration-color: var(--mine);
+}
+
+.rb .usage {
+  margin: 0;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rb .loading {
+  margin: 0;
+  padding-top: 0.9rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.rb .grid {
+  width: 100%;
+  margin-top: 0.3rem;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.rb .grid th {
+  padding: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.rb .grid thead th {
+  height: 1.3rem;
+  padding-left: 0.2rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+
+.rb .grid thead th:first-child {
+  width: 4.6rem;
+}
+
+.rb .grid tbody th {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rb .grid td {
+  height: 2.05rem;
+  padding: 2px;
+}
+
+.rb .slot {
+  display: block;
+  width: 100%;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.rb .slot[data-state="free"]:hover {
+  border-color: var(--mine);
+  background-color: rgb(127 209 199 / 0.1);
+}
+
+.rb .slot[data-state="taken"] {
+  border-color: var(--line);
+  background: radial-gradient(circle, rgb(236 232 223 / 0.34) 0.8px, transparent 1.2px) 0 0 / 4px 4px;
+  cursor: default;
+}
+
+.rb .slot[data-state="mine"] {
+  border-color: var(--mine);
+  background: radial-gradient(circle, var(--mine) 1px, transparent 1.4px) 0 0 / 3px 3px;
+  cursor: default;
+}
+
+.rb .slot[data-state="blocked"] {
+  border-color: var(--line);
+  background: repeating-linear-gradient(135deg, rgb(236 232 223 / 0.13) 0 1px, transparent 1px 5px);
+  cursor: default;
+}
+
+.rb .slot[aria-busy="true"] {
+  border-style: dashed;
+  background: radial-gradient(circle, var(--mine) 0.8px, transparent 1.2px) 0 0 / 5px 5px;
+  animation: rb-saving 900ms ease-in-out infinite alternate;
+}
+
+@keyframes rb-saving {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb .slot[aria-busy="true"] {
+    animation: none;
+  }
+}
+
+.rb .status {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.55rem;
+  left: 0.85rem;
+  height: 1.25rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.78rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rb .mine {
+  max-height: 10.5rem;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.rb .mine li {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  height: 2.2rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.rb .when {
+  flex: none;
+  width: 2.75rem;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rb .where {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+  color: var(--text-soft);
+}
+
+.rb .where::after {
+  content: "";
+  flex: 1;
+  border-bottom: 1px dotted var(--line-strong);
+}
+
+.rb .cancel {
+  flex: none;
+  width: 4.75rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.rb .cancel:hover:not(:disabled) {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.rb .cancel:disabled {
+  border-style: dashed;
+  border-color: var(--line);
+  color: var(--muted);
+  cursor: default;
+}

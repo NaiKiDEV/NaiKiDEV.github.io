@@ -2,6 +2,7 @@
 title: "An app without a backend"
 summary: "A frontend that talks straight to a public API, with the query cache as its data layer and IndexedDB keeping that cache across reloads."
 area: "frontend"
+topics: [caching, structure, http]
 order: 4
 intro: "When the data an app needs is public, it can get a long way without a server of its own. This is how I set one up: plain domain code in `core/`, one module that talks to the API, hooks that own the query keys, and a query cache saved to IndexedDB so the app opens with data even offline. The example ranks towns around a home city by how sunny the next three days look."
 windows: [preview, editor, calls, wire, panel]

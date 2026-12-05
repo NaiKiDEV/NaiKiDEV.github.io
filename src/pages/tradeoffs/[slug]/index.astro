@@ -1,0 +1,20 @@
+---
+import type { GetStaticPaths } from "astro";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import { TRADEOFFS } from "../../../tradeoffs/index.ts";
+
+const pages = import.meta.glob<{ default: AstroComponentFactory }>("../../../tradeoffs/*/Page.astro", { eager: true });
+
+export const getStaticPaths = (() =>
+  TRADEOFFS.map((tradeoff) => ({ params: { slug: tradeoff.slug }, props: { slug: tradeoff.slug } }))) satisfies GetStaticPaths;
+
+interface Props {
+  slug: string;
+}
+
+const entry = pages[`../../../tradeoffs/${Astro.props.slug}/Page.astro`];
+if (!entry) throw new Error(`No page for trade-off ${Astro.props.slug}`);
+const Page = entry.default;
+---
+
+<Page />

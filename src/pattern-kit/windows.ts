@@ -1,5 +1,6 @@
 import type { SceneSpec } from "../scene/types";
 import { tokenStarts } from "./tokens";
+import { bindCopy } from "../lib/copy";
 
 export type WindowId = "preview" | "editor" | "calls" | "layers" | "wire" | "panel";
 
@@ -98,6 +99,8 @@ export function createEditor(root: HTMLElement): Editor {
   let current = Array.from(panels).find(([, el]) => el.classList.contains("is-open"))?.[0] ?? "";
   let peek: { panel: HTMLElement; top: number } | null = null;
   let peekTimer = 0;
+  const copy = root.querySelector<HTMLButtonElement>(".win-copy");
+  if (copy) bindCopy(copy, () => panels.get(current)?.querySelector("code")?.textContent ?? "");
 
   function fade(panel: HTMLElement, from: number, to: number, duration: number): void {
     panel.animate(

@@ -1,0 +1,23 @@
+#updateStaleTimeout(): void {
+  this.#clearStaleTimeout()
+  const staleTime = resolveQueryValue(
+    this.options.staleTime,
+    this.#currentQuery,
+  )
+
+  if (this.#currentResult.isStale || !this.#shouldScheduleTimer(staleTime)) {
+    return
+  }
+
+  const time = timeUntilStale(this.#currentResult.dataUpdatedAt, staleTime)
+
+  // The timeout is sometimes triggered 1 ms before the stale time expiration.
+  // To mitigate this issue we always add 1 ms to the timeout.
+  const timeout = time + 1
+
+  this.#staleTimeoutId = timeoutManager.setTimeout(() => {
+    if (!this.#currentResult.isStale) {
+      this.updateResult()
+    }
+  }, timeout)
+}

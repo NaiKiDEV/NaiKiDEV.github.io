@@ -1,0 +1,315 @@
+---
+import FormatMark from "./FormatMark.astro";
+import type { FormatId } from "../../lib/library";
+
+interface Props {
+  entry: string;
+  format: FormatId;
+}
+
+const { entry, format } = Astro.props;
+
+const halftone = Array.from({ length: 9 }, (_, col) =>
+  Array.from({ length: 5 }, (_, row) => ({ x: 14 + col * 11.5 + (row % 2) * 5.75, y: 16 + row * 11, r: 0.6 + (col / 8) ** 1.2 * 4.6 })),
+).flat();
+
+const KNOWN = new Set([
+  "post:result-type-in-typescript",
+  "post:react-store-with-usesyncexternalstore",
+  "post:cancelling-async-work",
+  "post:cancellation-trees",
+  "post:correlation-ids",
+  "post:halftone-dots",
+  "post:cities-within-a-radius",
+  "lesson:layered-frontend",
+  "lesson:forms-and-problems",
+  "lesson:commands-and-events",
+  "lesson:without-a-backend",
+  "system:photo-uploads",
+  "grow:rooms",
+  "tradeoff:live-updates",
+  "reading:tanstack-query-staleness",
+  "sheet:http-status",
+  "sheet:cache-control",
+  "sheet:cancellation",
+  "sheet:state-homes",
+  "sheet:retries",
+]);
+const known = KNOWN.has(entry);
+---
+
+<div class="preview" data-format={format} aria-hidden="true">
+  {!known && <FormatMark format={format} size="large" />}
+  {
+    known && (
+      <svg viewBox="0 0 120 76" class="preview-art">
+        {entry === "post:result-type-in-typescript" && (
+          <g>
+            <rect class="p-paper p-ok" x="6.5" y="30.5" width="22" height="16" rx="1.5" />
+            <path class="p-line" d="M28.5 38.5h6" />
+            <rect class="p-paper p-err" x="34.5" y="30.5" width="22" height="16" rx="1.5" />
+            <path class="p-err" d="M42 35l7 7M49 35l-7 7" />
+            <path class="p-line p-faint" d="M56.5 38.5h6" />
+            <rect class="p-paper p-dash p-faint" x="62.5" y="30.5" width="22" height="16" rx="1.5" />
+            <path class="p-line p-faint" d="M84.5 38.5h6" />
+            <rect class="p-paper p-f p-wash" x="90.5" y="30.5" width="23" height="16" rx="1.5" />
+          </g>
+        )}
+        {entry === "post:react-store-with-usesyncexternalstore" && (
+          <g>
+            <path class="p-line" d="M60 22v12H22v16M60 34v16M60 34h38v16" />
+            <rect class="p-paper p-f" x="40.5" y="8.5" width="39" height="14" rx="1.5" />
+            <rect class="p-paper p-f p-wash" x="8.5" y="50.5" width="28" height="16" rx="1.5" />
+            <rect class="p-paper" x="46.5" y="50.5" width="28" height="16" rx="1.5" />
+            <rect class="p-paper p-f p-wash" x="84.5" y="50.5" width="28" height="16" rx="1.5" />
+          </g>
+        )}
+        {entry === "post:cancelling-async-work" && (
+          <g>
+            <path class="p-line" d="M20 8v8M44 8v8M68 8v8" />
+            <path class="p-line p-faint" d="M8 22h104M8 40h104M8 58h104" />
+            <rect class="p-bar" x="20" y="24" width="24" height="10" />
+            <path class="p-err p-thick" d="M44 24v10" />
+            <rect class="p-bar" x="44" y="42" width="24" height="10" />
+            <path class="p-err p-thick" d="M68 42v10" />
+            <rect class="p-bar p-done" x="68" y="60" width="38" height="10" />
+          </g>
+        )}
+        {entry === "post:cancellation-trees" && (
+          <g>
+            <path class="p-line" d="M60 14L32 36M32 36L18 60M32 36L46 60" />
+            <path class="p-err p-dash" d="M60 14L88 36M88 36L74 60M88 36L102 60" />
+            <path class="p-err p-thick" d="M70 21l6 6" />
+            <circle class="p-paper p-f p-wash" cx="60" cy="12" r="5.5" />
+            <circle class="p-paper" cx="32" cy="36" r="5" />
+            <circle class="p-paper" cx="18" cy="62" r="4.5" />
+            <circle class="p-paper" cx="46" cy="62" r="4.5" />
+            <circle class="p-paper p-err p-dash" cx="88" cy="36" r="5" />
+            <circle class="p-paper p-err p-dash" cx="74" cy="62" r="4.5" />
+            <circle class="p-paper p-err p-dash" cx="102" cy="62" r="4.5" />
+          </g>
+        )}
+        {entry === "post:correlation-ids" && (
+          <g>
+            <path class="p-line p-faint" d="M40 16Q66 12 92 28" />
+            <path class="p-f" d="M16 22Q26 36 40 40M40 40Q52 54 68 56M68 56Q86 60 100 62" />
+            <rect class="p-paper p-faint" x="32.5" y="10.5" width="14" height="10" rx="1.5" />
+            <rect class="p-paper p-faint" x="88.5" y="24.5" width="14" height="10" rx="1.5" />
+            <rect class="p-paper p-f p-wash" x="8.5" y="14.5" width="14" height="10" rx="1.5" />
+            <rect class="p-paper p-f" x="33.5" y="35.5" width="14" height="10" rx="1.5" />
+            <rect class="p-paper p-f" x="61.5" y="51.5" width="14" height="10" rx="1.5" />
+            <rect class="p-paper p-f" x="93.5" y="57.5" width="14" height="10" rx="1.5" />
+          </g>
+        )}
+        {entry === "post:halftone-dots" && (
+          <g class="p-ink">
+            {halftone.map((d) => (
+              <circle cx={d.x} cy={d.y} r={d.r} />
+            ))}
+          </g>
+        )}
+        {entry === "post:cities-within-a-radius" && (
+          <g>
+            <rect class="p-line p-dash" x="28.5" y="8.5" width="63" height="60" />
+            <circle class="p-f" cx="60" cy="38" r="27" />
+            <circle class="p-dot-f" cx="52" cy="30" r="2.2" />
+            <circle class="p-dot-f" cx="66" cy="46" r="2.2" />
+            <circle class="p-dot-f" cx="58" cy="52" r="2.2" />
+            <circle class="p-dot-f" cx="72" cy="26" r="2.2" />
+            <circle class="p-err" cx="34" cy="14" r="2.2" />
+            <circle class="p-err" cx="86" cy="62" r="2.2" />
+            <circle class="p-dot-muted" cx="14" cy="30" r="2" />
+            <circle class="p-dot-muted" cx="106" cy="20" r="2" />
+            <circle class="p-dot-muted" cx="102" cy="52" r="2" />
+          </g>
+        )}
+        {entry === "lesson:layered-frontend" && (
+          <g>
+            <rect class="p-paper p-f" x="10.5" y="8.5" width="66" height="13" rx="1.5" />
+            <rect class="p-paper p-f" x="22.5" y="31.5" width="66" height="13" rx="1.5" />
+            <rect class="p-paper p-f" x="34.5" y="54.5" width="66" height="13" rx="1.5" />
+            <path class="p-amber p-dot-line" d="M44 21.5v10M56 44.5v10M100.5 61H108" />
+            <rect class="p-line p-dash" x="108.5" y="54.5" width="9" height="13" rx="1" />
+            <circle class="p-dot-amber" cx="44" cy="26.5" r="1.6" />
+          </g>
+        )}
+        {entry === "lesson:forms-and-problems" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="10.5" width="56" height="10" rx="1.5" />
+            <rect class="p-paper p-err" x="8.5" y="28.5" width="56" height="10" rx="1.5" />
+            <path class="p-err" d="M10 43h28" />
+            <rect class="p-paper" x="8.5" y="48.5" width="56" height="10" rx="1.5" />
+            <rect class="p-paper p-f p-wash" x="8.5" y="62.5" width="22" height="8" rx="1.5" />
+            <path class="p-line" d="M82 12q-4 0-4 4v8q0 4-4 4q4 0 4 4v8q0 4 4 4M106 12q4 0 4 4v8q0 4 4 4q-4 0-4 4v8q0 4-4 4" />
+            <path class="p-line p-faint" d="M86 20h14M86 34h16" />
+            <path class="p-err" d="M86 27h18" />
+          </g>
+        )}
+        {entry === "lesson:commands-and-events" && (
+          <g>
+            <rect class="p-paper p-amber" x="6.5" y="32.5" width="9" height="9" rx="1" />
+            <rect class="p-paper p-amber" x="18.5" y="32.5" width="9" height="9" rx="1" />
+            <rect class="p-paper p-amber p-wash-amber" x="30.5" y="32.5" width="9" height="9" rx="1" />
+            <path class="p-line" d="M40 37h10" />
+            <rect class="p-paper p-f p-wash" x="50.5" y="25.5" width="24" height="23" rx="1.5" />
+            <path class="p-violet p-dash" d="M75 32Q90 18 100 16M75 37h25M75 42Q90 56 100 60" />
+            <circle class="p-paper p-violet" cx="104" cy="16" r="4" />
+            <circle class="p-paper p-violet" cx="104" cy="37" r="4" />
+            <circle class="p-paper p-violet" cx="104" cy="60" r="4" />
+          </g>
+        )}
+        {entry === "lesson:without-a-backend" && (
+          <g>
+            <rect class="p-paper p-f" x="8.5" y="10.5" width="66" height="56" rx="2" />
+            <path class="p-f" d="M8.5 18.5h66" />
+            <path class="p-line" d="M16 28h30M16 34h22" />
+            <ellipse class="p-paper p-f p-wash" cx="44" cy="46" rx="11" ry="3.5" />
+            <path class="p-f" d="M33 46v10c0 2 5 3.5 11 3.5s11-1.5 11-3.5V46" />
+            <path class="p-line p-dash" d="M75 38h14" />
+            <rect class="p-line p-dash" x="89.5" y="28.5" width="24" height="20" rx="1.5" />
+          </g>
+        )}
+        {entry === "grow:rooms" && (
+          <g>
+            <path class="p-line p-faint" d="M6 68h108" />
+            <rect class="p-paper p-f" x="8.5" y="56.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="30.5" y="56.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-ok" x="30.5" y="44.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="52.5" y="56.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="52.5" y="44.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-ok" x="52.5" y="32.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="74.5" y="56.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-blue" x="74.5" y="44.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="74.5" y="32.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-ok" x="74.5" y="20.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="96.5" y="56.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="96.5" y="44.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-f" x="96.5" y="32.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-err p-dash" x="96.5" y="20.5" width="16" height="9" rx="1" />
+            <rect class="p-paper p-ok" x="96.5" y="8.5" width="16" height="9" rx="1" />
+          </g>
+        )}
+        {entry === "system:photo-uploads" && (
+          <g>
+            <path class="p-amber" d="M16 38Q50 70 96 52" />
+            <path class="p-blue" d="M16 38h18M40 38L50 24M40 38L50 52M68 24L96 46M68 52L90 50" />
+            <path class="p-teal" d="M16 38Q46 6 92 12" />
+            <rect class="p-paper" x="6.5" y="30.5" width="9" height="15" rx="1" />
+            <rect class="p-paper" x="34.5" y="30.5" width="5" height="15" rx="1" />
+            <rect class="p-paper p-f" x="50.5" y="17.5" width="18" height="13" rx="1.5" />
+            <rect class="p-paper p-f" x="50.5" y="45.5" width="18" height="13" rx="1.5" />
+            <ellipse class="p-paper p-f" cx="104" cy="44" rx="10" ry="3.5" />
+            <path class="p-f" d="M94 44v14c0 2 4.5 3.5 10 3.5s10-1.5 10-3.5V44" />
+            <circle class="p-paper p-teal" cx="98" cy="12" r="5" />
+          </g>
+        )}
+        {entry === "tradeoff:live-updates" && (
+          <g>
+            <path class="p-line p-faint" d="M8 16h104M8 32h104M8 48h104M8 64h104" />
+            <path class="p-blue" d="M14 11v10M34 11v10M54 11v10M74 11v10M94 11v10" />
+            <path class="p-teal p-thick" d="M10 32h24M38 32h16M58 32h30M92 32h18" />
+            <path class="p-violet" d="M10 48h100" />
+            <circle class="p-dot-violet" cx="30" cy="48" r="2" />
+            <circle class="p-dot-violet" cx="62" cy="48" r="2" />
+            <circle class="p-dot-violet" cx="84" cy="48" r="2" />
+            <path class="p-rose" d="M10 64h100" />
+            <circle class="p-dot-rose" cx="24" cy="64" r="2" />
+            <circle class="p-dot-rose" cx="52" cy="64" r="2" />
+            <circle class="p-dot-rose" cx="96" cy="64" r="2" />
+          </g>
+        )}
+        {entry === "reading:tanstack-query-staleness" && (
+          <g>
+            <path class="p-line p-faint" d="M8 14h6M8 24h6M8 34h6M8 44h6M8 54h6M8 64h6" />
+            <path class="p-line" d="M20 14h30M24 24h44M28 44h36M24 54h22M20 64h10" />
+            <rect class="p-seg p-seg-amber" x="18" y="29" width="56" height="10" />
+            <path class="p-ink-line" d="M28 34h40" />
+            <path class="p-line p-faint" d="M84 20h28" />
+            <rect class="p-seg p-seg-ok" x="84" y="30" width="10" height="8" />
+            <rect class="p-seg p-seg-amber" x="94" y="30" width="12" height="8" />
+            <rect class="p-seg p-seg-violet" x="106" y="30" width="6" height="8" />
+            <rect class="p-seg p-seg-blue" x="84" y="44" width="6" height="8" />
+            <rect class="p-seg p-seg-ok" x="90" y="44" width="16" height="8" />
+            <rect class="p-seg p-seg-err" x="106" y="44" width="6" height="8" />
+          </g>
+        )}
+        {entry === "sheet:http-status" && (
+          <g>
+            <path class="p-ok p-thick" d="M8 12h22" />
+            <path class="p-blue p-thick" d="M36 12h22" />
+            <path class="p-amber p-thick" d="M64 12h22" />
+            <path class="p-err p-thick" d="M92 12h20" />
+            <path class="p-line" d="M8 21h18M8 29h14M8 37h20M8 45h12M36 21h16M36 29h20M64 21h20M64 29h14M64 37h18M64 45h12M64 53h20M64 61h16M92 21h18M92 29h14M92 37h20" />
+          </g>
+        )}
+        {entry === "sheet:cache-control" && (
+          <g>
+            <rect class="p-seg p-seg-ok" x="8" y="16" width="22" height="14" />
+            <rect class="p-seg p-seg-amber" x="32" y="16" width="30" height="14" />
+            <rect class="p-seg p-seg-blue" x="64" y="16" width="48" height="14" />
+            <rect class="p-seg p-seg-ok" x="8" y="40" width="22" height="14" />
+            <rect class="p-seg p-seg-violet" x="32" y="40" width="58" height="14" />
+            <rect class="p-seg p-seg-err" x="92" y="40" width="20" height="14" />
+            <path class="p-line" d="M8 62v6M31 62v6M63 62v6M91 62v6" />
+          </g>
+        )}
+        {entry === "sheet:cancellation" && (
+          <g>
+            <path class="p-line p-faint" d="M28 8v62M52 8v62M76 8v62" />
+            <rect class="p-bar-blue" x="28" y="12" width="24" height="8" />
+            <rect class="p-bar-blue" x="52" y="12" width="24" height="8" />
+            <rect class="p-bar-blue p-done" x="76" y="12" width="30" height="8" />
+            <path class="p-err p-thick" d="M52 12v8M76 12v8" />
+            <rect class="p-bar-violet" x="28" y="30" width="30" height="8" />
+            <rect class="p-bar-violet" x="58" y="30" width="30" height="8" />
+            <rect class="p-bar-violet" x="88" y="30" width="24" height="8" />
+            <rect class="p-bar-amber" x="28" y="48" width="30" height="8" />
+            <rect class="p-bar-amber" x="52" y="58" width="30" height="8" />
+            <rect class="p-bar-amber" x="76" y="48" width="30" height="8" />
+          </g>
+        )}
+        {entry === "sheet:state-homes" && (
+          <g>
+            <path class="p-line p-faint" d="M8 38h104M34 8v62M60 8v62M86 8v62" />
+            <path class="p-teal p-thick" d="M12 13v8" />
+            <path class="p-ok p-thick" d="M12 25v8" />
+            <path class="p-violet p-thick" d="M38 13v10" />
+            <path class="p-amber p-thick" d="M64 13v10" />
+            <path class="p-blue p-thick" d="M90 13v10" />
+            <path class="p-rose p-thick" d="M38 43v10M64 43v10" />
+            <path class="p-ink-line p-thick" d="M90 43v10" />
+            <path class="p-line" d="M16 15h12M16 27h10M42 15h12M68 15h12M94 15h12M42 45h12M68 45h10M94 45h12" />
+            <rect class="p-stipple" x="8" y="38" width="104" height="32" />
+          </g>
+        )}
+        {entry === "sheet:retries" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <>
+                <circle class="p-dot-amber" cx="18" cy={14 + i * 9} r="2" />
+                <circle class="p-dot-amber" cx="34" cy={14 + i * 9} r="2" />
+              </>
+            ))}
+            <path class="p-line" d="M58 8v62" />
+            {[
+              [66, 14],
+              [72, 32],
+              [80, 50],
+              [86, 22],
+              [92, 41],
+              [98, 59],
+              [104, 30],
+              [110, 48],
+              [76, 62],
+              [96, 14],
+              [70, 46],
+              [106, 64],
+            ].map(([x, y]) => (
+              <circle class="p-dot-teal" cx={x} cy={y} r="2" />
+            ))}
+          </g>
+        )}
+      </svg>
+    )
+  }
+</div>

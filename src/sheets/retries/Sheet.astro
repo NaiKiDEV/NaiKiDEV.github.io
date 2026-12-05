@@ -1,0 +1,158 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { ATTEMPTS, BASE_MS, CLIENTS, EXCHANGES, METHODS, NOTES, RETRY_ON, SPAN_MS } from "./data";
+import sendSource from "./send.ts?raw";
+import "./sheet.css";
+
+const BIN_MS = 100;
+
+function seeded(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function schedule(jitter: boolean): number[][] {
+  const random = seeded(7);
+  return Array.from({ length: CLIENTS }, () => {
+    const times = [0];
+    for (let attempt = 1; attempt < ATTEMPTS; attempt++) {
+      const ceiling = BASE_MS * 2 ** attempt;
+      const last = times[times.length - 1] ?? 0;
+      times.push(last + (jitter ? random() * ceiling : ceiling));
+    }
+    return times;
+  });
+}
+
+function bins(rows: readonly number[][]): number[] {
+  const counts = Array.from({ length: Math.ceil(SPAN_MS / BIN_MS) }, () => 0);
+  for (const t of rows.flat()) {
+    const i = Math.min(counts.length - 1, Math.floor(t / BIN_MS));
+    counts[i] = (counts[i] ?? 0) + 1;
+  }
+  return counts;
+}
+
+const panels = [
+  { id: "plain", title: "Backoff", rows: schedule(false) },
+  { id: "jitter", title: "Backoff with jitter", rows: schedule(true) },
+].map((p) => {
+  const counts = bins(p.rows.map((r) => r.slice(1)));
+  return { ...p, counts, peak: Math.max(...counts) };
+});
+const top = Math.max(...panels.map((p) => p.peak));
+const at = (t: number): string => `${(t / SPAN_MS) * 100}%`;
+const ticks = [0, 1000, 2000, 3000];
+---
+
+<section class="herd" aria-labelledby="herd-title">
+  <h2 id="herd-title">Eight clients, one bad second</h2>
+  <div class="herd-panels">
+    {
+      panels.map((panel) => (
+        <figure class="herd-panel" data-kind={panel.id}>
+          <figcaption>
+            <span class="herd-title">{panel.title}</span>
+            <span class="herd-peak">{panel.peak} retries in the busiest 100 ms</span>
+          </figcaption>
+          <ol class="herd-rows" aria-hidden="true">
+            {panel.rows.map((times) => (
+              <li>
+                {times.map((t, i) => (
+                  <span class:list={["herd-dot", { "is-first": i === 0 }]} style={`left: ${at(t)};`} />
+                ))}
+              </li>
+            ))}
+          </ol>
+          <ol class="herd-bins" aria-hidden="true" style={`--peak: ${top};`}>
+            {panel.counts.map((c) => (
+              <li style={`--n: ${c};`} />
+            ))}
+          </ol>
+          <ol class="herd-ticks" aria-hidden="true">
+            {ticks.map((t) => (
+              <li style={`left: ${at(t)};`}>{t === 0 ? "0" : `${t / 1000} s`}</li>
+            ))}
+          </ol>
+        </figure>
+      ))
+    }
+  </div>
+</section>
+
+<div class="retry-cols">
+  <section class="methods" aria-labelledby="methods-title">
+    <h2 id="methods-title" class="col-title">Safe to send twice?</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Method</th>
+          <th scope="col">Safe</th>
+          <th scope="col">Idempotent</th>
+          <th scope="col"><span class="visually-hidden">Note</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          METHODS.map((m) => (
+            <tr>
+              <th scope="row">
+                <code>{m.name}</code>
+              </th>
+              <td class:list={{ "is-yes": m.safe }}>{m.safe ? "yes" : "no"}</td>
+              <td class:list={{ "is-yes": m.idempotent }}>{m.idempotent ? "yes" : "no"}</td>
+              <td class="method-note">{m.note}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <h3 class="sub-title">When I retry</h3>
+    <dl class="retry-on">
+      {
+        RETRY_ON.map((r) => (
+          <div>
+            <dt>{r.what}</dt>
+            <dd class:list={{ "is-never": r.how === "never" }}>{r.how}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="keys" aria-labelledby="keys-title">
+    <h2 id="keys-title" class="col-title">Idempotency-Key</h2>
+    {
+      EXCHANGES.map((ex) => (
+        <div class="exchange">
+          <h3>{ex.title}</h3>
+          <ol>
+            {ex.messages.map((m) => (
+              <li class="msg" data-from={m.from} data-tone={m.tone}>
+                <code>{m.text}</code>
+                {m.note && <span class="msg-note">{m.note}</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))
+    }
+    <ul class="notes">
+      {NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+
+  <section class="helper" aria-labelledby="helper-title">
+    <h2 id="helper-title" class="col-title">The helper I start from</h2>
+    <div class="code-block">
+      <Code code={sendSource.trimEnd()} lang="ts" theme="github-dark-dimmed" />
+      <CopyButton />
+    </div>
+  </section>
+</div>

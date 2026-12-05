@@ -1,0 +1,116 @@
+---
+import ReadingPage from "../kit/ReadingPage.astro";
+import Part from "../kit/Part.astro";
+import Listing from "../kit/Listing.astro";
+import Snippet from "../kit/Snippet.astro";
+import Bench from "./bench/Bench.tsx";
+import { META } from "./meta.ts";
+import { SOURCE, excerpt } from "./source.ts";
+import mine from "./mine/cache.ts?raw";
+---
+
+<ReadingPage title={META.title} summary={META.summary} source={SOURCE}>
+  <Fragment slot="lede">
+    <p>
+      This site uses TanStack Query, and I've trusted it to refetch at the right moments without knowing exactly what it checks.
+      So I read query-core at the version the site ships. The queries on this page run on that exact package, against a fake
+      server that takes 0.9 seconds to answer.
+    </p>
+  </Fragment>
+
+  <Bench slot="bench" client:visible />
+
+  <Part id="subtraction" title="Stale is a subtraction">
+    <p>
+      A query never stores whether it's stale. It keeps <code>dataUpdatedAt</code>, and every check subtracts that from the
+      current time.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("utils-time-until-stale")} />
+    <p>
+      <code>isStaleByTime</code> puts three early answers in front of that. No data is always stale, <code>'static'</code> never
+      is, and an invalidated query is stale however recent its data.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("query-is-stale-by-time")} />
+  </Part>
+
+  <Part id="observer" title="The staleTime belongs to the component">
+    <p>
+      The query has no <code>staleTime</code> of its own. Each observer, which is what <code>useQuery</code> creates, passes its
+      own when it asks. Two components reading the same key can disagree about whether it's stale.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("observer-is-stale")} />
+    <p>
+      Asking the query itself just forwards the question to its observers. With none left it only knows about missing data and
+      invalidation, since it has nothing to compare the timestamp against.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("query-is-stale")} />
+  </Part>
+
+  <Part id="timer" title="Going stale fetches nothing">
+    <p>
+      The observer does set a timer for the moment its data turns stale. When it fires it only recomputes the result, so the
+      component re-renders with <code>isStale</code> set. The extra millisecond is there because timers sometimes fire early.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("observer-stale-timeout")} />
+  </Part>
+
+  <Part id="triggers" title="What actually refetches">
+    <p>
+      Mounting is the first place a refetch can happen. The observer attaches itself to the query and decides on the spot.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("observer-on-subscribe")} />
+    <p>Mount, focus and reconnect all end up in the same check. <code>'always'</code> skips the staleness test, <code>false</code> turns the trigger off, and anything else asks <code>isStale</code> with this observer's <code>staleTime</code>.</p>
+    <Listing source={SOURCE} excerpt={excerpt("observer-should-fetch-on")} />
+    <p>
+      Focus and reconnect come from two small managers. The client only reacts when the window gains focus or the network comes
+      back. Losing either does nothing.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("client-mount")} />
+    <p>Each query then looks for the first observer that wants a refetch and fetches through it. With <code>cancelRefetch: false</code> a fetch that's already running is reused instead of restarted.</p>
+    <Listing source={SOURCE} excerpt={excerpt("query-on-focus")} />
+  </Part>
+
+  <Part id="invalidate" title="Invalidation marks every match and refetches the active ones">
+    <p><code>invalidateQueries</code> sets the flag on every matching query first. The refetch that follows uses <code>type: 'active'</code> unless I pass <code>refetchType</code> or <code>type</code>, so a query nobody is watching keeps its flag and gets fetched on its next mount.</p>
+    <Listing source={SOURCE} excerpt={excerpt("client-invalidate")} />
+  </Part>
+
+  <Part id="gc" title="Garbage collection waits for the last observer">
+    <p>
+      Removing the last observer is what starts the clock. If a fetch is still running and nobody read its abort signal, it's left
+      to finish so the result still lands in the cache.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("query-remove-observer")} />
+    <p>A new observer clears the timer.</p>
+    <Listing source={SOURCE} excerpt={excerpt("query-add-observer")} />
+    <p>The timer goes through the library's timeout manager, which uses <code>setTimeout</code> unless told otherwise. The same <code>scheduleGc</code> also runs when the query is created and after every fetch, so the check in <code>optionalRemove</code> is what keeps a watched query alive.</p>
+    <Listing source={SOURCE} excerpt={excerpt("removable-schedule-gc")} />
+    <Listing source={SOURCE} excerpt={excerpt("query-optional-remove")} />
+    <p>
+      <code>gcTime</code> only ever grows on a query. Every <code>setOptions</code> keeps the larger of the old and new value, so
+      lowering it in one component does nothing for a query that's already cached.
+    </p>
+    <Listing source={SOURCE} excerpt={excerpt("removable-update-gc-time")} />
+  </Part>
+
+  <Part id="mine" title="What I take from it" mine>
+    <p>
+      Store when the data arrived and work out staleness when someone asks. It's a pure function of two timestamps and a
+      duration, so it can't drift out of sync, and I can test it with a fake clock.
+    </p>
+    <p>
+      Let each reader bring its own idea of how old is too old. The cache holds data and a timestamp, and a list and a badge can
+      want different things from the same entry.
+    </p>
+    <p>
+      Count subscribers and schedule cleanup when the count reaches zero. When the timer fires, check the count again instead of
+      trusting that every path cancelled it.
+    </p>
+    <p>
+      Mount, focus and reconnect call the same check and know nothing about freshness themselves. I only had to read one
+      function to understand all three.
+    </p>
+    <p>This is the shape I'd start from in a project that doesn't use the library.</p>
+    <Snippet code={mine} file="cache.ts" />
+  </Part>
+</ReadingPage>

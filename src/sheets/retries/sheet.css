@@ -1,0 +1,456 @@
+.sheet[data-sheet="retries"] h2 {
+  font-size: 1.125rem;
+}
+
+.herd {
+  display: grid;
+  gap: 1rem;
+}
+
+.herd-panels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+}
+
+.herd-panel {
+  --k: var(--accent);
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.herd-panel[data-kind="jitter"] {
+  --k: var(--teal);
+}
+
+.herd-panel figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding-bottom: 0.45rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--k) 55%, transparent);
+}
+
+.herd-title {
+  color: var(--k);
+  font-size: 0.9375rem;
+  font-weight: 560;
+}
+
+.herd-peak {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.herd-rows,
+.herd-bins,
+.herd-ticks {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.herd-rows {
+  display: grid;
+  gap: 0.2rem;
+  padding-block: 0.3rem;
+}
+
+.herd-rows li {
+  position: relative;
+  height: 0.6rem;
+  border-bottom: 1px dotted var(--hair);
+}
+
+.herd-dot {
+  position: absolute;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--k);
+  transform: translate(-50%, -50%);
+}
+
+.herd-dot.is-first {
+  border: 1px solid var(--error);
+  background: transparent;
+}
+
+.herd-bins {
+  display: flex;
+  align-items: flex-end;
+  height: 3rem;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.herd-bins li {
+  flex: 1;
+  height: calc(var(--n) / var(--peak) * 100%);
+  margin-inline: 1px;
+  border-top: 1.5px solid var(--k);
+  background: radial-gradient(circle at center, color-mix(in srgb, var(--k) 60%, transparent) 0.8px, transparent 1.2px) 0 0 / 4px 4px;
+}
+
+.herd-bins li[style*="--n: 0;"] {
+  border-top: 0;
+}
+
+.herd-ticks {
+  height: 1.1rem;
+}
+
+.herd-ticks li {
+  position: absolute;
+  top: 0;
+  padding: 0.2rem 0 0 0.3rem;
+  border-left: 1px solid var(--line-strong);
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.retry-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: clamp(1.5rem, 3vw, 2.75rem);
+  align-items: start;
+}
+
+.col-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.methods table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.methods th,
+.methods td {
+  padding: 0.5rem 0.6rem 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: baseline;
+}
+
+.methods thead th {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-size: 0.75rem;
+}
+
+.methods tbody th code {
+  color: var(--ink);
+  font-size: 0.8125rem;
+}
+
+.methods td {
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.methods td.is-yes {
+  color: var(--ok);
+}
+
+.methods td.method-note {
+  padding-right: 0;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.sub-title {
+  margin: 1.4rem 0 0.2rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.retry-on {
+  margin: 0;
+}
+
+.retry-on div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+}
+
+.retry-on dt {
+  color: var(--ink);
+}
+
+.retry-on dd {
+  margin: 0 0 0 auto;
+  color: var(--ok);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.retry-on dd.is-never {
+  color: var(--error);
+}
+
+.exchange {
+  padding: 0.75rem 0 0.85rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.exchange h3 {
+  margin: 0 0 0.45rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.exchange ol {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.msg {
+  --c: var(--ink);
+  display: grid;
+  gap: 0.05rem;
+  padding-left: 0.65rem;
+  border-left: 1px solid var(--line-strong);
+}
+
+.msg[data-from="server"] {
+  margin-left: 1.5rem;
+}
+
+.msg[data-tone="lost"] {
+  --c: var(--error);
+  border-left-style: dashed;
+  border-left-color: var(--error);
+}
+
+.msg[data-tone="replay"] {
+  --c: var(--ok);
+  border-left-color: var(--ok);
+}
+
+.msg[data-tone="refuse"] {
+  --c: var(--accent);
+  border-left-color: var(--accent);
+}
+
+.sheet .msg code {
+  color: var(--c);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.sheet .msg[data-tone="lost"] code {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--error) 70%, transparent);
+}
+
+.msg-note {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+}
+
+.notes {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.9rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes li {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.helper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+}
+
+.sheet .helper .code-block > pre {
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+@media screen and (max-width: 1080px) {
+  .retry-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .helper {
+    grid-column: 1 / -1;
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .herd-panels,
+  .retry-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .sheet[data-sheet="retries"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+    align-items: start;
+  }
+
+  .sheet[data-sheet="retries"] h2 {
+    font-size: 9pt;
+  }
+
+  .herd {
+    grid-column: 1 / 3;
+    grid-row: 2;
+  }
+
+  .retry-cols {
+    display: contents;
+  }
+
+  .methods {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .keys {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  .helper {
+    grid-column: 3;
+    grid-row: 2 / span 2;
+  }
+
+  .herd-panels {
+    gap: 6mm;
+  }
+
+  .methods thead th {
+    font-size: 7pt;
+  }
+
+  .herd {
+    gap: 2mm;
+  }
+
+  .herd-title,
+  .exchange h3,
+  .sub-title {
+    font-size: 8pt;
+  }
+
+  .herd-peak,
+  .herd-ticks li,
+  .methods th,
+  .methods td,
+  .methods td.method-note,
+  .methods tbody th code,
+  .retry-on div,
+  .retry-on dd,
+  .sheet .msg code,
+  .msg-note,
+  .notes li {
+    font-size: 7pt;
+  }
+
+  .herd-rows {
+    gap: 0.4mm;
+    padding-block: 0.6mm;
+  }
+
+  .herd-rows li {
+    height: 1.7mm;
+  }
+
+  .herd-panel {
+    gap: 1mm;
+  }
+
+  .herd-panel figcaption {
+    padding-bottom: 1mm;
+  }
+
+  .herd-ticks {
+    height: 4mm;
+  }
+
+  .exchange h3 {
+    margin-bottom: 1mm;
+  }
+
+  .exchange ol {
+    gap: 0.8mm;
+  }
+
+  .msg {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 2mm;
+  }
+
+  .herd-dot {
+    width: 1.6mm;
+    height: 1.6mm;
+  }
+
+  .herd-bins {
+    height: 6mm;
+  }
+
+  .retry-cols {
+    gap: 6mm;
+  }
+
+  .methods th,
+  .methods td {
+    padding-block: 0.8mm;
+  }
+
+  .sub-title {
+    margin-top: 2.5mm;
+  }
+
+  .retry-on div {
+    padding-block: 0.8mm;
+  }
+
+  .exchange {
+    padding: 1.5mm 0;
+  }
+
+  .notes {
+    margin-top: 2mm;
+    gap: 1mm;
+  }
+
+  .sheet .helper .code-block > pre {
+    font-size: 6.5pt;
+    line-height: 1.4;
+  }
+}

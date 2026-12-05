@@ -1,0 +1,12 @@
+this.#unsubscribeFocus = focusManager.subscribe(async (focused) => {
+  if (focused) {
+    await this.resumePausedMutations()
+    this.#queryCache.onFocus()
+  }
+})
+this.#unsubscribeOnline = onlineManager.subscribe(async (online) => {
+  if (online) {
+    await this.resumePausedMutations()
+    this.#queryCache.onOnline()
+  }
+})

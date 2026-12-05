@@ -1,6 +1,7 @@
 ---
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
 import Prose from "./Prose.astro";
 import Windows from "./Windows.astro";
 import { codeTokens, lessonJson, paragraphs, termPieces } from "../view";
@@ -28,7 +29,8 @@ const marks = [data.title, ...steps.map((s) => s.title)];
     <SceneHead title={data.title} description={data.summary} type="article" />
   </head>
   <body>
-    <SceneHeader current="patterns" />
+    <Board />
+    <SceneHeader current="library" />
 
     <div class="read" data-read>
       <main class="read-text">
@@ -62,7 +64,7 @@ const marks = [data.title, ...steps.map((s) => s.title)];
                 <span>Next</span> {next.data.title}
               </a>
             ) : (
-              <a href={url("/#patterns")}>All patterns</a>
+              <a href={url("/library/#lessons")}>All lessons</a>
             )
           }
           <a href={codeHref}>Code and preview</a>

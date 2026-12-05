@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { TOPIC_IDS } from "./data/topics";
 
 const shot = z.object({
   src: z.string(),
@@ -63,6 +64,7 @@ const posts = defineCollection({
     date: z.coerce.date(),
     summary: z.string(),
     tags: z.array(z.string()).default([]),
+    topics: z.array(z.enum(TOPIC_IDS)).default([]),
     draft: z.boolean().default(false),
   }),
 });
@@ -108,6 +110,7 @@ const patterns = defineCollection({
     introFocus: z.array(windowId).min(1).default(["layers", "preview"]),
     columns: z.tuple([z.string(), z.string(), z.string(), z.string()]).default(["Presentation", "Business logic", "Services", "Server"]),
     steps: z.array(step).min(1),
+    topics: z.array(z.enum(TOPIC_IDS)).default([]),
     draft: z.boolean().default(false),
   }),
 });

@@ -1,0 +1,35 @@
+---
+import Reading from "../../layouts/Reading.astro";
+import Shelf from "../../components/library/Shelf.astro";
+import Rail from "../../components/library/Rail.astro";
+import { byFormat, getEntries, topic, usedTopics, type Entry } from "../../lib/library";
+import type { TopicId } from "../../data/topics";
+import { url } from "../../lib/url";
+import "../../components/library/library.css";
+
+export async function getStaticPaths() {
+  const entries = await getEntries();
+  return usedTopics(entries).map(({ topic: t }) => ({ params: { slug: t.id }, props: { id: t.id, entries } }));
+}
+
+interface Props {
+  id: TopicId;
+  entries: Entry[];
+}
+
+const { id, entries } = Astro.props;
+const current = topic(id);
+const here = entries.filter((e) => e.topics.includes(id));
+const others = usedTopics(entries).filter(({ topic: t }) => t.id !== id);
+---
+
+<Reading title={current.title} description={current.blurb} current="library" pageClass="library-page">
+  <div class="library">
+    <Rail groups={byFormat(here)} topics={others} topicsTitle="Other topics">
+      <a class="rail-back" href={url("/library/")}>Library</a>
+      <h1>{current.title}</h1>
+      <p class="rail-blurb">{current.blurb}</p>
+    </Rail>
+    <Shelf entries={here} current={id} />
+  </div>
+</Reading>

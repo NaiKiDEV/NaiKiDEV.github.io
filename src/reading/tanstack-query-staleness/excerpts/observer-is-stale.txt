@@ -1,0 +1,9 @@
+function isStale(
+  query: Query<any, any, any, any>,
+  options: QueryObserverOptions<any, any, any, any, any>,
+): boolean {
+  return (
+    resolveQueryValue(options.enabled, query) !== false &&
+    query.isStaleByTime(resolveQueryValue(options.staleTime, query))
+  )
+}

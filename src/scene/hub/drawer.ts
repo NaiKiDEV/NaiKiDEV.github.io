@@ -15,18 +15,6 @@ export interface Drawer {
 
 const isUsable = (el: HTMLElement | null | undefined): el is HTMLElement => el?.isConnected === true && el.checkVisibility({ checkVisibilityCSS: true });
 
-function bindTagFilter(scope: HTMLElement): void {
-  const buttons = Array.from(scope.querySelectorAll<HTMLButtonElement>("button[data-tag]"));
-  const entries = Array.from(scope.querySelectorAll<HTMLElement>("[data-tags]"));
-  const years = Array.from(scope.querySelectorAll<HTMLElement>("[data-year]"));
-  const apply = (tag: string): void => {
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.tag === tag));
-    for (const e of entries) e.hidden = tag !== "" && !(e.dataset.tags ?? "").split(" ").includes(tag);
-    for (const y of years) y.hidden = y.querySelector("[data-tags]:not([hidden])") === null;
-  };
-  for (const b of buttons) b.addEventListener("click", () => apply(b.dataset.tag ?? ""));
-}
-
 export function createDrawer(root: HTMLElement): Drawer {
   const drawer = root.querySelector<HTMLElement>("[data-drawer]");
   const body = root.querySelector<HTMLElement>("[data-drawer-body]");
@@ -39,8 +27,6 @@ export function createDrawer(root: HTMLElement): Drawer {
   let shownId: string | null = null;
   let returnTo: HTMLElement | null = null;
   let closeHandler: (id: string) => void = () => {};
-
-  if (drawer) bindTagFilter(drawer);
 
   function syncModal(): void {
     drawer?.setAttribute("aria-modal", String(openId !== null && narrow.matches));

@@ -1,0 +1,113 @@
+---
+import TradeoffPage from "../kit/TradeoffPage.astro";
+import Option from "../kit/Option.astro";
+import Bench from "./bench/Bench.tsx";
+import { META } from "./meta.ts";
+import { OPTIONS } from "./options.ts";
+import { HANDSHAKE_BYTES, HANDSHAKE_RTTS, JITTER_MS, RTT_MS } from "./model/constants.ts";
+import shortPoll from "./client/short-poll.ts?raw";
+import longPoll from "./client/long-poll.ts?raw";
+import serverSent from "./client/server-sent.ts?raw";
+import socket from "./client/socket.ts?raw";
+import "./live-updates.css";
+
+const code = { short: shortPoll, long: longPoll, sse: serverSent, ws: socket } as const;
+const option = (id: keyof typeof code) => {
+  const info = OPTIONS.find((o) => o.id === id);
+  if (!info) throw new Error(`Unknown option ${id}`);
+  return { id, name: info.name, file: `client/${info.file}`, code: code[id] };
+};
+const handshakeKb = (HANDSHAKE_BYTES / 1000).toFixed(1);
+---
+
+<TradeoffPage title={META.title} summary={META.summary}>
+  <Fragment slot="lede">
+    <p>
+      A team board: when someone moves a card, everyone else who has the board open should see it within a second or two. I've
+      shipped that with all four of these, for different teams on different networks, and I'd ship each of them again somewhere.
+    </p>
+  </Fragment>
+
+  <section class="tk-bench lu" aria-label="Simulation">
+    <Bench client:load />
+  </section>
+
+  <div class="tk-options lu">
+    <Option {...option("short")}>
+      <p>
+        Every five seconds I ask for the whole board and send the ETag I already have. Most answers are a 304 with no body, so a
+        quiet board costs headers and not much else. In a background tab it slows to once a minute and catches up as soon as the
+        tab comes back.
+      </p>
+      <p>
+        Nothing can get lost, because every answer is the complete state. The price is the wait: a change sits on the server until
+        the next poll, and polling faster mostly buys more empty answers.
+      </p>
+    </Option>
+
+    <Option {...option("long")}>
+      <p>
+        The server holds my request until there's something after my cursor, or for 25 seconds. When the answer comes back I ask
+        again straight away with the new cursor.
+      </p>
+      <p>
+        Each answer is an ordinary finished response, so it gets through every proxy I've dealt with. On a busy board it turns into
+        one request per change, each with a full set of headers. The hold also has to stay shorter than any idle timeout along the
+        way, and I don't always know what's along the way.
+      </p>
+    </Option>
+
+    <Option {...option("sse")}>
+      <p>
+        One response that never ends. The browser reconnects on its own and sends Last-Event-ID, and the server replays from there.
+        I add a ping event every 15 seconds for my own watchdog to listen for, since comment lines never reach JavaScript, and a
+        reconnect of my own for when EventSource gives up after an error status.
+      </p>
+      <p>
+        Anything that buffers responses breaks it. The events wait in the proxy until a buffer fills, and on a quiet board that can
+        be never. On my own nginx I can switch buffering off. On a customer's gateway I can't.
+      </p>
+    </Option>
+
+    <Option {...option("ws")}>
+      <p>
+        A connection in both directions, which this board doesn't really need. The browser gives me no heartbeat and no resume, so I
+        write both: a ping every 25 seconds with ten seconds to answer, and the cursor sent on every open so the server can replay
+        what I missed.
+      </p>
+      <p>
+        If something between us refuses the upgrade, nothing gets through and retrying won't change that. Then I need a fallback to
+        one of the other three, which is most of what libraries like Socket.IO exist for.
+      </p>
+    </Option>
+  </div>
+
+  <section class="tk-picks lu" aria-labelledby="picks">
+    <h2 id="picks">When I'd pick which</h2>
+    <div class="tk-picks-body">
+      <p>
+        <b data-option="short">Short polling</b> with an ETag is where I start, for dashboards and anything where a few seconds is
+        fine. It's the easiest one to debug from the network tab, and cheap to run when most answers are 304s.
+      </p>
+      <p>
+        When changes have to show up straight away and only flow from the server, I use <b data-option="sse">Server-Sent Events</b>,
+        as long as I control what sits in front of the server or I've checked that nothing on the way buffers.
+      </p>
+      <p>
+        <b data-option="long">Long polling</b> is for customers whose networks I can't see into, which in practice means large
+        companies. It's never the cheapest. I've also never had a ticket about it not connecting.
+      </p>
+      <p>
+        <b data-option="ws">WebSocket</b> when the browser talks back a lot: shared cursors, presence, two people editing the same
+        text. For a board where most people watch, it's more to run than I need, and I'd want a fallback ready.
+      </p>
+      <p class="tk-small">
+        The numbers come from a model I wrote for this page. Each client runs exactly as printed, against fake fetch, EventSource and
+        WebSocket objects on a virtual clock, with a {RTT_MS} ms round trip plus up to {JITTER_MS} ms of jitter, HTTP/1.1 header
+        sizes, and {HANDSHAKE_RTTS} round trips and {handshakeKb} KB for every new TLS connection. A drop kills every open connection
+        without telling either end. <code>Web</code> is the part of <code>window</code> the clients use, so in the app each one gets
+        <code>window</code> itself.
+      </p>
+    </div>
+  </section>
+</TradeoffPage>

@@ -1,0 +1,15 @@
+---
+interface Props {
+  class?: string;
+  label?: string;
+}
+
+const { class: className, label = "Copy code" } = Astro.props;
+---
+
+<button type="button" class:list={["copy", className]} data-copy aria-label={label}>
+  <span class="copy-idle">Copy</span>
+  <span class="copy-done" aria-hidden="true">Copied</span>
+  <span class="copy-fail" aria-hidden="true">Failed</span>
+  <span class="copy-status" role="status"></span>
+</button>

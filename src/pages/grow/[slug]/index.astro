@@ -1,0 +1,20 @@
+---
+import type { GetStaticPaths } from "astro";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import { GROWS } from "../../../grow/index.ts";
+
+const pages = import.meta.glob<{ default: AstroComponentFactory }>("../../../grow/*/Page.astro", { eager: true });
+
+export const getStaticPaths = (() =>
+  GROWS.map((grow) => ({ params: { slug: grow.slug }, props: { slug: grow.slug } }))) satisfies GetStaticPaths;
+
+interface Props {
+  slug: string;
+}
+
+const entry = pages[`../../../grow/${Astro.props.slug}/Page.astro`];
+if (!entry) throw new Error(`No page for ${Astro.props.slug}`);
+const Page = entry.default;
+---
+
+<Page />

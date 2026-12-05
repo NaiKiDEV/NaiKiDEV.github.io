@@ -1,0 +1,20 @@
+---
+import type { GetStaticPaths } from "astro";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import { READINGS } from "../../../reading/index.ts";
+
+const pages = import.meta.glob<{ default: AstroComponentFactory }>("../../../reading/*/Page.astro", { eager: true });
+
+export const getStaticPaths = (() =>
+  READINGS.map((reading) => ({ params: { slug: reading.slug }, props: { slug: reading.slug } }))) satisfies GetStaticPaths;
+
+interface Props {
+  slug: string;
+}
+
+const entry = pages[`../../../reading/${Astro.props.slug}/Page.astro`];
+if (!entry) throw new Error(`No page for reading ${Astro.props.slug}`);
+const Page = entry.default;
+---
+
+<Page />

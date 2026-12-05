@@ -2,32 +2,16 @@
 import { url } from "../../lib/url";
 import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
-import { AREAS, type Pattern, type Post, type Project } from "../../lib/content";
+import type { Project } from "../../lib/content";
 import { FEATURED, PRIVATE_WORK, SITE } from "../../data/site";
 import type { Destination, HubData } from "../../scenes/home/types";
 
 interface Props {
   projects: Project[];
-  posts: Post[];
-  patterns: Pattern[];
+  entries: number;
 }
 
-const { projects, posts, patterns } = Astro.props;
-const areas = Object.entries(AREAS).flatMap(([key, label]) => {
-  const items = patterns.filter((p) => p.data.area === key);
-  return items.length > 0 ? [{ key, label, items }] : [];
-});
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-const years = [...Map.groupBy(posts, (post) => post.data.date.getUTCFullYear())];
-const tagCounts = Map.groupBy(
-  posts.flatMap((post) => post.data.tags),
-  (tag) => tag,
-);
-const tags = [...tagCounts]
-  .filter(([, uses]) => uses.length > 1)
-  .toSorted((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
-  .slice(0, 8)
-  .map(([tag]) => tag);
+const { projects, entries } = Astro.props;
 const privateWork = PRIVATE_WORK.map((w, i) => ({ ...w, id: `private-${i + 1}` }));
 const featured = new Set<string>(FEATURED);
 const destinations: Destination[] = [
@@ -45,11 +29,10 @@ const destinations: Destination[] = [
     },
   })),
   ...privateWork.map((w) => ({ id: w.id, kind: "private" as const, label: w.title, sub: "Private", href: url(`/#${w.id}`) })),
-  { id: "writing", kind: "writing", label: "Writing", href: url("/#writing") },
-  ...(patterns.length > 0 ? [{ id: "patterns", kind: "patterns" as const, label: "Patterns", href: url("/#patterns") }] : []),
+  { id: "library", kind: "library", label: "Library", href: url("/library/") },
   { id: "contact", kind: "contact", label: "Contact", href: url("/#contact") },
 ];
-const data: HubData = { destinations, posts: posts.length };
+const data: HubData = { destinations, entries };
 const json = JSON.stringify(data).replace(/</g, "\\u003c");
 ---
 
@@ -116,73 +99,10 @@ const json = JSON.stringify(data).replace(/</g, "\\u003c");
         </div>
 
         <div class="drawer-scrim" data-drawer-close aria-hidden="true"></div>
-        <aside class="drawer" data-drawer role="dialog" aria-labelledby="writing-title" tabindex="-1">
+        <aside class="drawer" data-drawer role="dialog" aria-labelledby="contact-title" tabindex="-1">
           <span class="drawer-handle" data-drawer-close aria-hidden="true"></span>
           <a class="drawer-close" href="#" role="button" data-drawer-close>Close</a>
           <div class="drawer-body" data-drawer-body>
-            <section class="drawer-panel" id="writing" data-panel="writing" aria-labelledby="writing-title">
-              <header class="drawer-head">
-                <h2 id="writing-title" tabindex="-1">Writing</h2>
-                {
-                  tags.length > 1 && (
-                    <div class="tags" role="group" aria-label="Filter by tag">
-                      <button type="button" data-tag="" aria-pressed="true">All</button>
-                      {tags.map((tag) => (
-                        <button type="button" data-tag={tag} aria-pressed="false">
-                          {tag.replaceAll("-", " ")}
-                        </button>
-                      ))}
-                    </div>
-                  )
-                }
-              </header>
-              {
-                years.map(([year, items]) => (
-                  <section class="group" data-year={year} aria-labelledby={`writing-${year}`}>
-                    <h3 id={`writing-${year}`}>{year}</h3>
-                    <ol class="entries">
-                      {items.map((post) => (
-                        <li class="entry" data-tags={post.data.tags.join(" ")}>
-                          <time datetime={post.data.date.toISOString().slice(0, 10)}>
-                            {DAY.format(post.data.date)}
-                            {post.data.draft && <span class="draft">draft</span>}
-                          </time>
-                          <div>
-                            <a href={url(`/writing/${post.id}/`)}>{post.data.title}</a>
-                            <p>{post.data.summary}</p>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-                ))
-              }
-              <p class="feed"><a href={url("/rss.xml")}>RSS feed</a></p>
-            </section>
-            {
-              areas.length > 0 && (
-                <section class="drawer-panel" id="patterns" data-panel="patterns" aria-labelledby="patterns-title">
-                  <header class="drawer-head">
-                    <h2 id="patterns-title" tabindex="-1">Patterns</h2>
-                  </header>
-                  {areas.map((area) => (
-                    <section class="group" aria-labelledby={`patterns-${area.key}`}>
-                      <h3 id={`patterns-${area.key}`}>{area.label}</h3>
-                      <ul class="entries is-plain">
-                        {area.items.map((p) => (
-                          <li class="entry">
-                            <div>
-                              <a href={url(`/patterns/${p.id}/`)}>{p.data.title}</a>
-                              <p>{p.data.summary}</p>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))}
-                </section>
-              )
-            }
             <section class="drawer-panel" id="contact" data-panel="contact" aria-labelledby="contact-title">
               <header class="drawer-head">
                 <h2 id="contact-title" tabindex="-1">Contact</h2>

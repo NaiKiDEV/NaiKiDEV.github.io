@@ -305,3 +305,9 @@
   height: auto;
   max-height: 100%;
 }
+
+.win-copy {
+  margin-left: auto;
+  flex: none;
+  padding-block: 0.1rem;
+}

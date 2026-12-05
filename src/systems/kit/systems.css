@@ -1,0 +1,706 @@
+@import "../../styles/site.css";
+
+.sys {
+  --scale-h: 5.6rem;
+  --dots: radial-gradient(circle, currentColor 1.15px, transparent 1.55px) 0 50% / 6px 6px repeat-x;
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+.sys :is(h1, h2, p, ol, table) {
+  margin: 0;
+}
+
+.sys-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+
+.sys.is-live .sys-canvas {
+  opacity: 1;
+}
+
+.sys.no-gl .sys-canvas {
+  display: none;
+}
+
+.sys-flat {
+  position: absolute;
+  inset: 6rem 2rem 10rem calc(var(--column) + 4rem);
+  display: none;
+  width: auto;
+  height: auto;
+}
+
+.sys.no-gl .sys-flat,
+html:not(.js) .sys-flat {
+  display: block;
+}
+
+.sys-flat-piece {
+  opacity: 0.06;
+  transition: opacity 400ms ease;
+}
+
+.sys-flat-piece :is(rect, circle) {
+  fill: var(--surface);
+  stroke: var(--text-soft);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.sys-flat-piece.is-external :is(rect, circle) {
+  stroke-dasharray: 5 4;
+}
+
+.sys-flat-piece.is-on {
+  opacity: 1;
+}
+
+.sys-flat-piece.is-hot :is(rect, circle) {
+  stroke: var(--error);
+}
+
+.sys-flat-wire {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.sys-flat-wire.is-dashed {
+  stroke-dasharray: 5 4;
+}
+
+.sys-flat-wire.is-on {
+  opacity: 1;
+}
+
+.sys-tags {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.sys-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 380ms ease;
+  will-change: transform;
+}
+
+.sys-tag.is-shown {
+  opacity: 1;
+}
+
+html:not(.js) .sys-tags {
+  display: none;
+}
+
+.js .sys:not(.is-live):not(.no-gl) .sys-tag {
+  opacity: 0;
+}
+
+.sys-tag-body {
+  display: grid;
+  gap: 2px;
+  transform: translate(-50%, calc(-100% - 6px));
+  text-shadow: var(--halo);
+}
+
+.sys-tag-name {
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 560;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sys-tag-reads {
+  display: grid;
+  gap: 1px;
+}
+
+.sys-tag-reads:empty {
+  display: none;
+}
+
+.sys-read {
+  --tone: var(--text-soft);
+  display: grid;
+  grid-template-columns: 3.4rem 3.75rem 2.9rem;
+  align-items: center;
+  column-gap: 0.35rem;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sys-read[hidden] {
+  display: none;
+}
+
+.sys-read[data-tone="hot"] {
+  --tone: var(--error);
+}
+
+.sys-read[data-tone="read"] {
+  --tone: var(--blue);
+}
+
+.sys-read[data-tone="upload"] {
+  --tone: var(--accent);
+}
+
+.sys-read[data-tone="job"] {
+  --tone: var(--violet);
+}
+
+.sys-read[data-tone="hit"] {
+  --tone: var(--teal);
+}
+
+.sys-read-k {
+  color: var(--muted);
+}
+
+.sys-read-v {
+  color: var(--tone);
+  text-align: right;
+}
+
+.sys-meter {
+  position: relative;
+  height: 6px;
+  color: rgb(236 232 223 / 0.16);
+  background: var(--dots);
+}
+
+.sys-meter[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.sys-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  color: var(--tone);
+  background: var(--dots);
+  clip-path: inset(0 calc((1 - var(--fill, 0)) * 100%) 0 0);
+  transition: clip-path 320ms ease;
+}
+
+.sys-lede,
+.sys-dock,
+.sys-scale {
+  position: absolute;
+  z-index: 4;
+  text-shadow: var(--halo);
+}
+
+.sys-lede::before,
+.sys-scale::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.sys-lede {
+  top: calc(var(--header-h) + 1.1rem);
+  left: var(--edge);
+  width: var(--column);
+}
+
+.sys-lede::before {
+  inset: -4rem -10rem -6rem calc(-1 * var(--edge));
+  background: radial-gradient(ellipse 72% 62% at 16% 42%, rgb(var(--scrim) / 0.86), rgb(var(--scrim) / 0.6) 50%, rgb(var(--scrim) / 0) 100%);
+}
+
+.sys h1 {
+  font-size: 1.5rem;
+  font-weight: 620;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+}
+
+.sys .sys-summary {
+  max-width: 32ch;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.sys-slot {
+  display: grid;
+  margin-top: 1.75rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--rule);
+}
+
+.sys-stage {
+  grid-area: 1 / 1;
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.3rem);
+  transition:
+    opacity 200ms ease,
+    transform 420ms var(--ease-out),
+    visibility 0s linear 200ms;
+}
+
+.sys-stage.is-shown {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 110ms, 110ms, 0s;
+}
+
+.sys-stage h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.sys-stage p {
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.sys-compare {
+  display: flex;
+  gap: 1.4rem;
+  height: 1.75rem;
+  margin-top: 0.2rem;
+  align-items: center;
+}
+
+.sys-variant {
+  position: relative;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.sys-variant::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 320ms var(--ease-out);
+}
+
+.sys-variant:hover {
+  color: var(--text);
+  text-decoration-color: var(--text-soft);
+}
+
+.sys-variant[aria-pressed="true"] {
+  color: var(--text);
+  text-decoration-color: transparent;
+}
+
+.sys-variant[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+
+.sys-variant.is-counting::after {
+  background: rgb(255 178 62 / 0.55);
+  height: 1px;
+  bottom: 0;
+  transform: scaleX(1);
+  transition: transform 6s linear;
+}
+
+.sys-variant:not(.is-counting):not([aria-pressed="true"])::after {
+  transition-duration: 0s;
+}
+
+.sys-dock {
+  left: var(--edge);
+  bottom: calc(var(--scale-h) + 1rem + env(safe-area-inset-bottom));
+  width: var(--column);
+}
+
+.sys-ledger {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.sys-ledger th,
+.sys-ledger td {
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+}
+
+.sys-ledger thead th {
+  padding-top: 0;
+  border-top: 0;
+  color: var(--muted);
+  font-size: 0.6875rem;
+}
+
+.sys-ledger thead th:first-child {
+  width: 42%;
+}
+
+.sys-ledger tbody th {
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sys-ledger tbody th::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 0.5rem 0.1rem 0;
+  border-radius: 50%;
+  background: var(--key, var(--text-soft));
+  vertical-align: middle;
+}
+
+.sys-ledger tr[data-paint="upload"] {
+  --key: var(--accent);
+}
+
+.sys-ledger tr[data-paint="read"] {
+  --key: var(--blue);
+}
+
+.sys-ledger td {
+  color: var(--text);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color 200ms ease;
+}
+
+.sys-ledger td.is-hot {
+  color: var(--error);
+}
+
+.sys-scale {
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 0;
+  height: calc(var(--scale-h) + env(safe-area-inset-bottom));
+}
+
+.sys-scale::before {
+  inset: -5rem calc(-1 * var(--edge)) 0;
+  background: linear-gradient(to top, rgb(var(--scrim) / 0.92), rgb(var(--scrim) / 0.65) 45%, rgb(var(--scrim) / 0));
+}
+
+.sys-ruler {
+  position: absolute;
+  top: 1.55rem;
+  left: 0;
+  right: 0;
+  height: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.sys-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: rgb(236 232 223 / 0.3);
+}
+
+.sys-tick.is-major {
+  height: 9px;
+  background: rgb(236 232 223 / 0.45);
+}
+
+.sys-tick.is-stop {
+  height: 14px;
+  background: var(--text-soft);
+}
+
+.sys-unit {
+  position: absolute;
+  top: 0.35rem;
+  right: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.sys-stops {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.sys-stops li {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.sys-stop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 1.25rem 1.6rem auto;
+  justify-items: center;
+  width: 9rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  transform: translateX(-50%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sys-stop-n {
+  grid-row: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  transition: color 160ms ease;
+}
+
+.sys-stop-name {
+  grid-row: 3;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.sys-stop:hover {
+  color: var(--text);
+}
+
+.sys-stop:hover .sys-stop-name {
+  text-decoration-color: var(--text-soft);
+}
+
+.sys-stop.is-current {
+  color: var(--text);
+}
+
+.sys-stop.is-current .sys-stop-name {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.sys-range {
+  position: absolute;
+  z-index: 2;
+  top: 1.1rem;
+  left: calc(var(--first) - 14px);
+  width: calc(var(--span) + 28px);
+  height: 1.5rem;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  appearance: none;
+  background: none;
+}
+
+.sys-range::-webkit-slider-thumb {
+  width: 28px;
+  height: 24px;
+  appearance: none;
+}
+
+.sys-range::-moz-range-thumb {
+  width: 28px;
+  height: 24px;
+  border: 0;
+}
+
+.sys-track {
+  position: absolute;
+  top: 1.15rem;
+  left: var(--first);
+  width: var(--span);
+  height: 1.5rem;
+  pointer-events: none;
+}
+
+.sys-cursor {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--stop) / var(--stops) * 100%));
+  transition: transform 460ms var(--ease-out);
+}
+
+.sys-cursor::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--accent);
+}
+
+.sys-cursor::after {
+  content: "";
+  position: absolute;
+  top: calc(0.4rem - 3.5px);
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sys-range:focus-visible + .sys-track .sys-cursor::before {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+}
+
+@media (max-width: 820px) {
+  .sys {
+    --scale-h: 3.4rem;
+  }
+
+  .sys-lede {
+    right: var(--edge);
+    width: auto;
+    top: calc(var(--header-h) + 0.6rem);
+  }
+
+  .sys-lede::before {
+    inset: -4rem calc(-1 * var(--edge)) -3rem;
+    background: linear-gradient(rgb(var(--scrim) / 0.9), rgb(var(--scrim) / 0.75) 70%, rgb(var(--scrim) / 0));
+  }
+
+  .sys h1 {
+    font-size: 1.25rem;
+  }
+
+  .sys .sys-summary {
+    display: none;
+  }
+
+  .sys-slot {
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+  }
+
+  .sys-stage {
+    gap: 0.35rem;
+  }
+
+  .sys-stage h2 {
+    font-size: 0.875rem;
+  }
+
+  .sys-stage p {
+    font-size: 0.8125rem;
+    line-height: 1.5;
+  }
+
+  .sys-compare {
+    height: 1.5rem;
+    margin-top: 0;
+  }
+
+  .sys-dock {
+    right: var(--edge);
+    width: auto;
+    bottom: calc(var(--scale-h) + 0.4rem + env(safe-area-inset-bottom));
+  }
+
+  .sys-ledger th,
+  .sys-ledger td {
+    padding: 0.2rem 0;
+  }
+
+  .sys-ledger tbody th {
+    font-size: 0.75rem;
+  }
+
+  .sys-stop-name {
+    display: none;
+  }
+
+  .sys-stop {
+    width: 4rem;
+  }
+
+  .sys-flat {
+    inset: 22rem 0.5rem 12rem;
+  }
+
+  .sys-tag-name {
+    font-size: 10px;
+  }
+
+  .sys-read {
+    grid-template-columns: 2.25rem 2.6rem;
+    column-gap: 0.3rem;
+    font-size: 9px;
+  }
+
+  .sys-read-k,
+  .sys-read + .sys-read {
+    display: none;
+  }
+}

@@ -1,0 +1,101 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { API, MODES, NOTES, SPAN, TRIGGERS, type Run } from "./data";
+import loadSource from "./load.ts?raw";
+import "./sheet.css";
+
+const at = (t: number): string => `${(t / SPAN) * 100}%`;
+const width = (a: number, b: number): string => `${((b - a) / SPAN) * 100}%`;
+
+const pack = (runs: readonly Run[]): { run: Run; row: number }[] => {
+  const ends: number[] = [];
+  return runs.map((run) => {
+    const free = ends.findIndex((end) => end <= TRIGGERS[run.trigger - 1]!);
+    const row = free === -1 ? ends.length : free;
+    ends[row] = run.end;
+    return { run, row };
+  });
+};
+---
+
+<section class="modes" aria-labelledby="modes-title">
+  <div class="modes-head">
+    <h2 id="modes-title">Three clicks, four rules</h2>
+  </div>
+  <div class="modes-chart">
+    <div class="mode mode-axis" aria-hidden="true">
+      <span></span>
+      <ol class="mode-track triggers">
+        {TRIGGERS.map((t, i) => <li style={`left: ${at(t)};`}>{i + 1}</li>)}
+      </ol>
+      <span class="mode-for-title">For</span>
+    </div>
+    {
+      MODES.map((mode) => {
+        const packed = pack(mode.runs);
+        const rows = Math.max(...packed.map((p) => p.row)) + 1 + (mode.ignored.length > 0 ? 1 : 0);
+        return (
+          <div class="mode" data-mode={mode.id}>
+            <p class="mode-name">
+              <code>{mode.id}</code>
+              <span>{mode.rule}</span>
+            </p>
+            <ol class="mode-track runs" style={`--rows: ${rows};`} aria-label={`${mode.id}: runs`}>
+              {packed.map(({ run, row }) => {
+                const fired = TRIGGERS[run.trigger - 1] ?? run.start;
+                return (
+                  <li class="run" data-outcome={run.outcome} style={`--row: ${row};`}>
+                    {run.start > fired && <span class="run-wait" style={`left: ${at(fired)}; width: ${width(fired, run.start)};`} />}
+                    <span class="run-bar" style={`left: ${at(run.start)}; width: ${width(run.start, run.end)};`}>
+                      <span class="run-label">
+                        {run.trigger}
+                        {run.outcome === "aborted" ? " aborted" : ""}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+              {mode.ignored.map((i) => (
+                <li class="ignored" style={`left: ${at(TRIGGERS[i] ?? 0)};`}>
+                  {i + 1} ignored
+                </li>
+              ))}
+            </ol>
+            <p class="mode-for">{mode.for}</p>
+          </div>
+        );
+      })
+    }
+  </div>
+</section>
+
+<div class="cancel-cols">
+  <section class="api" aria-labelledby="api-title">
+    <h2 id="api-title" class="col-title">AbortSignal</h2>
+    <dl>
+      {
+        API.map((a) => (
+          <div class="api-row">
+            <dt>
+              <code>{a.call}</code>
+            </dt>
+            <dd>{a.note}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="pattern" aria-labelledby="pattern-title">
+    <h2 id="pattern-title" class="col-title">A caller's signal and a timeout</h2>
+    <div class="code-block">
+      <Code code={loadSource.trimEnd()} lang="ts" theme="github-dark-dimmed" />
+      <CopyButton />
+    </div>
+    <p class="pattern-note">The caller giving up returns quietly. A timeout still reaches the caller as a TimeoutError.</p>
+    <ul class="notes">
+      {NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+</div>

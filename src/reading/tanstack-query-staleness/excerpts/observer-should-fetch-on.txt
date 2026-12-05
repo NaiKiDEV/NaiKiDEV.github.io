@@ -1,0 +1,17 @@
+function shouldFetchOn(
+  query: Query<any, any, any, any>,
+  options: QueryObserverOptions<any, any, any, any, any>,
+  field: (typeof options)['refetchOnMount'] &
+    (typeof options)['refetchOnWindowFocus'] &
+    (typeof options)['refetchOnReconnect'],
+) {
+  if (
+    resolveQueryValue(options.enabled, query) !== false &&
+    resolveQueryValue(options.staleTime, query) !== 'static'
+  ) {
+    const value = resolveQueryValue(field, query)
+
+    return value === 'always' || (value !== false && isStale(query, options))
+  }
+  return false
+}

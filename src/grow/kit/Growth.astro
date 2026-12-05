@@ -1,0 +1,33 @@
+---
+import type { Stage } from "./stages";
+
+interface Props {
+  stages: readonly Stage[];
+}
+
+const { stages } = Astro.props;
+const most = Math.max(...stages.map((s) => s.lines));
+---
+
+<div class="gr-growth">
+  <p class="gr-growth-head" aria-hidden="true">lines</p>
+  <ol>
+    {
+      stages.map((stage) => (
+        <li data-n={stage.n} aria-current={stage.n === 1 ? "step" : undefined}>
+          <a href={`#stage-${stage.n}`} aria-label={`${stage.n}. ${stage.title}, ${stage.lines} lines`}>
+            <span class="gr-growth-n">{stage.n}</span>
+            <span class="gr-growth-bar" style={`--t: ${(stage.lines / most).toFixed(3)};`}>
+              {stage.tree
+                .filter((f) => f.status !== "removed")
+                .map((f) => (
+                  <span data-status={f.status} style={`--w: ${(f.lines / stage.lines).toFixed(3)};`} title={f.name} />
+                ))}
+            </span>
+            <span class="gr-growth-lines">{stage.lines}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ol>
+</div>

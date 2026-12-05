@@ -17,9 +17,7 @@ html.article-root {
 }
 
 .article-root body {
-  background:
-    radial-gradient(ellipse 60rem 36rem at 70% 0, rgb(var(--lamp) / 0.05), transparent 70%) fixed,
-    var(--bg);
+  position: relative;
 }
 
 .article-root ::selection {
@@ -28,6 +26,8 @@ html.article-root {
 }
 
 .read {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, var(--read-measure)) minmax(0, 44rem);
   justify-content: space-between;

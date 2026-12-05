@@ -1,8 +1,5 @@
 :root {
   --measure: 40rem;
-  --lamp: 255 214 160;
-  --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M55.5 60h9M60 55.5v9' stroke='%23ece8df' stroke-width='1'/%3E%3C/svg%3E");
-  --dot: radial-gradient(circle at center, rgb(236 232 223 / 0.2) 0.6px, transparent 1.1px);
 }
 
 html {
@@ -22,35 +19,6 @@ html {
   position: relative;
   min-height: 100svh;
   overflow-x: clip;
-}
-
-.board {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.board::before,
-.board::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.board::before {
-  background-image: var(--mark);
-  background-position: center -60px;
-  opacity: 0.1;
-}
-
-.board::after {
-  height: min(60rem, 100%);
-  background:
-    radial-gradient(ellipse 50rem 28rem at 50% 0, rgb(var(--lamp) / 0.07), rgb(var(--lamp) / 0.022) 55%, transparent 80%),
-    var(--dot) 0 0 / 4px 4px;
-  -webkit-mask-image: radial-gradient(ellipse 56rem 30rem at 50% 0, #000, rgb(0 0 0 / 0.35) 40%, transparent 80%);
-  mask-image: radial-gradient(ellipse 56rem 30rem at 50% 0, #000, rgb(0 0 0 / 0.35) 40%, transparent 80%);
 }
 
 .page {
@@ -203,9 +171,39 @@ html {
   font-size: 0.86em;
 }
 
-.prose > pre,
-.prose .pitfall-body > pre {
+.prose > .code-block,
+.prose .pitfall-body > .code-block {
+  position: relative;
   margin: 1.4rem 0 1.6rem;
+}
+
+.prose .pitfall-body > .code-block {
+  margin-block: 0.9rem 1rem;
+}
+
+.prose .pitfall-body > .code-block:last-child {
+  margin-bottom: 0;
+}
+
+.code-block > .copy {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+}
+
+@media (hover: hover) {
+  .code-block > .copy:not([data-state]) {
+    opacity: 0;
+  }
+
+  .code-block:hover > .copy,
+  .code-block > .copy:focus-visible {
+    opacity: 1;
+  }
+}
+
+.code-block > pre {
+  margin: 0;
   padding: 0.95rem 1.1rem;
   border-radius: 3px;
   background: rgb(var(--scrim) / 0.72) !important;
@@ -220,16 +218,7 @@ html {
   tab-size: 2;
 }
 
-.prose .pitfall-body > pre {
-  margin-block: 0.9rem 1rem;
-}
-
-.prose .pitfall-body > pre:last-child {
-  margin-bottom: 0;
-}
-
-.prose > pre code,
-.prose .pitfall-body > pre code {
+.code-block > pre code {
   font-family: inherit;
 }
 
@@ -262,13 +251,11 @@ html {
     font-size: 1rem;
   }
 
-  .board::after {
-    -webkit-mask-image: radial-gradient(ellipse 30rem 16rem at 50% 0, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.2) 45%, transparent 85%);
-    mask-image: radial-gradient(ellipse 30rem 16rem at 50% 0, rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.2) 45%, transparent 85%);
+  .prose > .code-block {
+    margin-inline: calc(-1 * var(--edge));
   }
 
-  .prose > pre {
-    margin-inline: calc(-1 * var(--edge));
+  .prose > .code-block > pre {
     padding-inline: var(--edge);
     border-radius: 0;
   }

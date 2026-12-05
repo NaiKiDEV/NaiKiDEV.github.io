@@ -1,0 +1,43 @@
+---
+import "@fontsource-variable/ibm-plex-sans/index.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "../../styles/site.css";
+import "./tradeoff.css";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
+import { url } from "../../lib/url";
+import { SITE } from "../../data/site";
+
+interface Props {
+  title: string;
+  summary: string;
+}
+
+const { title, summary } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <SceneHead title={title} description={summary} type="article" />
+  </head>
+  <body class="tk">
+    <Board />
+    <SceneHeader current="library" />
+    <main class="tk-page">
+      <header class="tk-head">
+        <h1>{title}</h1>
+        <div class="tk-lede">
+          <slot name="lede" />
+        </div>
+      </header>
+      <slot />
+      <footer class="tk-end">
+        <a href={url("/library/")}>Library</a>
+        <a href={url("/")}>{SITE.name}</a>
+      </footer>
+    </main>
+  </body>
+</html>

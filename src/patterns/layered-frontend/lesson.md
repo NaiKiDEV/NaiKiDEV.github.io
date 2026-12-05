@@ -2,6 +2,7 @@
 title: "Layers in a frontend"
 summary: "Splitting a frontend into presentation, business logic and services, and how a click travels through them."
 area: "frontend"
+topics: [structure, state]
 order: 1
 intro: "This is how I split a frontend once it grows past a few screens. Components show things, plain TypeScript decides things, and a thin layer talks to the server. Calls only go one way, down. The example is a small cart with three products, a stock limit and a server that has its own field names."
 parts:

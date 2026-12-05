@@ -1,0 +1,95 @@
+---
+import CopyButton from "../../components/CopyButton.astro";
+import { CHECKS, DIRECTIVES, HEADER, LANES, NOTES, RECIPES, TICKS } from "./data";
+import "./sheet.css";
+---
+
+<section class="life" aria-labelledby="life-title">
+  <div class="life-head">
+    <h2 id="life-title">One response, one header</h2>
+    <p class="life-header">
+      {HEADER.map((part) => <span data-tone={part.tone}>{part.text}</span>)}
+    </p>
+  </div>
+  <div class="life-chart">
+    {
+      LANES.map((lane) => (
+        <div class="lane">
+          <p class="lane-title">{lane.title}</p>
+          <ol class="lane-track">
+            {lane.segments.map((s) => (
+              <li class="seg" data-tone={s.tone} style={`--from: ${s.from}; --to: ${s.to};`}>
+                <span>{s.label}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))
+    }
+    <ol class="ticks" aria-hidden="true">
+      {TICKS.map((t) => <li style={`--at: ${t.at};`}>{t.label}</li>)}
+    </ol>
+  </div>
+</section>
+
+<div class="cache-cols">
+  <section class="directives" aria-labelledby="directives-title">
+    <h2 id="directives-title" class="col-title">Directives</h2>
+    {
+      DIRECTIVES.map((group) => (
+        <div class="dir-group">
+          <h3>{group.title}</h3>
+          <dl>
+            {group.directives.map((d) => (
+              <div class="dir">
+                <dt>
+                  <code data-tone={d.tone}>{d.name}</code>
+                </dt>
+                <dd>{d.note}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))
+    }
+  </section>
+
+  <section class="recipes" aria-labelledby="recipes-title">
+    <h2 id="recipes-title" class="col-title">What I send</h2>
+    <ul>
+      {
+        RECIPES.map((r) => (
+          <li class="recipe">
+            <p class="recipe-when">{r.when}</p>
+            <div class="code-block">
+              <pre><code>{r.header.map((part) => <span data-tone={part.tone}>{part.text}</span>)}</code></pre>
+              <CopyButton label="Copy header" />
+            </div>
+            {r.extra && <p class="recipe-extra">{r.extra}</p>}
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+
+  <section class="checks" aria-labelledby="checks-title">
+    <h2 id="checks-title" class="col-title">The check</h2>
+    {
+      CHECKS.map((c) => (
+        <div class="exchange">
+          <p class="ex-side ex-ask">
+            <span class="ex-who">Cache</span>
+            {c.ask.map((line) => <code>{line}</code>)}
+          </p>
+          <p class="ex-side ex-answer">
+            <span class="ex-who">Origin</span>
+            {c.answer.map((line) => <code>{line}</code>)}
+          </p>
+        </div>
+      ))
+    }
+    <ul class="notes">
+      {NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+</div>

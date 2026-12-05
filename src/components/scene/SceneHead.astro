@@ -25,7 +25,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 <link rel="preload" href={plexSans} as="font" type="font/woff2" crossorigin />
 <link rel="canonical" href={canonical} />
 <link rel="icon" href={url("/favicon.svg")} type="image/svg+xml" />
-<link rel="alternate" type="application/rss+xml" title={`${SITE.name}: writing`} href={url("/rss.xml")} />
 <meta property="og:type" content={type} />
 <meta property="og:title" content={fullTitle} />
 <meta property="og:description" content={description} />

@@ -1,0 +1,25 @@
+---
+interface Props {
+  from?: "left" | "right";
+  width?: number;
+  height?: number;
+  step?: number;
+  start?: number;
+  end?: number;
+}
+
+const { from = "left", width = 320, height = 56, step = 5, start = 0.46, end = 0.12 } = Astro.props;
+const dots: { x: number; y: number; r: number }[] = [];
+for (let row = 0, y = step / 2; y < height; row++, y += step * 0.866) {
+  for (let x = (row % 2) * (step / 2); x < width; x += step) {
+    const along = from === "left" ? x / width : 1 - x / width;
+    const r = step * (end + (start - end) * (1 - along) ** 1.6);
+    dots.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: Math.round(r * 100) / 100 });
+  }
+}
+const ratio = from === "left" ? "xMinYMid slice" : "xMaxYMid slice";
+---
+
+<svg class="ramp" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio={ratio} aria-hidden="true" focusable="false">
+  {dots.map((d) => <circle cx={d.x} cy={d.y} r={d.r} />)}
+</svg>

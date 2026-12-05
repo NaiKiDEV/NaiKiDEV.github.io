@@ -1,0 +1,15 @@
+.lu [data-option="short"] {
+  --o: var(--blue);
+}
+
+.lu [data-option="long"] {
+  --o: var(--teal);
+}
+
+.lu [data-option="sse"] {
+  --o: var(--violet);
+}
+
+.lu [data-option="ws"] {
+  --o: var(--rose);
+}

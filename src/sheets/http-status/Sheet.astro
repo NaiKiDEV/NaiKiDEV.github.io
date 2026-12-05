@@ -1,0 +1,110 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { FIELDS, GROUPS, PROBLEM, QUESTIONS, RETRY_LABEL, type Group } from "./data";
+import "./sheet.css";
+
+const byId = (id: Group["id"]): Group => {
+  const group = GROUPS.find((g) => g.id === id);
+  if (!group) throw new Error(`Missing status group ${id}`);
+  return group;
+};
+const columns: readonly (readonly Group[])[] = [[byId("2xx"), byId("3xx")], [byId("4xx")], [byId("5xx")]];
+const problem = JSON.stringify(PROBLEM, null, 2);
+---
+
+  <div class="sheet-codes">
+    {
+      columns.map((column, i) => (
+        <div class:list={["sheet-col", `sheet-col-${i + 1}`]}>
+          {column.map((group) => (
+            <section class="group" data-class={group.id} aria-labelledby={`g-${group.id}`}>
+              <h2 id={`g-${group.id}`}>
+                <span class="group-id">{group.id}</span>
+                <span class="group-title">{group.title}</span>
+              </h2>
+              <ul>
+                {group.statuses.map((s) => (
+                  <li class="status" data-code={s.code}>
+                    <span class="status-code">{s.code}</span>
+                    <span class="status-name">{s.name}</span>
+                    {RETRY_LABEL[s.retry] && <span class:list={["status-retry", `is-${s.retry}`]}>{RETRY_LABEL[s.retry]}</span>}
+                    <span class="status-when">{s.when}</span>
+                    {s.send && (
+                      <span class="status-send">
+                        with <code>{s.send}</code>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {i === 2 && (
+            <section class="flow" aria-labelledby="flow-title">
+              <h2 id="flow-title">Which 4xx</h2>
+              <ol>
+                {QUESTIONS.map((q) => (
+                  <li class="flow-step" data-codes={q.codes.join(" ")} tabindex="0">
+                    <span class="flow-ask">{q.ask}</span>
+                    <span class="flow-no">
+                      <span class="flow-if">no</span>
+                      <span class="flow-answer">{q.answer}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <p class="flow-end">
+                All yes: <span>2xx</span>
+              </p>
+            </section>
+          )}
+        </div>
+      ))
+    }
+  </div>
+
+  <section class="anatomy" aria-labelledby="anatomy-title">
+    <div class="anatomy-head">
+      <h2 id="anatomy-title">Problem details</h2>
+      <p>
+        <a href="https://www.rfc-editor.org/rfc/rfc9457">RFC 9457</a>, sent as <code>application/problem+json</code> with every 4xx and 5xx.
+      </p>
+    </div>
+    <div class="anatomy-body">
+      <div class="code-block">
+        <Code code={problem} lang="json" theme="github-dark-dimmed" />
+        <CopyButton />
+      </div>
+      <dl class="fields">
+        {
+          FIELDS.map((f) => (
+            <div class="field" data-field={f.name}>
+              <dt>
+                <code>{f.name}</code>
+              </dt>
+              <dd>{f.note}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+
+<script>
+  const sheet = document.querySelector<HTMLElement>('[data-sheet="http-status"]');
+  if (sheet) {
+    const rows = Array.from(sheet.querySelectorAll<HTMLElement>(".status"));
+    const light = (codes: string | null) => {
+      const lit = new Set(codes ? codes.split(" ") : []);
+      sheet.classList.toggle("is-tracing", lit.size > 0);
+      for (const row of rows) row.classList.toggle("is-lit", lit.has(row.dataset.code ?? ""));
+    };
+    for (const step of sheet.querySelectorAll<HTMLElement>(".flow-step")) {
+      step.addEventListener("pointerenter", () => light(step.dataset.codes ?? null));
+      step.addEventListener("pointerleave", () => light(null));
+      step.addEventListener("focus", () => light(step.dataset.codes ?? null));
+      step.addEventListener("blur", () => light(null));
+    }
+  }
+</script>

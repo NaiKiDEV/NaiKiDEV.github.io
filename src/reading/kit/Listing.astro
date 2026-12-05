@@ -1,0 +1,28 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { numberedLines } from "./lines";
+import { permalink, type Excerpt, type Source } from "./source";
+
+interface Props {
+  source: Source;
+  excerpt: Excerpt;
+}
+
+const { source, excerpt } = Astro.props;
+const href = permalink(source, excerpt);
+---
+
+<figure class="rd-listing" id={excerpt.id}>
+  <figcaption>
+    <a href={href} class="rd-listing-link">
+      <span class="rd-listing-path">{source.root}/</span><span class="rd-listing-file">{excerpt.file}</span>
+      <span class="rd-leader" aria-hidden="true"></span>
+      <span class="rd-listing-range">L{excerpt.start}–{excerpt.end}</span>
+    </a>
+  </figcaption>
+  <div class="code-block rd-code">
+    <Code code={excerpt.code.trimEnd()} lang="ts" theme="github-dark-dimmed" transformers={[numberedLines(excerpt.file, excerpt.start)]} />
+    <CopyButton />
+  </div>
+</figure>

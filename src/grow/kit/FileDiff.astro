@@ -1,0 +1,48 @@
+---
+import type { AstroUserConfig } from "astro";
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import type { ShownFile } from "./stages";
+
+type ShikiTransformer = NonNullable<NonNullable<NonNullable<AstroUserConfig["markdown"]>["shikiConfig"]>["transformers"]>[number];
+
+interface Props {
+  file: ShownFile;
+  stage: number;
+}
+
+const { file, stage } = Astro.props;
+
+const marks: ShikiTransformer = {
+  name: "grow-diff",
+  line(node, n) {
+    const line = file.diff[n - 1];
+    if (!line) return;
+    node.properties["data-k"] = line.kind;
+    if (line.kind === "fold") node.children = [{ type: "text", value: `${line.folded ?? 0} lines` }];
+  },
+};
+
+const text = file.diff.map((l) => l.text).join("\n");
+const lang = file.name.endsWith(".tsx") ? "tsx" : "ts";
+const tag = { base: "", new: "new", moved: `from ${file.from ?? ""}`, edited: "edited", same: "", removed: "removed" }[file.status];
+---
+
+<figure class="gr-file" data-status={file.status} data-source={file.code}>
+  <figcaption class="gr-file-head">
+    <span class="gr-file-name">{file.name}</span>
+    <span class="gr-file-tag">{tag}</span>
+    {
+      file.status === "edited" && (
+        <span class="gr-file-count" aria-label={`${file.added} lines added, ${file.removed} removed`}>
+          <span class="gr-plus">+{file.added}</span>
+          <span class="gr-minus">-{file.removed}</span>
+        </span>
+      )
+    }
+    <CopyButton class="gr-copy" label={`Copy ${file.name} at stage ${stage}`} />
+  </figcaption>
+  <div class="gr-code">
+    <Code code={text} lang={lang} theme="github-dark-dimmed" transformers={[marks]} />
+  </div>
+</figure>

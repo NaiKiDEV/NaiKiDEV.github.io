@@ -1,0 +1,96 @@
+---
+import type { FormatId } from "../../lib/library";
+
+interface Props {
+  format: FormatId;
+  size?: "small" | "medium" | "large";
+}
+
+const { format, size = "large" } = Astro.props;
+---
+
+<svg class:list={["mark", `mark-${size}`]} viewBox="0 0 56 40" aria-hidden="true" data-format={format}>
+  {
+    format === "post" && (
+      <g>
+        <rect x="14.5" y="2.5" width="27" height="35" rx="1" class="mark-paper" />
+        <path d="M19 9h18M19 12.5h14M19 16h18" />
+        <rect x="19.5" y="20.5" width="17" height="8" class="mark-fill" />
+        <path d="M19 32.5h12" />
+      </g>
+    )
+  }
+  {
+    format === "lesson" && (
+      <g>
+        <rect x="6.5" y="4.5" width="28" height="20" rx="1.5" class="mark-paper" />
+        <path d="M6.5 8.5h28" />
+        <rect x="21.5" y="15.5" width="28" height="20" rx="1.5" class="mark-paper" />
+        <path d="M21.5 19.5h28M26 24h12M26 27.5h17M26 31h9" />
+        <circle cx="9.5" cy="6.5" r="0.6" class="mark-fill" />
+        <circle cx="24.5" cy="17.5" r="0.6" class="mark-fill" />
+      </g>
+    )
+  }
+  {
+    format === "grow" && (
+      <g>
+        <path d="M4 35.5h48" class="mark-rail" />
+        <rect x="6.5" y="27.5" width="10" height="8" rx="1" class="mark-paper" />
+        <rect x="21.5" y="27.5" width="10" height="8" rx="1" class="mark-paper" />
+        <rect x="21.5" y="17.5" width="10" height="8" rx="1" class="mark-paper" />
+        <rect x="36.5" y="27.5" width="10" height="8" rx="1" class="mark-paper" />
+        <rect x="36.5" y="17.5" width="10" height="8" rx="1" class="mark-paper" />
+        <rect x="36.5" y="7.5" width="10" height="8" rx="1" class="mark-fill" />
+        <path d="M17 13l3-3M32 4l3-3" class="mark-rail" />
+      </g>
+    )
+  }
+  {
+    format === "system" && (
+      <g>
+        <rect x="4.5" y="15.5" width="11" height="9" rx="1" class="mark-paper" />
+        <rect x="22.5" y="6.5" width="12" height="10" rx="1" class="mark-paper" />
+        <rect x="22.5" y="23.5" width="12" height="10" rx="1" class="mark-paper" />
+        <ellipse cx="46" cy="14" rx="6" ry="2.2" class="mark-paper" />
+        <path d="M40 14v10c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2V14" />
+        <path d="M15.5 20l7-8.5M15.5 20l7 8.5M34.5 11.5l5.5 4M34.5 28.5l5.5-4" class="mark-rail" />
+        <rect x="25.5" y="11" width="6" height="2" class="mark-fill" />
+      </g>
+    )
+  }
+  {
+    format === "tradeoff" && (
+      <g>
+        <path d="M4 8.5h48M4 17h48M4 25.5h48M4 34h48" class="mark-rail" />
+        <path d="M9 5.5l5 6M19 5.5l5 6M29 5.5l5 6M39 5.5l5 6" />
+        <rect x="8.5" y="14.5" width="30" height="5" class="mark-fill" />
+        <path d="M10 23l9 5M30 23l9 5" />
+        <circle cx="12" cy="34" r="1.2" class="mark-fill" />
+        <circle cx="27" cy="34" r="1.2" class="mark-fill" />
+        <circle cx="44" cy="34" r="1.2" class="mark-fill" />
+      </g>
+    )
+  }
+  {
+    format === "reading" && (
+      <g>
+        <rect x="8.5" y="4.5" width="39" height="31" rx="1.5" class="mark-paper" />
+        <path d="M14 10.5h4M14 15.5h4M14 20.5h4M14 25.5h4M14 30.5h4" class="mark-rail" />
+        <path d="M22 10.5h16M24 15.5h18M24 25.5h12M22 30.5h8" />
+        <rect x="21.5" y="18.5" width="23" height="4" class="mark-fill" />
+      </g>
+    )
+  }
+  {
+    format === "sheet" && (
+      <g>
+        <path d="M10.5 3.5h29l6 6v27h-35z" class="mark-paper" />
+        <path d="M39.5 3.5v6h6" />
+        <path d="M15 12h9M15 16h9M15 20h9M15 24h9M15 28h9M28.5 12v20" />
+        <path d="M32 12h9M32 16h6M32 20h9" />
+        <rect x="31.5" y="24.5" width="9" height="7" class="mark-fill" />
+      </g>
+    )
+  }
+</svg>

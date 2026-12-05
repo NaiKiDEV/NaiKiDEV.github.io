@@ -1,0 +1,22 @@
+onFocus(): void {
+  const observer = this.observers.find((x) => x.shouldFetchOnWindowFocus())
+
+  observer?.refetch({ cancelRefetch: false })
+
+  // Continue fetch if currently paused
+  this.#retryer?.continue()
+}
+
+/**
+ * Refetches the query when the app reconnects, if an observer wants that, and continues a paused
+ * fetch.
+ * @internal
+ */
+onOnline(): void {
+  const observer = this.observers.find((x) => x.shouldFetchOnReconnect())
+
+  observer?.refetch({ cancelRefetch: false })
+
+  // Continue fetch if currently paused
+  this.#retryer?.continue()
+}

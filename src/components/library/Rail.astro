@@ -1,0 +1,50 @@
+---
+import FormatMark from "./FormatMark.astro";
+import Ramp from "./Ramp.astro";
+import type { Entry, Format, Topic } from "../../lib/library";
+
+interface Props {
+  groups: readonly { format: Format; entries: readonly Entry[] }[];
+  topics: readonly { topic: Topic; count: number }[];
+  topicsTitle: string;
+}
+
+const { groups, topics, topicsTitle } = Astro.props;
+---
+
+<aside class="library-rail" aria-label="Library">
+  <slot />
+  <nav class="rail-block" aria-labelledby="rail-formats">
+    <h2 id="rail-formats">Formats</h2>
+    <ul class="rail-formats">
+      {
+        groups.map(({ format, entries }) => (
+          <li data-format={format.id}>
+            <a class="rail-item rail-format" href={`#${format.id}s`}>
+              <Ramp from="left" step={5} start={0.44} end={0.12} />
+              <FormatMark format={format.id} size="medium" />
+              <span class="rail-label">{format.plural}</span>
+              <span class="rail-count">{entries.length}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+  <nav class="rail-block" aria-labelledby="rail-topics">
+    <h2 id="rail-topics">{topicsTitle}</h2>
+    <ul class="rail-topics">
+      {
+        topics.map(({ topic, count }) => (
+          <li>
+            <a class="rail-item rail-topic" href={topic.href}>
+              <Ramp from="left" step={4} start={0.4} end={0.1} height={40} />
+              <span class="rail-label">{topic.title}</span>
+              <span class="rail-count">{count}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </nav>
+</aside>

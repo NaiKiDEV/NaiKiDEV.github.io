@@ -2,6 +2,7 @@
 title: "Commands and events"
 summary: "Changing state only through queued commands, and letting stores react to each other's events."
 area: "frontend"
+topics: [state, structure, async]
 order: 3
 intro: "This is the setup I use once several pieces of state have to react to the same change. State only changes through commands, and stores tell each other what happened through events. The example is the same small shop, split into three stores: the cart, stock that lives on a server, and notices for the messages that pop up. The Timeline window records everything they do."
 windows: [preview, editor, panel, calls]

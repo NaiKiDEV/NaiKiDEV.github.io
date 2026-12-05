@@ -6,15 +6,17 @@ import "../styles/site.css";
 import "../styles/reading.css";
 import SceneHead from "../components/scene/SceneHead.astro";
 import SceneHeader from "../components/scene/SceneHeader.astro";
+import Board from "../components/Board.astro";
 
 interface Props {
   title?: string;
   description?: string;
   type?: "website" | "article";
-  current?: "writing";
+  current?: "library";
+  pageClass?: string;
 }
 
-const { title, description, type, current } = Astro.props;
+const { title, description, type, current, pageClass } = Astro.props;
 ---
 
 <!doctype html>
@@ -23,10 +25,16 @@ const { title, description, type, current } = Astro.props;
     <SceneHead title={title} description={description} type={type} />
   </head>
   <body class="reading">
-    <div class="board" aria-hidden="true"></div>
+    <Board />
     <SceneHeader current={current} />
-    <main class="page">
+    <main class:list={["page", pageClass]}>
       <slot />
     </main>
   </body>
 </html>
+
+<script>
+  import { bindCodeBlocks } from "../lib/copy";
+
+  bindCodeBlocks();
+</script>

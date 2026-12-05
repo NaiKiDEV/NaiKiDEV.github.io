@@ -1,0 +1,14 @@
+---
+interface Props {
+  id: string;
+  title: string;
+  mine?: boolean;
+}
+
+const { id, title, mine = false } = Astro.props;
+---
+
+<section class:list={["rd-part", { "is-mine": mine }]} aria-labelledby={id}>
+  <h2 id={id}>{title}</h2>
+  <slot />
+</section>

@@ -1,0 +1,25 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+
+interface Props {
+  code: string;
+  file: string;
+}
+
+const { code, file } = Astro.props;
+---
+
+<div class="tk-source">
+  <p class="tk-file">{file}</p>
+  <div class="code-block">
+    <Code code={code.trimEnd()} lang="ts" theme="github-dark-dimmed" />
+    <CopyButton />
+  </div>
+</div>
+
+<script>
+  import { bindCodeBlocks } from "../../lib/copy";
+
+  bindCodeBlocks();
+</script>

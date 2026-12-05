@@ -1,0 +1,16 @@
+isStaleByTime(staleTime: StaleTime = 0): boolean {
+  // no data is always stale
+  if (this.state.data === undefined) {
+    return true
+  }
+  // static is never stale
+  if (staleTime === 'static') {
+    return false
+  }
+  // if the query is invalidated, it is stale
+  if (this.state.isInvalidated) {
+    return true
+  }
+
+  return !timeUntilStale(this.state.dataUpdatedAt, staleTime)
+}

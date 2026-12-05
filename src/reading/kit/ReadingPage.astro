@@ -1,0 +1,83 @@
+---
+import "@fontsource-variable/ibm-plex-sans/index.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "../../styles/site.css";
+import "./reading.css";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import { url } from "../../lib/url";
+import { SITE } from "../../data/site";
+import { commitUrl, licenseUrl, treeAtTag, type Source } from "./source";
+
+interface Props {
+  title: string;
+  summary: string;
+  source: Source;
+}
+
+const { title, summary, source } = Astro.props;
+const plate = [
+  { key: "library", value: source.name, href: `https://github.com/${source.repo}` },
+  { key: "package", value: `${source.packageName} ${source.version}` },
+  { key: "tag", value: source.tag, href: treeAtTag(source) },
+  { key: "commit", value: source.sha.slice(0, 7), href: commitUrl(source) },
+  { key: "license", value: source.license, href: licenseUrl(source) },
+];
+import Board from "../../components/Board.astro";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <SceneHead title={title} description={summary} type="article" />
+  </head>
+  <body class="rd">
+    <Board />
+    <SceneHeader current="library" />
+    <main class="rd-page">
+      <header class="rd-head">
+        <div class="rd-title">
+          <h1>{title}</h1>
+          <div class="rd-lede">
+            <slot name="lede" />
+          </div>
+        </div>
+        <dl class="rd-plate">
+          {
+            plate.map((row) => (
+              <div>
+                <dt>{row.key}</dt>
+                <dd>{row.href ? <a href={row.href}>{row.value}</a> : row.value}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </header>
+      <aside class="rd-bench" aria-label={`${source.name} running on this page`}>
+        <slot name="bench" />
+      </aside>
+      <article class="rd-read">
+        <slot />
+      </article>
+      <footer class="rd-end">
+        <p class="rd-credit">
+          Excerpts from <a href={treeAtTag(source)}>{source.name}</a> at {source.tag}, {source.copyright}, used under the <a
+            href={licenseUrl(source)}>{source.license} License</a
+          >.
+        </p>
+        <nav class="rd-end-links" aria-label="Elsewhere">
+          <a href={url("/library/")}>Library</a>
+          <a href={url("/")}>{SITE.name}</a>
+        </nav>
+      </footer>
+    </main>
+    <script>
+      import { bindCodeBlocks } from "../../lib/copy";
+      import { bindHits } from "./hits";
+
+      bindCodeBlocks();
+      bindHits();
+    </script>
+  </body>
+</html>

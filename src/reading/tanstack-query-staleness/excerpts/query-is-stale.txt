@@ -1,0 +1,11 @@
+isStale(): boolean {
+  // check observers first, their `isStale` has the source of truth
+  // calculated with `isStaleByTime` and it takes `enabled` into account
+  if (this.getObserversCount() > 0) {
+    return this.observers.some(
+      (observer) => observer.getCurrentResult().isStale,
+    )
+  }
+
+  return this.state.data === undefined || this.state.isInvalidated
+}

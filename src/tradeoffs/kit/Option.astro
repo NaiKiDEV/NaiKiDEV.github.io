@@ -1,0 +1,23 @@
+---
+import Source from "./Source.astro";
+
+interface Props {
+  id: string;
+  name: string;
+  file: string;
+  code: string;
+}
+
+const { id, name, file, code } = Astro.props;
+---
+
+<section class="tk-option" data-option={id} aria-labelledby={`option-${id}`}>
+  <div class="tk-notes">
+    <h2 id={`option-${id}`}>
+      <span class="tk-key" aria-hidden="true"></span>
+      {name}
+    </h2>
+    <slot />
+  </div>
+  <Source code={code} file={file} />
+</section>

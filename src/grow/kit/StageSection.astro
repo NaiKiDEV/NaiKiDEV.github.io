@@ -1,0 +1,38 @@
+---
+import FileDiff from "./FileDiff.astro";
+import FileTree from "./FileTree.astro";
+import type { Stage } from "./stages";
+
+interface Props {
+  stage: Stage;
+  most: number;
+}
+
+const { stage, most } = Astro.props;
+const id = `stage-${stage.n}`;
+---
+
+<section class="gr-stage" id={id} data-stage={stage.n} aria-labelledby={`${id}-title`}>
+  <div class="gr-rail">
+    <p class="gr-n" aria-hidden="true">{stage.n}</p>
+    <p class="gr-size">
+      <span>{stage.files} {stage.files === 1 ? "file" : "files"}</span>
+      <span>{stage.lines} lines</span>
+    </p>
+    <button type="button" class="gr-run" data-run={stage.n}>Run it</button>
+  </div>
+  <div class="gr-body">
+    <h2 id={`${id}-title`}><span class="visually-hidden">{stage.n}. </span>{stage.title}</h2>
+    <p class="gr-ask">{stage.ask}</p>
+    <div class="gr-split">
+      <FileTree files={stage.tree} most={most} />
+      <div class="gr-why">
+        <h3>Why now</h3>
+        {stage.why.map((p) => <p>{p}</p>)}
+      </div>
+    </div>
+    <div class="gr-files">
+      {stage.shown.map((file) => <FileDiff file={file} stage={stage.n} />)}
+    </div>
+  </div>
+</section>

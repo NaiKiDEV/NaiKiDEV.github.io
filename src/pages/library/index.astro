@@ -1,0 +1,18 @@
+---
+import Reading from "../../layouts/Reading.astro";
+import Shelf from "../../components/library/Shelf.astro";
+import Rail from "../../components/library/Rail.astro";
+import { byFormat, getEntries, usedTopics } from "../../lib/library";
+import "../../components/library/library.css";
+
+const entries = await getEntries();
+---
+
+<Reading title="Library" description="Posts, lessons and reference sheets on software architecture, by format and by topic." current="library" pageClass="library-page">
+  <div class="library">
+    <Rail groups={byFormat(entries)} topics={usedTopics(entries)} topicsTitle="Topics">
+      <h1>Library</h1>
+    </Rail>
+    <Shelf entries={entries} />
+  </div>
+</Reading>

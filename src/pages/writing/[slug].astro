@@ -21,10 +21,10 @@ const { data } = post;
 const { Content } = await render(post);
 ---
 
-<Reading title={data.title} description={data.summary} type="article" current="writing">
+<Reading title={data.title} description={data.summary} type="article" current="library">
   <article>
     <header class="head">
-      <a class="back" href={url("/#writing")}>All writing</a>
+      <a class="back" href={url("/library/#posts")}>All writing</a>
       {data.draft && <p class="draft">Draft. This post isn’t published yet.</p>}
       <h1>{data.title}</h1>
       <p class="summary">{data.summary}</p>
@@ -36,9 +36,8 @@ const { Content } = await render(post);
     </div>
 
     <footer class="end">
-      <a href={url("/#writing")}>More writing</a>
+      <a href={url("/library/")}>Library</a>
       <a href={url("/")}>{SITE.name}</a>
-      <a href={url("/rss.xml")}>RSS</a>
     </footer>
   </article>
   <CodeLinks />

@@ -13,9 +13,7 @@ html.code-root {
 }
 
 .code-root body {
-  background:
-    radial-gradient(ellipse 60rem 36rem at 70% 0, rgb(var(--lamp) / 0.05), transparent 70%) fixed,
-    var(--bg);
+  position: relative;
 }
 
 .code-root ::selection {
@@ -24,6 +22,8 @@ html.code-root {
 }
 
 .cp {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 0.9rem;

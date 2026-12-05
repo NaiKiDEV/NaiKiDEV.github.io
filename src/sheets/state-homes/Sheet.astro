@@ -1,0 +1,103 @@
+---
+import { FALLBACK, HOMES, LIFETIMES, MISTAKES, OWNERS, STEPS, type Home } from "./data";
+import "./sheet.css";
+
+const cell = (owner: string, lives: string): Home[] => HOMES.filter((h) => h.owner === owner && h.lives === lives);
+const fallback = HOMES.find((h) => h.id === FALLBACK);
+---
+
+<section class="map" aria-labelledby="map-title">
+  <h2 id="map-title" class="visually-hidden">Where state lives</h2>
+  <div class="map-grid" style={`--cols: ${LIFETIMES.length};`}>
+    <span class="map-corner" aria-hidden="true"></span>
+    {
+      LIFETIMES.map((l, i) => (
+        <p class="map-life" style={`grid-column: ${i + 2};`}>
+          {l.label}
+        </p>
+      ))
+    }
+    {
+      OWNERS.map((owner, row) => (
+        <>
+          <p class="map-owner" style={`grid-row: ${row + 2};`}>
+            {owner.label}
+          </p>
+          {LIFETIMES.map((l, col) => (
+            <div class="map-cell" data-owner={owner.id} style={`grid-row: ${row + 2}; grid-column: ${col + 2};`}>
+              {cell(owner.id, l.id).map((h) => (
+                <article class="home" data-home={h.id}>
+                  <h3>{h.name}</h3>
+                  <p class="home-where">
+                    {owner.label}. {l.label}.
+                  </p>
+                  <p class="home-holds">{h.holds}</p>
+                  <p class="home-tools">{h.tools}</p>
+                </article>
+              ))}
+            </div>
+          ))}
+        </>
+      ))
+    }
+  </div>
+</section>
+
+<div class="state-cols">
+  <section class="pick" aria-labelledby="pick-title">
+    <h2 id="pick-title" class="col-title">Picking a home</h2>
+    <ol>
+      {
+        STEPS.map((s) => (
+          <li class="pick-step" data-target={s.home} tabindex="0">
+            <span class="pick-ask">{s.ask}</span>
+            <span class="pick-yes" data-home={s.home}>
+              <span class="pick-if">yes</span>
+              <span class="pick-answer">{s.answer}</span>
+            </span>
+          </li>
+        ))
+      }
+    </ol>
+    {
+      fallback && (
+        <p class="pick-end" data-home={fallback.id}>
+          All no: <span>{fallback.name}</span>
+        </p>
+      )
+    }
+  </section>
+
+  <section class="mistakes" aria-labelledby="mistakes-title">
+    <h2 id="mistakes-title" class="col-title">What I keep undoing</h2>
+    <dl>
+      {
+        MISTAKES.map((m) => (
+          <div class="mistake">
+            <dt>{m.title}</dt>
+            <dd>{m.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<script>
+  const sheet = document.querySelector<HTMLElement>('[data-sheet="state-homes"]');
+  if (sheet) {
+    const homes = Array.from(sheet.querySelectorAll<HTMLElement>(".home"));
+    const light = (id: string | null) => {
+      const tracing = id !== null && homes.some((h) => h.dataset.home === id);
+      sheet.classList.toggle("is-tracing", tracing);
+      for (const h of homes) h.classList.toggle("is-lit", h.dataset.home === id);
+    };
+    for (const step of sheet.querySelectorAll<HTMLElement>(".pick-step")) {
+      const id = step.dataset.target ?? null;
+      step.addEventListener("pointerenter", () => light(id));
+      step.addEventListener("pointerleave", () => light(null));
+      step.addEventListener("focus", () => light(id));
+      step.addEventListener("blur", () => light(null));
+    }
+  }
+</script>

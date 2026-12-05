@@ -3,13 +3,12 @@ import { url } from "../../lib/url";
 import { SITE } from "../../data/site";
 
 interface Props {
-  current?: "writing" | "patterns";
+  current?: "library";
 }
 
 const { current } = Astro.props;
 const items = [
-  { href: url("/#writing"), label: "Writing", key: "writing" },
-  { href: url("/#patterns"), label: "Patterns", key: "patterns" },
+  { href: url("/library/"), label: "Library", key: "library" },
   { href: url("/#contact"), label: "Contact", key: "contact" },
 ] as const;
 ---
