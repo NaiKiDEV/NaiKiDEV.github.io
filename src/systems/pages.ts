@@ -1,6 +1,7 @@
 import type { TopicId } from "../data/topics";
 import type { Vec3 } from "../scene/types";
 import type { LedgerRow, SystemDef } from "./kit/types";
+import { system as chat } from "./chat";
 import { system as photoUploads } from "./photo-uploads";
 
 export interface SystemPage {
@@ -34,4 +35,4 @@ function describe<Setup>(def: SystemDef<Setup>): SystemPage {
   };
 }
 
-export const SYSTEM_PAGES: readonly SystemPage[] = [describe(photoUploads)];
+export const SYSTEM_PAGES: readonly SystemPage[] = [describe(photoUploads), describe(chat)];

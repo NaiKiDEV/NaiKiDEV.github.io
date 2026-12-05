@@ -416,6 +416,14 @@ html:not(.js) .sys-tags {
   --key: var(--blue);
 }
 
+.sys-ledger tr[data-paint="job"] {
+  --key: var(--violet);
+}
+
+.sys-ledger tr[data-paint="hit"] {
+  --key: var(--teal);
+}
+
 .sys-ledger td {
   color: var(--text);
   font-family: var(--mono);
@@ -585,7 +593,7 @@ html:not(.js) .sys-tags {
 .sys-cursor {
   position: absolute;
   inset: 0;
-  transform: translateX(calc(var(--stop) / var(--stops) * 100%));
+  transform: translateX(calc(var(--stop-at) * 100%));
   transition: transform 460ms var(--ease-out);
 }
 

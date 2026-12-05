@@ -10,9 +10,23 @@ export function createFlatView(svg: SVGSVGElement, tags: ReadonlyMap<string, HTM
     anchors.set(g.dataset.piece ?? "", { x: Number(g.dataset.x), y: Number(g.dataset.y) });
   });
 
+  function fit(box: ScreenInsets): void {
+    const host = svg.parentElement;
+    const plan = svg.viewBox.baseVal;
+    if (!host || plan.width === 0 || plan.height === 0) return;
+    const width = host.clientWidth - box.left - box.right;
+    const height = host.clientHeight - box.top - box.bottom;
+    const tall = plan.height > plan.width && (width * plan.height) / plan.width > height;
+    const fitted = (height * plan.width) / plan.height;
+    svg.style.width = tall ? `${fitted}px` : "";
+    svg.style.height = tall ? `${height}px` : "";
+    if (tall) svg.style.left = `${box.left + (width - fitted) / 2}px`;
+  }
+
   function place(): void {
     const box = insets();
     svg.style.inset = `${box.top}px ${box.right}px ${box.bottom}px ${box.left}px`;
+    fit(box);
     const rect = svg.getBoundingClientRect();
     const host = svg.parentElement?.getBoundingClientRect();
     const view = svg.viewBox.baseVal;

@@ -101,7 +101,7 @@ export interface Model<Setup> {
   pools: readonly PoolDef[];
   sources(setup: Setup, people: number): readonly Source[];
   layout(setup: Setup): Layout;
-  readings: Readonly<Record<string, (snap: Snapshot, setup: Setup) => readonly Reading[]>>;
+  readings: Readonly<Record<string, (snap: Snapshot, setup: Setup, people: number) => readonly Reading[]>>;
 }
 
 export interface SystemDef<Setup> {

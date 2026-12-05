@@ -11,6 +11,12 @@ export function formatSeconds(s: number): string {
   return `${Math.round(s)} s`;
 }
 
+export function formatCount(n: number): string {
+  if (n >= 9_950) return `${Math.round(n / 1000)}k`;
+  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k`;
+  return String(Math.round(n));
+}
+
 export function formatShare(share: number): string {
   if (share <= 0) return "0%";
   if (share < 0.01) return "<1%";

@@ -12,7 +12,7 @@ interface Row {
 }
 
 export interface Readouts<Setup> {
-  setSetup(setup: Setup): void;
+  setSetup(setup: Setup, people: number): void;
   update(snap: Snapshot): Set<string>;
 }
 
@@ -48,6 +48,7 @@ function paintRow(row: Row, reading: Reading): void {
 export function createReadouts<Setup>(root: HTMLElement, def: SystemDef<Setup>, tags: ReadonlyMap<string, HTMLElement>): Readouts<Setup> {
   const rows = new Map<string, Row[]>();
   let setup: Setup | null = null;
+  let people = 0;
 
   const cells = new Map<string, HTMLElement>();
   root.querySelectorAll<HTMLElement>("[data-cell]").forEach((el) => cells.set(el.dataset.cell ?? "", el));
@@ -72,8 +73,9 @@ export function createReadouts<Setup>(root: HTMLElement, def: SystemDef<Setup>, 
   }
 
   return {
-    setSetup(next) {
+    setSetup(next, count) {
       setup = next;
+      people = count;
     },
     update(snap) {
       const hot = new Set<string>();
@@ -82,7 +84,7 @@ export function createReadouts<Setup>(root: HTMLElement, def: SystemDef<Setup>, 
       for (const [id, el] of tags) {
         const read = def.model.readings[id];
         if (!read) continue;
-        const readings = read(snap, setup);
+        const readings = read(snap, setup, people);
         const host = el.querySelector<HTMLElement>("[data-reads]");
         if (!host) continue;
         const list = rows.get(id) ?? [];

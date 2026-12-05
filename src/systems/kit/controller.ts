@@ -88,6 +88,17 @@ export interface ViewHost {
   insets: () => ScreenInsets;
 }
 
+const STEP_KEYS: Readonly<Record<string, number | "first" | "last">> = {
+  ArrowRight: 1,
+  ArrowUp: 1,
+  PageUp: 1,
+  ArrowLeft: -1,
+  ArrowDown: -1,
+  PageDown: -1,
+  Home: "first",
+  End: "last",
+};
+
 export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, build3d: ((host: ViewHost) => View) | null): () => void {
   const dom = readDom(root);
   const insets = (): ScreenInsets => measureInsets(root, dom);
@@ -109,10 +120,20 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
   const stageAt = (i: number): Stage<Setup> => def.stages[Math.min(Math.max(i, 0), def.stages.length - 1)];
   const setupOf = (stage: Stage<Setup>, variant: Variant): Setup => (variant === "before" && stage.before ? stage.before.setup : stage.after.setup);
 
+  const stopAt = (dom.range.dataset.stopAt ?? "").split(",").map(Number);
+  const nearest = (fraction: number): number =>
+    stopAt.reduce((best, at, i) => (Math.abs(at - fraction) < Math.abs((stopAt[best] ?? 0) - fraction) ? i : best), 0);
+
+  function syncStop(): void {
+    const at = stopAt[state.stage] ?? 0;
+    root.style.setProperty("--stop-at", String(at));
+    dom.range.value = String(Math.round(at * Number(dom.range.max)));
+  }
+
   function apply(fresh: readonly string[]): void {
     const stage = stageAt(state.stage);
     const setup = setupOf(stage, state.variant);
-    readouts.setSetup(setup);
+    readouts.setSetup(setup, stage.people);
     restart(setup, stage.people);
     const layout = def.model.layout(setup);
     const frame = new Set([...def.model.layout(stage.after.setup).pieces, ...(stage.before ? def.model.layout(stage.before.setup).pieces : [])]);
@@ -129,8 +150,7 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
       b.classList.toggle("is-counting", b.dataset.variant === "after" && state.auto > 0);
     });
     dom.stops.forEach((b, i) => b.classList.toggle("is-current", i === state.stage));
-    root.style.setProperty("--stop", String(state.stage));
-    dom.range.value = String(state.stage);
+    syncStop();
     dom.range.setAttribute("aria-valuetext", `${formatPeople(stage.people)} people, ${stage.title}`);
   }
 
@@ -162,7 +182,18 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
 
   const listeners = new AbortController();
   const { signal } = listeners;
-  dom.range.addEventListener("input", () => go(Number(dom.range.value)), { signal });
+  dom.range.addEventListener("input", () => go(nearest(Number(dom.range.value) / Number(dom.range.max))), { signal });
+  dom.range.addEventListener("change", syncStop, { signal });
+  dom.range.addEventListener(
+    "keydown",
+    (event) => {
+      const step = STEP_KEYS[event.key];
+      if (step === undefined) return;
+      event.preventDefault();
+      go(step === "first" ? 0 : step === "last" ? def.stages.length - 1 : state.stage + step);
+    },
+    { signal },
+  );
   dom.stops.forEach((b) => b.addEventListener("click", () => go(Number(b.dataset.go)), { signal }));
   dom.layers.forEach((layer) =>
     layer.querySelectorAll<HTMLButtonElement>("[data-variant]").forEach((b) =>

@@ -47,6 +47,7 @@ export interface SimContext {
   resize(id: string, size: number): void;
   spawn(kind: string, paint: Paint, plan: (ctx: SimContext) => Plan): void;
   count(key: string, amount?: number): void;
+  record(kind: string, dur: number, ok: boolean): void;
   keep<T>(key: string, make: () => T): T;
 }
 
@@ -127,6 +128,9 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
       for (let i = 0; i < amount; i++) list.push(now);
       counters.set(key, list);
     },
+    record(kind, dur, ok) {
+      record(kind, now, dur, ok);
+    },
     keep<T>(key: string, make: () => T): T {
       if (!kept.has(key)) kept.set(key, make());
       return kept.get(key) as T;
@@ -153,11 +157,12 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
     while (p.busy < p.size && p.queue.length > 0) {
       const next = p.queue.shift();
       if (!next) return;
+      const since = next.waiting?.since ?? at;
       next.waiting = null;
       p.busy++;
       next.held.push(p);
       if (next.token) watcher?.resume(next.id);
-      run(next, at);
+      run(next, Math.max(at, since));
     }
   }
 
@@ -202,7 +207,8 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
               : { t: "work", at: step.at, dur: step.dur, paint: request.paint },
           );
         }
-        if (request.until > at) return;
+        if (request.until > now) return;
+        at = request.until;
         continue;
       }
       const p = pool(step.pool);

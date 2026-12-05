@@ -22,6 +22,8 @@ const stops = page.stages.map((s) => at(s.people));
 const first = stops[0] ?? 0;
 const span = (stops[stops.length - 1] ?? 100) - first;
 const count = Math.max(page.stages.length - 1, 1);
+const RANGE_MAX = 1000;
+const fractions = stops.map((s) => (span > 0 ? (s - first) / span : 0));
 
 const MARGIN = 1.6;
 const xs = page.pieces.flatMap((p) => [p.position[0] - p.footprint[0] / 2, p.position[0] + p.footprint[0] / 2]);
@@ -38,7 +40,7 @@ const wirePath = (w: SystemPage["wires"][number]): string => {
   const start = `M${a.position[0]} ${a.position[2]}`;
   return w.bend ? `${start} Q${w.bend[0]} ${w.bend[2]} ${b.position[0]} ${b.position[2]}` : `${start} L${b.position[0]} ${b.position[2]}`;
 };
-const style = `--stop: 0; --stops: ${count}; --first: ${first}%; --span: ${span}%`;
+const style = `--stop-at: 0; --first: ${first}%; --span: ${span}%`;
 ---
 
 <!doctype html>
@@ -149,7 +151,7 @@ const style = `--stop: 0; --stops: ${count}; --first: ${first}%; --span: ${span}
             {stops.map((pos) => <span class="sys-tick is-stop" style={`left: ${pos}%`} />)}
             <span class="sys-unit">people</span>
           </div>
-          <input class="sys-range" data-range type="range" min="0" max={count} step="1" value="0" aria-label="People using the app" aria-valuetext={`${formatPeople(page.stages[0]?.people ?? 0)} people, ${page.stages[0]?.title ?? ""}`} />
+          <input class="sys-range" data-range type="range" min="0" max={RANGE_MAX} step="1" value="0" data-stop-at={fractions.map((f) => f.toFixed(5)).join(",")} aria-label="People using the app" aria-valuetext={`${formatPeople(page.stages[0]?.people ?? 0)} people, ${page.stages[0]?.title ?? ""}`} />
           <div class="sys-track" aria-hidden="true"><span class="sys-cursor"></span></div>
           <ol class="sys-stops" aria-hidden="true">
             {

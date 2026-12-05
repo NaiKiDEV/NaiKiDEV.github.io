@@ -1,5 +1,6 @@
-import type { Random } from "../../figures/kit/tape/random";
-import type { Plan, SimContext, Step } from "../kit/sim";
+import { formatCount as count } from "../kit/format";
+import type { Plan, SimContext } from "../kit/sim";
+import { give, jitter, move, roundTrip, spread, take, work, type Moves } from "../kit/steps";
 import type { Layout, Model, Paint, PoolDef, Reading, Snapshot, Source } from "../kit/types";
 
 export interface Setup {
@@ -12,7 +13,6 @@ export interface Setup {
 
 type Region = "near" | "far";
 type Server = "a" | "b";
-type Moves = Generator<Step, void, void>;
 
 const DAY = 86_400;
 const PEAK = 3;
@@ -66,19 +66,6 @@ export const POOLS: readonly PoolDef[] = [
   { id: "thumbs", piece: "queue", size: THUMB_MIN, pile: "top" },
 ];
 
-function normal(random: Random): number {
-  const u = Math.max(random(), 1e-9);
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random());
-}
-
-const spread = (random: Random, median: number, sigma: number): number => median * Math.exp(sigma * normal(random));
-const jitter = (random: Random, value: number): number => value * (0.85 + random() * 0.3);
-
-const move = (from: string, to: string, dur: number, paint?: Paint, small = false): Step => ({ t: "move", from, to, dur, paint, small });
-const work = (at: string, dur: number, paint?: Paint): Step => ({ t: "work", at, dur, paint });
-const take = (pool: string, timeout: number): Step => ({ t: "take", pool, timeout });
-const give = (pool: string): Step => ({ t: "give", pool });
-
 interface State {
   photos: Server[];
   caches: Record<Region, Map<number, true>>;
@@ -120,11 +107,6 @@ function* fromApp(region: Region, server: Server, setup: Setup, dur: number, pai
   }
   yield move(`app-${server}`, "lb", LB_HOP, paint, small);
   yield move("lb", region, dur, paint, small);
-}
-
-function* roundTrip(from: string, to: string, out: number, back: number, paint: Paint, smallOut: boolean, smallBack: boolean): Moves {
-  yield move(from, to, out, paint, smallOut);
-  yield move(to, from, back, paint, smallBack);
 }
 
 function* resize(ctx: SimContext, server: Server): Moves {
@@ -325,12 +307,6 @@ function layout(setup: Setup): Layout {
   }
   return { pieces, wires };
 }
-
-const count = (n: number): string => {
-  if (n >= 9_950) return `${Math.round(n / 1000)}k`;
-  if (n >= 1_000) return `${(n / 1000).toFixed(1)}k`;
-  return String(Math.round(n));
-};
 
 function server(id: Server): (snap: Snapshot) => Reading[] {
   return (snap) => {
