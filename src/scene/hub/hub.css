@@ -1,10 +1,11 @@
 .hub h1 {
   max-width: 34ch;
-  color: var(--text);
-  font-size: 1.0625rem;
-  font-weight: 500;
-  letter-spacing: -0.012em;
-  line-height: 1.45;
+  color: var(--text-soft);
+  font-size: 1rem;
+  font-weight: 400;
+  letter-spacing: -0.005em;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .hub .slot {
