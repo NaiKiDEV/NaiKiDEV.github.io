@@ -10,6 +10,14 @@
   --f: var(--teal);
 }
 
+[data-format="blueprint"] {
+  --f: var(--lime);
+}
+
+[data-format="guide"] {
+  --f: var(--coral);
+}
+
 [data-format="reading"] {
   --f: var(--text);
 }
@@ -84,6 +92,95 @@
   font-size: 0.8125rem;
   font-weight: 560;
   letter-spacing: 0;
+}
+
+.rail-modes {
+  display: none;
+}
+
+.js .rail-modes {
+  display: flex;
+  gap: 1.1rem;
+  margin-bottom: -0.6rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.rail-mode {
+  position: relative;
+  padding: 0 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 560;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.rail-mode::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 1px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 260ms var(--ease-out);
+}
+
+.rail-mode:hover {
+  color: var(--text);
+}
+
+.rail-mode[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.rail-mode[aria-pressed="true"]::after {
+  transform: scaleX(1);
+}
+
+.rail-mode:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.js .library-rail:not([data-mode="topics"]) [data-panel="topics"],
+.js .library-rail[data-mode="topics"] [data-panel="formats"] {
+  display: none;
+}
+
+.js .rail-block h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.rail-group + .rail-group {
+  margin-top: 0.85rem;
+}
+
+.rail-group h3 {
+  margin: 0.6rem 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.js .rail-group:first-of-type h3 {
+  margin-top: 0;
+}
+
+.rail-group .rail-formats {
+  margin-top: 0.35rem;
 }
 
 .rail-block ul {

@@ -1,0 +1,129 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import Release from "./Release.astro";
+import NeedPath from "./NeedPath.astro";
+import { guide } from "./guide";
+import "./running-a-design-system.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose
+    slot="intro"
+    paragraphs={[
+      "Running a design system is the work that keeps its decisions documented, released and in use while they change. It covers the component pages, versioning and deprecation, testing, distribution, ownership and contribution, and keeping the design kit (the components in the design tool) and the component library (the components in code) in step.",
+      "A system kept by one developer has the same pieces as one used by many teams; what differs is how formal each piece is. With one team, a breaking change and the update of every screen it affects can land in one commit, and the commit history can serve as the changelog. With many teams, changes ship as numbered releases with written notes, removals come with notice, and someone decides what goes in.",
+    ]}
+  />
+
+  <Section id="component-pages" title="Component pages">
+    <Prose
+      paragraphs={[
+        "Each component has a page in the documentation that designers, engineers and reviewers all read. It says when to use the component and when not to, names the parts of its anatomy, and lists its API: the properties, their allowed values and their defaults. It shows every state and describes the accessibility contract, which is the role, the keyboard behaviour and where focus goes. Examples show the component in real screens, and a changelog lists what changed in each version.",
+        "The entry on when not to use a component names the alternative, for example a link instead of a button when the action only opens another page. That keeps two similar components from being used for the same job.",
+        "Some parts of the page, such as the API table, can be generated from the component's source and then always match the released code. Guidance, anatomy and examples are written by hand and stay accurate only if they're updated in the same change as the component.",
+      ]}
+    />
+  </Section>
+
+  <Section id="reference" title="Playground and token reference">
+    <Prose
+      paragraphs={[
+        "A playground renders a component with a control for each property, so a reader can try a combination without building a screen for it. Tools in this category, such as Storybook, build the playground from example renderings of each component, and the same renderings can serve as the cases for visual regression tests.",
+        "A token reference lists every token with its value in each mode, the token it points to and its name on each platform, such as the CSS custom property. Generated from the token source, it can't disagree with what the build produces.",
+      ]}
+    />
+  </Section>
+
+  <Section id="versions" title="Versions and breaking changes">
+    <Prose
+      paragraphs={[
+        "Semantic versioning numbers each release major.minor.patch. A patch release fixes behaviour without changing the API, a minor release adds to the API, and a major release changes or removes something consumers rely on. Applications can then take patch and minor releases without changing their own code, and plan the work for a major one.",
+        "The API of a component library is everything consumers may depend on: the [[rl-api|property names and their values]], the token names, and anything else the documentation allows, such as class names. Renaming a property, or removing a variant or a size, breaks every screen that uses it, so each is a major change. Adding a variant or a size is a minor change.",
+        "A changed token value breaks no reference, but every screen that uses the token looks different afterwards. Systems release such a change in different ways: as a patch, as a minor version with a note, or as a major version when a widely used value changes. A written policy tells consumers what a minor update can do to their screens.",
+        "A design kit changes in the same ways. Design tools publish a kit change as a library update that each file accepts, usually without a version number, and a file's mock-ups pick up a renamed property, a removed variant or a new token value when the update is accepted. Labelling each kit update with the matching component library version lets designers and engineers check that they work from the same release.",
+      ]}
+    />
+    <Release />
+  </Section>
+
+  <Section id="deprecation" title="Deprecation and migration">
+    <Prose
+      paragraphs={[
+        "Deprecation marks part of the API as going away while it still works. The semantic versioning specification recommends deprecating in a minor release and removing in a later major one, so there is at least one release in which the old and the new API both work and consumers can move at their own pace.",
+        "The notice period is the time between the two, stated as a date or as a number of releases. During it the component library warns in development builds when the deprecated part is used, and the design kit marks the deprecated component in its name or description so designers see it before placing it.",
+        "A codemod is a script that rewrites application code from the old API to the new one, for example renaming a property everywhere it's set. Each application team runs it and reviews the result as one change. Codemods cover mechanical changes. When the replacement for a removed variant depends on the screen, a person chooses it.",
+        "When the component library and the applications share a repository, the person making a breaking change can update every use in the same commit, and the notice period can be zero. When the applications live in other repositories and belong to other teams, the notice period gives those teams time to schedule the migration.",
+      ]}
+    />
+  </Section>
+
+  <Section id="testing" title="Testing">
+    <Prose
+      paragraphs={[
+        "Components are tested in the library, so one test covers the component in every application that uses it. Visual regression tests render each variant and state, take a screenshot and compare it with an approved one, which catches a token or style change that alters a component it wasn't meant to. Each intended change needs its new screenshots reviewed, and differences in font rendering between machines can report differences where nothing changed.",
+        "Automated accessibility checks run rules for contrast, names and roles against each state. They find only what the markup and styles reveal, so keyboard behaviour and screen reader output are also tested by hand against the accessibility contract on the component page.",
+        "Interaction tests script keyboard and pointer input and check the result. For the confirmation dialog of a refund, a test checks that Tab stays inside the dialog, that Escape closes it and that focus returns to the button that opened it, which is how the WAI-ARIA Authoring Practices describe a modal dialog.",
+      ]}
+    />
+  </Section>
+
+  <Section id="distribution" title="Distribution">
+    <Prose
+      paragraphs={[
+        "The component library is usually published as a package to a registry, and each application installs a version of it. The tokens are built into each platform's format, such as CSS custom properties for the web and resource files for iOS and Android, and ship with the library or as a package of their own. The design kit is published as a library inside the design tool.",
+        "One package for the whole library gives applications a single version to track, and its components are tested together. One package per component lets a team upgrade one component without the others, at the cost of many combinations of versions that are expected to work together and are harder to test.",
+        "Some libraries are distributed as source that each application copies in and then owns. The application can change any component freely, but it receives no updates, and a fix in the system reaches it only when someone copies the component again.",
+      ]}
+    />
+  </Section>
+
+  <Section id="ownership" title="Ownership">
+    <Prose
+      paragraphs={[
+        "With one team, the people who build the product also own the system, and owning it means reviewing each change against the system's rules. With several teams, ownership is central, federated or a mix of the two.",
+        "A central team works on the system full time. It decides what goes in, builds both implementations and releases them. Decisions stay consistent and the work has dedicated people, but every request passes through one team, and that team learns about product needs second-hand.",
+        "In a federated model, designers and engineers from product teams maintain the system alongside their product work. The system stays close to what the products need, while system work competes with product deadlines and each decision needs agreement across teams. A mix keeps a small core team for the tokens, the foundations, reviews and releases, and takes most components from product teams as contributions.",
+      ]}
+    />
+  </Section>
+
+  <Section id="contribution" title="Contribution">
+    <Prose
+      paragraphs={[
+        "A contribution is a change proposed by someone outside the system's owners: a fix, an extension of an existing component, or a new component. The proposal states the need, the screens that have it and the existing parts that were considered, so reviewers can check first whether the system already covers it.",
+        "Review checks the change against the foundations, the content rules and the accessibility contract. A contribution is complete when the design kit, the component library and the documentation include it in the same release, and a written definition of done tells contributors this before they start.",
+      ]}
+    />
+  </Section>
+
+  <Section id="new-need" title="Deciding where a new need belongs">
+    <Prose
+      paragraphs={[
+        "A need the system doesn't cover is checked against it in order. If an existing part does the job, the screen [[np-use|uses it]]. If a new variant or property of an existing part would do it, the part is [[np-extend|extended]] through a contribution, and every product gets the extension.",
+        "Otherwise the question is whether other products need it. A part needed by one product is [[np-oneoff|built in that product as a one-off]] from the system's tokens and components, and becomes a candidate for the system once a second product needs it. A part several products need is [[np-add|added to the system as a component]], the most expensive outcome, since it needs a specification, both implementations, documentation and tests.",
+      ]}
+    />
+    <NeedPath />
+  </Section>
+
+  <Section id="adoption" title="Measuring adoption">
+    <Prose
+      paragraphs={[
+        "Adoption is measured in the applications' code and in the design tool. A scan of each application counts components imported from the library against components defined locally, and finds colours and sizes written as raw values instead of tokens. The installed library version shows how far each application is behind the latest release.",
+        "Some design tools report how often each kit component is inserted and how often an instance is detached, which turns it into plain layers that no longer receive kit updates. These counts show how much the system is used. Whether the screens built with it work well for the people using them needs research with those people.",
+      ]}
+    />
+  </Section>
+
+  <Section id="in-step" title="Keeping the design kit and the component library in step">
+    <Prose
+      paragraphs={[
+        "Keeping the two in step needs one source of truth that changes first, and systems pick different ones. With code as the source of truth, the design kit is updated after each release of the component library, so the kit only shows what exists and designers wait for code before they can use a change. With the design kit as the source of truth, engineers implement what the kit shows, which suits visual changes, but keyboard behaviour and focus order need specifying elsewhere because design tools don't record them.",
+        "A written specification can be the source of truth instead, with both implementations following it. It favours neither implementation, and it's a third thing to keep current.",
+        "Whatever the source of truth, the same practices keep the two aligned: tokens built for both from one source, the same names for components, properties and variants in both, and one changelog per release that covers both. A regular comparison of their component lists finds the parts that one implementation has and the other lacks.",
+      ]}
+    />
+  </Section>
+</GuidePage>

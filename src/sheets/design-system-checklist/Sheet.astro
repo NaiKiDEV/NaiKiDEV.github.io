@@ -1,0 +1,99 @@
+---
+import { GROUPS, LOOSE_NOTE, OWNERS } from "./data";
+import { tierRows } from "./tiers";
+import "./sheet.css";
+
+const rows = tierRows();
+---
+
+<div class="dsc-top">
+  <section class="dsc-names" aria-labelledby="dsc-names-title">
+    <h2 id="dsc-names-title">The system and its implementations</h2>
+    <dl>
+      {
+        OWNERS.map((o) => (
+          <div data-owner={o.id}>
+            <dt>
+              <span class="dsc-chip" data-owner={o.id}>
+                {o.id}
+              </span>
+              {o.name}
+            </dt>
+            <dd>{o.what}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="dsc-scale">{LOOSE_NOTE}</p>
+  </section>
+
+  <figure class="dsc-tiers" aria-labelledby="dsc-tiers-title">
+    <figcaption id="dsc-tiers-title">Token tiers</figcaption>
+    <div class="dsc-rows">
+      {
+        rows.map((row) => (
+          <div class="dsc-row" data-row={row.key}>
+            <span class="dsc-mark" data-mark={row.mark} aria-hidden="true" />
+            <span class="dsc-row-label">{row.label}</span>
+            {row.cells.map((cell) => (
+              <span class="dsc-cell">
+                <code>{cell.code}</code>
+                <span class="dsc-note">
+                  {cell.swatch && <span class="dsc-swatch" style={cell.swatch} aria-hidden="true" />}
+                  {cell.note}
+                </span>
+              </span>
+            ))}
+          </div>
+        ))
+      }
+    </div>
+  </figure>
+</div>
+
+<div class="dsc-groups">
+  {
+    GROUPS.map((group) => (
+      <section class="dsc-group" aria-labelledby={`dsc-${group.id}`}>
+        <h2 id={`dsc-${group.id}`}>{group.title}</h2>
+        <ul>
+          {group.items.map((item) => (
+            <li class="dsc-item" data-owners={item.owners.join(" ")}>
+              <div class="dsc-lead">
+                <span class="dsc-owners">
+                  {item.owners.map((o) => (
+                    <span class="dsc-chip" data-owner={o}>
+                      {o}
+                    </span>
+                  ))}
+                </span>
+                <span class="dsc-box" aria-hidden="true" />
+                <h3>{item.name}</h3> <p class="dsc-what">{item.what}</p>
+              </div>
+              {item.varies && (
+                <p class="dsc-varies">
+                  <span>Varies</span> {item.varies}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+<script>
+  const sheet = document.querySelector<HTMLElement>('[data-sheet="design-system-checklist"]');
+  if (sheet) {
+    const focus = (owner: string | null) => {
+      if (owner) sheet.dataset.dscFocus = owner;
+      else delete sheet.dataset.dscFocus;
+    };
+    for (const el of sheet.querySelectorAll<HTMLElement>(".dsc-names [data-owner] > dt, .dsc-owners .dsc-chip")) {
+      const owner = el.closest<HTMLElement>("[data-owner]")?.dataset.owner ?? null;
+      el.addEventListener("pointerenter", () => focus(owner));
+      el.addEventListener("pointerleave", () => focus(null));
+    }
+  }
+</script>

@@ -1,0 +1,118 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { SHOWS } from "../kit/example";
+import { COMPONENTS, MATRIX, MODES, STATES, STEPPER, sizeStyle } from "./spec";
+
+const shows = SHOWS.filter((s) => !s.soldOut);
+const listed = ["default", "hover", "focus", "active"];
+---
+
+<Specimen label="States of four box office components" name="states" class="cp">
+  <div class="gd-controls">
+    <Choices name="mode" label="Mode" options={MODES} value="light" />
+  </div>
+
+  <div class="cp-scroll" tabindex="0" role="region" aria-label="States of four box office components">
+    <table class="cp-matrix">
+      <thead>
+        <tr>
+          <td></td>
+          {COMPONENTS.map((c) => <th scope="col">{c.label}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          STATES.map((s) => (
+            <tr>
+              <th scope="row">{s.label}</th>
+              {COMPONENTS.map((c) =>
+                c.states.includes(s.id) ? (
+                  <td class="cp-cell">
+                    <span class="cp-sr">{MATRIX.specified}</span>
+                    <div class="ds cp-inst" inert>
+                      {c.id === "button" && (
+                        <span class="ds-button cp-pay" data-force={s.id}>
+                          {s.id === "loading" ? (
+                            <>
+                              <span class="cp-spin" />
+                              {MATRIX.paying}
+                            </>
+                          ) : (
+                            MATRIX.pay
+                          )}
+                        </span>
+                      )}
+                      {c.id === "stepper" && (
+                        <div class="cp-stepper" data-size="small" style={sizeStyle("small")} data-force={s.id} data-use={s.id === "readonly" ? "readonly" : "default"} data-invalid={s.id === "error" ? "" : undefined}>
+                          <div class="cp-control">
+                            <span class="cp-step">
+                              <svg viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M3.5 8h9" />
+                              </svg>
+                            </span>
+                            <span class="cp-value">{s.id === "error" ? MATRIX.invalid : String(STEPPER.value)}</span>
+                            <span class="cp-step">
+                              <svg viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M3.5 8h9M8 3.5v9" />
+                              </svg>
+                            </span>
+                          </div>
+                          {s.id === "error" && <p class="cp-message">{STEPPER.error}</p>}
+                        </div>
+                      )}
+                      {c.id === "seat" && <span class="ds-seat cp-seat" data-state="available" data-force={s.id} />}
+                      {c.id === "list" && (
+                        <div class="cp-shows" data-force={s.id}>
+                          {listed.includes(s.id) && (
+                            <ul class="ds-rows">
+                              {shows.map((show) => (
+                                <li class="ds-row cp-show">
+                                  <span>{show.title}</span>
+                                  <span class="ds-num ds-small">{show.from}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {s.id === "loading" && (
+                            <ul class="ds-rows">
+                              {shows.map(() => (
+                                <li class="ds-row cp-show">
+                                  <span class="cp-bone" />
+                                  <span class="cp-bone is-short" />
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {s.id === "error" && (
+                            <div class="cp-note">
+                              <p class="ds-text ds-small">{MATRIX.listError}</p>
+                              <span class="ds-button cp-retry" data-variant="secondary">
+                                {MATRIX.retry}
+                              </span>
+                            </div>
+                          )}
+                          {s.id === "empty" && (
+                            <div class="cp-note">
+                              <p class="ds-text ds-small ds-muted">{MATRIX.listEmpty}</p>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </td>
+                ) : (
+                  <td class="cp-cell is-none">{MATRIX.none}</td>
+                ),
+              )}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Specimen>
+
+<script>
+  import "./states.ts";
+</script>

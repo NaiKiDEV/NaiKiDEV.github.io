@@ -4,7 +4,6 @@ import Option from "../kit/Option.astro";
 import Bench from "./bench/Bench.tsx";
 import { META } from "./meta.ts";
 import { OPTIONS } from "./options.ts";
-import { HANDSHAKE_BYTES, HANDSHAKE_RTTS, JITTER_MS, RTT_MS } from "./model/constants.ts";
 import shortPoll from "./client/short-poll.ts?raw";
 import longPoll from "./client/long-poll.ts?raw";
 import serverSent from "./client/server-sent.ts?raw";
@@ -17,14 +16,15 @@ const option = (id: keyof typeof code) => {
   if (!info) throw new Error(`Unknown option ${id}`);
   return { id, name: info.name, file: `client/${info.file}`, code: code[id] };
 };
-const handshakeKb = (HANDSHAKE_BYTES / 1000).toFixed(1);
 ---
 
 <TradeoffPage title={META.title} summary={META.summary}>
   <Fragment slot="lede">
     <p>
-      A team board: when someone moves a card, everyone else who has the board open should see it within a second or two. I've
-      shipped that with all four of these, for different teams on different networks, and I'd ship each of them again somewhere.
+      An HTTP server can only answer requests, so a change reaches the browser only when the browser has asked for it. The
+      four common approaches differ in how long a request stays open, which way messages can flow, and what the proxies between
+      browser and server have to allow. The example is a team board, where a moved card should reach everyone who has the board
+      open.
     </p>
   </Fragment>
 
@@ -35,49 +35,58 @@ const handshakeKb = (HANDSHAKE_BYTES / 1000).toFixed(1);
   <div class="tk-options lu">
     <Option {...option("short")}>
       <p>
-        Every five seconds I ask for the whole board and send the ETag I already have. Most answers are a 304 with no body, so a
-        quiet board costs headers and not much else. In a background tab it slows to once a minute and catches up as soon as the
-        tab comes back.
+        The client asks for the whole board on a timer, more slowly while the tab is hidden. It sends the ETag of the copy it has,
+        a tag the server gives each version, and if nothing changed the server answers 304 Not Modified with no body.
       </p>
       <p>
-        Nothing can get lost, because every answer is the complete state. The price is the wait: a change sits on the server until
-        the next poll, and polling faster mostly buys more empty answers.
+        Nothing can get lost, because every answer is the complete state, and finished responses pass any proxy. The cost is
+        delay, since a change waits on the server until the next poll, and polling faster mostly adds empty answers.
       </p>
     </Option>
 
     <Option {...option("long")}>
       <p>
-        The server holds my request until there's something after my cursor, or for 25 seconds. When the answer comes back I ask
-        again straight away with the new cursor.
+        The client sends its cursor, the id of the last change it has applied. The server holds the request until there is a newer
+        change or a time limit passes, then answers with the changes after the cursor, or an empty 204, and the client asks again at
+        once.
       </p>
       <p>
-        Each answer is an ordinary finished response, so it gets through every proxy I've dealt with. On a busy board it turns into
-        one request per change, each with a full set of headers. The hold also has to stay shorter than any idle timeout along the
-        way, and I don't always know what's along the way.
+        A finished answer also passes a buffering proxy, one that collects a whole response before passing it on. On a busy board
+        it costs a full request and response for nearly every change. The hold must end within the idle timeout of every proxy on
+        the path, the quiet time after which it closes a connection (60 seconds by default in nginx and AWS load balancers), or
+        quiet holds are cut and retried.
       </p>
     </Option>
 
     <Option {...option("sse")}>
       <p>
-        One response that never ends. The browser reconnects on its own and sends Last-Event-ID, and the server replays from there.
-        I add a ping event every 15 seconds for my own watchdog to listen for, since comment lines never reach JavaScript, and a
-        reconnect of my own for when EventSource gives up after an error status.
+        The server keeps one <code>text/event-stream</code> response open and writes each change into it as an event with an id.
+        If the connection drops, the browser's EventSource reconnects on its own and sends the last id it saw as Last-Event-ID, so
+        the server can replay what was missed. After a response that isn't a 200 event stream it gives up for good, so the client
+        opens a new one with its cursor in the URL.
       </p>
       <p>
-        Anything that buffers responses breaks it. The events wait in the proxy until a buffer fills, and on a quiet board that can
-        be never. On my own nginx I can switch buffering off. On a customer's gateway I can't.
+        A dead connection looks like a quiet board, so the server sends a heartbeat, a small ping event, after 15 quiet seconds,
+        and the client restarts the stream after 45 seconds without one. The ping is a named event because comment lines never
+        reach JavaScript, and it also keeps the connection inside idle timeouts.
+      </p>
+      <p>
+        A buffering proxy holds the events until its buffer fills, and switching that off needs control over the proxy. Over
+        HTTP/1.1 each stream holds one of the six connections a browser allows per host, so a few tabs can stall other requests;
+        HTTP/2 streams share one connection.
       </p>
     </Option>
 
     <Option {...option("ws")}>
       <p>
-        A connection in both directions, which this board doesn't really need. The browser gives me no heartbeat and no resume, so I
-        write both: a ping every 25 seconds with ten seconds to answer, and the cursor sent on every open so the server can replay
-        what I missed.
+        The browser asks to upgrade an HTTP connection, and after the server answers 101 Switching Protocols the connection carries
+        messages both ways. The browser API can't send the protocol's ping frames and has no way to resume after a reconnect, so
+        the client adds both: a ping after 15 quiet seconds with ten seconds to answer, and its cursor sent on every open so the
+        server can replay what it missed.
       </p>
       <p>
-        If something between us refuses the upgrade, nothing gets through and retrying won't change that. Then I need a fallback to
-        one of the other three, which is most of what libraries like Socket.IO exist for.
+        Every proxy on the path has to pass the upgrade through. If one refuses, retrying doesn't help, so the client needs a
+        fallback to another option, which is one of the main things libraries like Socket.IO provide.
       </p>
     </Option>
   </div>
@@ -86,27 +95,21 @@ const handshakeKb = (HANDSHAKE_BYTES / 1000).toFixed(1);
     <h2 id="picks">When I'd pick which</h2>
     <div class="tk-picks-body">
       <p>
-        <b data-option="short">Short polling</b> with an ETag is where I start, for dashboards and anything where a few seconds is
-        fine. It's the easiest one to debug from the network tab, and cheap to run when most answers are 304s.
+        I'd start with <b data-option="short">short polling</b> and an ETag wherever a few seconds of delay is fine, as on
+        dashboards. Every exchange is a plain request that's easy to read in the network tab.
       </p>
       <p>
-        When changes have to show up straight away and only flow from the server, I use <b data-option="sse">Server-Sent Events</b>,
-        as long as I control what sits in front of the server or I've checked that nothing on the way buffers.
+        When changes have to show up at once and only flow from the server, I'd use <b data-option="sse">Server-Sent Events</b>,
+        as long as I control what sits in front of the server or have checked that nothing on the way buffers.
       </p>
       <p>
-        <b data-option="long">Long polling</b> is for customers whose networks I can't see into, which in practice means large
-        companies. It's never the cheapest. I've also never had a ticket about it not connecting.
+        I'd keep <b data-option="long">long polling</b> for networks I can't inspect, such as a large company's proxies, because
+        finished responses need no upgrade and pass a buffering proxy.
       </p>
       <p>
-        <b data-option="ws">WebSocket</b> when the browser talks back a lot: shared cursors, presence, two people editing the same
-        text. For a board where most people watch, it's more to run than I need, and I'd want a fallback ready.
-      </p>
-      <p class="tk-small">
-        The numbers come from a model I wrote for this page. Each client runs exactly as printed, against fake fetch, EventSource and
-        WebSocket objects on a virtual clock, with a {RTT_MS} ms round trip plus up to {JITTER_MS} ms of jitter, HTTP/1.1 header
-        sizes, and {HANDSHAKE_RTTS} round trips and {handshakeKb} KB for every new TLS connection. A drop kills every open connection
-        without telling either end. <code>Web</code> is the part of <code>window</code> the clients use, so in the app each one gets
-        <code>window</code> itself.
+        A <b data-option="ws">WebSocket</b> is worth it when the browser sends a lot too, as with shared cursors or two people
+        editing the same text. For a board most people only watch, I'd rather not run the upgrade, heartbeat, resume and fallback
+        for a direction it doesn't use.
       </p>
     </div>
   </section>

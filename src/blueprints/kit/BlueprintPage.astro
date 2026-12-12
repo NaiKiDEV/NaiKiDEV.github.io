@@ -1,0 +1,164 @@
+---
+import { Code } from "astro:components";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
+import CopyButton from "../../components/CopyButton.astro";
+import Drawing from "./Drawing.astro";
+import Prose from "./Prose.astro";
+import { url } from "../../lib/url";
+import type { Blueprint } from "./types";
+import "./blueprint.css";
+
+interface Props {
+  blueprint: Blueprint;
+  next: { title: string; slug: string } | null;
+}
+
+const { blueprint: bp, next } = Astro.props;
+const kinds = new Set(bp.arrows.map((a) => a.kind));
+const hasLens = kinds.has("call") && kinds.has("depends");
+const firstLens = bp.sections.find((s) => s.lens)?.lens ?? "calls";
+const data = JSON.stringify({
+  slug: bp.slug,
+  size: bp.size,
+  pieces: bp.pieces,
+  regions: bp.regions,
+  arrows: bp.arrows,
+  variants: bp.variants,
+  sections: bp.sections.map(({ id, variant, lens, focus, play }) => ({ id, variant, lens, focus, play })),
+  scenarios: bp.scenarios,
+});
+---
+
+<!doctype html>
+<html lang="en" class="bp-root">
+  <head>
+    <SceneHead title={bp.title} description={bp.summary} type="article" />
+  </head>
+  <body>
+    <Board />
+    <SceneHeader current="library" />
+
+    <div class="bp" data-bp>
+      <main class="bp-text">
+        <header class="bp-hero" data-section="-1">
+          <h1>{bp.title}</h1>
+          <p class="bp-lede">{bp.summary}</p>
+          <Prose paragraphs={bp.intro} />
+        </header>
+
+        {
+          bp.sections.map((s, i) => (
+            <section class="bp-step" id={s.id} data-section={i} aria-labelledby={`${s.id}-title`}>
+              <h2 id={`${s.id}-title`}>{s.title}</h2>
+              <Prose paragraphs={s.body} />
+              {s.snippet && (
+                <div class="code-block bp-code">
+                  <Code code={s.snippet.code.trimEnd()} lang={s.snippet.lang as "ts"} theme="github-dark-dimmed" />
+                  <CopyButton />
+                </div>
+              )}
+            </section>
+          ))
+        }
+
+        {
+          bp.compare && (
+            <section class="bp-compare" aria-labelledby="bp-compare-title">
+              <h2 id="bp-compare-title">{bp.compare.title}</h2>
+              <div class="bp-table-wrap">
+                <table class="bp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">
+                        <span class="visually-hidden">Question</span>
+                      </th>
+                      {bp.variants.map((v) => (
+                        <th scope="col">
+                          <button type="button" class="bp-table-variant" data-pick={v.id}>
+                            {v.label}
+                          </button>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bp.compare.rows.map((row) => (
+                      <tr>
+                        <th scope="row">{row.label}</th>
+                        {bp.variants.map((v) => (
+                          <td>{row.values[v.id] ?? ""}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )
+        }
+
+        <footer class="bp-end">
+          {
+            next ? (
+              <a href={url(`/blueprints/${next.slug}/`)}>
+                <span>Next</span> {next.title}
+              </a>
+            ) : (
+              <a href={url("/library/#blueprints")}>All blueprints</a>
+            )
+          }
+          {bp.related?.map((r) => <a href={url(r.href)}>{r.label}</a>)}
+        </footer>
+      </main>
+
+      <aside class="bp-stage" data-stage aria-label="Drawing">
+        <div class="bp-bar">
+          <div class="bp-variants" role="group" aria-label="Variant">
+            {
+              bp.variants.map((v, i) => (
+                <button type="button" class="bp-tab" data-variant={v.id} aria-pressed={i === 0 ? "true" : "false"}>
+                  {v.label}
+                </button>
+              ))
+            }
+          </div>
+          {
+            hasLens && (
+              <div class="bp-lens" role="group" aria-label="Arrows">
+                <button type="button" class="bp-tab" data-lens-pick="calls" aria-pressed={firstLens === "calls" ? "true" : "false"}>
+                  Calls
+                </button>
+                <button type="button" class="bp-tab" data-lens-pick="depends" aria-pressed={firstLens === "depends" ? "true" : "false"}>
+                  Dependencies
+                </button>
+              </div>
+            )
+          }
+        </div>
+        <div class="bp-canvas">
+          <Drawing blueprint={bp} />
+        </div>
+        <div class="bp-desk">
+          <div class="bp-runs" role="group" aria-label="Send">
+            {
+              bp.scenarios.map((s) => (
+                <button type="button" class="bp-run" data-run={s.id} data-tone={s.tone}>
+                  {s.label}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <p class="visually-hidden" data-live aria-live="polite"></p>
+
+    <script type="application/json" id="bp-data" set:html={data} />
+    <script>
+      import "./client.ts";
+    </script>
+  </body>
+</html>

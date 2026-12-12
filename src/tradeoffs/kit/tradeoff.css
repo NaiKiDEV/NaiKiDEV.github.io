@@ -36,24 +36,38 @@
 }
 
 .tk-head {
-  display: grid;
-  grid-template-columns: var(--side) minmax(0, 1fr);
-  gap: 1rem 3.5rem;
-  align-items: end;
-  padding-bottom: 2rem;
+  padding-bottom: 2.25rem;
 }
 
 .tk-head h1 {
-  font-size: clamp(1.6rem, 1.2rem + 1.4vw, 2.2rem);
+  max-width: 26ch;
+  font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.4rem);
+  font-weight: 640;
   line-height: 1.08;
   letter-spacing: -0.03em;
 }
 
+.tk-summary {
+  max-width: 46ch;
+  margin-top: 0.8rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.tk-lede {
+  margin-top: 1.75rem;
+}
+
 .tk-lede p {
-  max-width: 58ch;
+  max-width: 62ch;
   color: var(--text-soft);
   font-size: 1.0625rem;
-  line-height: 1.55;
+  line-height: 1.65;
+}
+
+.tk-lede p + p {
+  margin-top: 1rem;
 }
 
 .tk-bench {
@@ -181,15 +195,6 @@
   font-size: 0.92em;
 }
 
-.tk-picks-body .tk-small {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px dotted var(--line-strong);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.6;
-}
-
 .tk-end {
   display: flex;
   flex-wrap: wrap;
@@ -211,14 +216,9 @@
 }
 
 @media (max-width: 960px) {
-  .tk-head,
   .tk-option,
   .tk-picks {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .tk-head {
-    gap: 0.9rem;
   }
 
   .tk-notes {

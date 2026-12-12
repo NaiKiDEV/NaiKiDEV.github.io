@@ -1,0 +1,10 @@
+import type { Guide } from "../kit/types";
+
+export const guide: Guide = {
+  slug: "patterns",
+  series: "design-systems",
+  order: 5,
+  title: "Patterns and content",
+  summary: "What patterns, page templates and content rules are, the common patterns and the choices within them, and how they let a team build a screen without designing it.",
+  topics: ["design-systems"],
+};

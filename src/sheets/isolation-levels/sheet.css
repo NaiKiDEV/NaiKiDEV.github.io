@@ -1,0 +1,506 @@
+.sheet[data-sheet="isolation-levels"] {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.sheet[data-sheet="isolation-levels"] > .sheet-head,
+.iso-fixes,
+.iso-dbs {
+  grid-column: 1 / -1;
+}
+
+.iso-stack {
+  display: grid;
+  align-content: start;
+  gap: clamp(2rem, 4vw, 3rem);
+}
+
+.sheet[data-sheet="isolation-levels"] h2 {
+  font-size: 1.125rem;
+}
+
+.iso-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.iso-matrix,
+.iso-anomalies,
+.iso-choose,
+.iso-errors,
+.iso-fixes,
+.iso-dbs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  align-content: start;
+}
+
+.iso-intro {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.sheet[data-sheet="isolation-levels"] table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sheet[data-sheet="isolation-levels"] thead th {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.25;
+  text-align: left;
+  vertical-align: bottom;
+}
+
+.sheet[data-sheet="isolation-levels"] tbody th {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  text-align: left;
+  vertical-align: top;
+}
+
+.iso-matrix table {
+  table-layout: fixed;
+}
+
+.iso-matrix th,
+.iso-matrix td {
+  padding: 0.45rem 0.3rem;
+  border-bottom: 1px solid var(--hair);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.sheet[data-sheet="isolation-levels"] .iso-matrix thead th {
+  text-align: center;
+}
+
+.sheet[data-sheet="isolation-levels"] .iso-matrix thead th:first-child,
+.sheet[data-sheet="isolation-levels"] .iso-matrix tbody th {
+  width: 25%;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.iso-matrix td {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+.iso-matrix td[data-cell="yes"] {
+  background: color-mix(in srgb, var(--error) 11%, transparent);
+  color: var(--error);
+}
+
+.iso-matrix td[data-cell="no"] {
+  color: var(--ok);
+}
+
+.iso-matrix td[data-cell="partly"] {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+}
+
+.iso-anomalies dl,
+.iso-fixes dl {
+  margin: 0;
+}
+
+.iso-anomalies dl div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 0.3rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.iso-anomalies dt {
+  grid-row: 1 / span 2;
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.iso-anomalies dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.iso-choose th,
+.iso-choose td,
+.iso-errors th,
+.iso-errors td {
+  padding: 0.5rem 0.75rem 0.55rem 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+}
+
+.iso-choose td,
+.iso-errors td {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.iso-choose td:first-child {
+  width: 44%;
+  color: var(--text-soft);
+}
+
+.iso-choose td:last-child {
+  color: var(--ink);
+}
+
+.iso-errors td {
+  color: var(--text-soft);
+}
+
+.iso-errors tbody th {
+  width: 7.5rem;
+}
+
+.iso-fixes dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  column-gap: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+.iso-fix {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  padding: 0.55rem 0 0.65rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+.iso-fix dt {
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.iso-fix dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.iso-fix-note {
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.sheet .iso-fix .code-block > pre {
+  padding: 0.55rem 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.iso-dbs table {
+  table-layout: fixed;
+}
+
+.iso-dbs th,
+.iso-dbs td {
+  padding: 0.55rem 1.25rem 0.6rem 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+}
+
+.sheet[data-sheet="isolation-levels"] .iso-dbs thead th {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.iso-dbs thead th:first-child,
+.iso-dbs tbody th {
+  width: 9rem;
+}
+
+.sheet[data-sheet="isolation-levels"] .iso-dbs tbody th {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.iso-dbs td {
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.iso-dbs td[data-none] {
+  color: var(--ink-soft);
+}
+
+.iso-default {
+  margin-left: 0.4rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+@media screen and (max-width: 1080px) {
+  .sheet[data-sheet="isolation-levels"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .iso-matrix table,
+  .iso-matrix tbody,
+  .iso-dbs table,
+  .iso-dbs thead,
+  .iso-dbs tbody,
+  .iso-dbs tr {
+    display: block;
+  }
+
+  .iso-matrix thead,
+  .iso-dbs thead th:first-child {
+    display: none;
+  }
+
+  .sheet[data-sheet="isolation-levels"] .iso-dbs thead th {
+    display: block;
+    width: auto;
+    padding: 0.4rem 0;
+    font-size: 0.875rem;
+  }
+
+  .iso-matrix tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+    padding: 0.5rem 0 0.6rem;
+    border-bottom: 1px solid var(--hair);
+  }
+
+  .sheet[data-sheet="isolation-levels"] .iso-matrix tbody th {
+    grid-column: 1 / -1;
+    width: auto;
+    padding: 0 0 0.3rem;
+    border: 0;
+  }
+
+  .iso-matrix td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.2rem 0.3rem;
+    border: 0;
+    text-align: right;
+  }
+
+  .iso-matrix td::before {
+    color: var(--ink-soft);
+    font-family: var(--sans);
+    text-align: left;
+    content: attr(data-label);
+  }
+
+  .iso-anomalies dl div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.2rem;
+  }
+
+  .iso-anomalies dt {
+    grid-row: auto;
+  }
+
+  .iso-fixes dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .iso-dbs tr {
+    padding: 0.6rem 0 0.2rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .iso-dbs tbody th,
+  .iso-dbs td {
+    display: block;
+    width: auto;
+    padding: 0.35rem 0;
+  }
+
+  .sheet[data-sheet="isolation-levels"] .iso-dbs tbody th {
+    border: 0;
+    color: var(--ink);
+    font-size: 0.9375rem;
+    font-weight: 600;
+  }
+
+  .iso-dbs td::before {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    content: attr(data-label);
+  }
+
+  .iso-dbs td:last-child {
+    border-bottom: 0;
+  }
+
+  .iso-errors tbody th {
+    width: 6rem;
+  }
+}
+
+@media print {
+  .sheet[data-sheet="isolation-levels"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 3mm 6mm;
+  }
+
+  .sheet[data-sheet="isolation-levels"] .sheet-head p {
+    max-width: none;
+  }
+
+  .sheet[data-sheet="isolation-levels"] h2 {
+    font-size: 9pt;
+  }
+
+  .iso-stack {
+    gap: 3mm;
+  }
+
+  .iso-stack-1 {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .iso-stack-2 {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .iso-fixes {
+    grid-column: 3;
+    grid-row: 2;
+  }
+
+  .iso-dbs {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .iso-matrix,
+  .iso-anomalies,
+  .iso-choose,
+  .iso-errors,
+  .iso-fixes,
+  .iso-dbs {
+    gap: 1.5mm;
+  }
+
+  .iso-title {
+    padding-bottom: 1mm;
+  }
+
+  .iso-intro,
+  .iso-anomalies dl div,
+  .iso-choose td,
+  .iso-errors td,
+  .iso-fix-note,
+  .iso-dbs td {
+    font-size: 6.5pt;
+    line-height: 1.3;
+  }
+
+  .sheet[data-sheet="isolation-levels"] tbody th,
+  .iso-fix dt {
+    font-size: 7pt;
+  }
+
+  .sheet[data-sheet="isolation-levels"] thead th,
+  .iso-default,
+  .sheet[data-sheet="isolation-levels"] .iso-dbs tbody th {
+    font-size: 6pt;
+  }
+
+  .iso-matrix th,
+  .iso-matrix td {
+    padding: 0.7mm 0.3mm;
+  }
+
+  .sheet[data-sheet="isolation-levels"] .iso-matrix thead th:first-child,
+  .sheet[data-sheet="isolation-levels"] .iso-matrix tbody th {
+    width: 24mm;
+  }
+
+  .iso-matrix td {
+    font-size: 5.5pt;
+    letter-spacing: -0.02em;
+  }
+
+  .iso-anomalies dl div {
+    display: block;
+    padding: 0.8mm 0;
+  }
+
+  .iso-anomalies dt {
+    display: inline;
+    margin-right: 1mm;
+  }
+
+  .iso-anomalies dd {
+    display: inline;
+  }
+
+  .iso-choose th,
+  .iso-choose td,
+  .iso-errors th,
+  .iso-errors td {
+    padding: 0.6mm 2mm 0.6mm 0;
+  }
+
+  .iso-errors tbody th {
+    width: 15mm;
+  }
+
+  .iso-fixes dl {
+    display: block;
+  }
+
+  .iso-fix {
+    gap: 0.5mm;
+    padding: 0.8mm 0;
+  }
+
+  .sheet .iso-fix .code-block > pre {
+    padding: 1mm 1.5mm;
+    font-size: 6pt;
+    line-height: 1.3;
+  }
+
+  .sheet[data-sheet="isolation-levels"] .iso-dbs thead th {
+    font-size: 7.5pt;
+  }
+
+  .iso-dbs th,
+  .iso-dbs td {
+    padding: 0.8mm 3mm 0.8mm 0;
+  }
+
+  .iso-dbs thead th:first-child,
+  .iso-dbs tbody th {
+    width: 18mm;
+  }
+
+  .iso-default {
+    margin-left: 1mm;
+  }
+}

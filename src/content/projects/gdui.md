@@ -17,7 +17,7 @@ shots:
     width: 1280
     height: 1097
     alt: "The gdui component gallery with notched buttons, panels and halftone cards."
-intro: "Menus, HUDs, dialogue boxes and halftone screen transitions for web games. To use it for real I built Void Signal, a small arena survival game, and the game decides what goes into the kit."
+intro: "Menus, HUDs, dialogue boxes and halftone screen transitions for web games. Void Signal, a small arena survival game, is built on the kit and decides what goes into it."
 facts: ["17 components", "250 tests", "no runtime dependencies in the core"]
 diagram:
   nodes:
@@ -78,8 +78,8 @@ decisions:
   - title: "A pre-drawn halftone strip"
     body: "A wipe is one strip: a dot ramp, a solid block the size of the window and a second ramp. The ramps are SVGs drawn once and cached, and the animation only moves the strip with a transform, so the sweep stays on the compositor. Reduced motion gets a short fade."
     touches: ["halftone", "react"]
-  - title: "Components from game features"
-    body: "Components arrive with the game feature that needed them: abilities brought cooldown rings and tooltips, and the upgrade screens brought the skill tree, tabs and cards. Pieces that start inside the game move into the kit once they hold up, so the kit only has what a real game has used."
+  - title: "Components taken from the game"
+    body: "New components come from game features that need them: abilities use the cooldown rings and tooltips, and the upgrade screens use the skill tree, tabs and cards. A piece starts inside the game and moves into the kit once it holds up, so the kit only has what a real game uses."
     touches: ["game", "react", "skins"]
   - title: "HUD snapshots from the game"
     body: "The simulation runs outside React at 60 steps a second. Each frame the game builds a HUD snapshot rounded to what the screen shows, like whole hit points and whole seconds. If nothing visible changed it returns the previous object, and React skips the render."

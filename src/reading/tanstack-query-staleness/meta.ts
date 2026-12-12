@@ -4,7 +4,7 @@ export const META = {
   slug: "tanstack-query-staleness",
   title: "How TanStack Query decides what's stale",
   summary:
-    "Reading the query-core source for staleTime, the refetch triggers and gcTime, with the real QueryClient running on the page.",
+    "How query-core computes staleness, which events trigger a refetch and when gcTime removes a query, with a real QueryClient running on the page.",
   library: "TanStack Query",
   topics: ["caching", "state"] as readonly TopicId[],
 } as const;

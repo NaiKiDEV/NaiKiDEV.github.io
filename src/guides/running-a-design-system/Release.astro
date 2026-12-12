@@ -1,0 +1,152 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import {
+  API_SLOTS,
+  CONTROLS,
+  CURRENT_VERSION,
+  LEVEL_LABEL,
+  LOG_SLOTS,
+  POLICY,
+  START,
+  api,
+  changelog,
+  examples,
+  levelOf,
+  nextVersion,
+  overrides,
+} from "./changes";
+
+const rows = api(START);
+const log = changelog(START);
+const next = nextVersion(START);
+const level = (name: (typeof CONTROLS)[number]["name"]) => {
+  const l = levelOf(name, START);
+  return l ? LEVEL_LABEL[l] : "";
+};
+---
+
+<Specimen
+  label="A release of the button: each change classified as major, minor or patch, the next version number, and the button's component page"
+  name="release"
+  overrides={overrides(START)}
+  class="rl"
+>
+  <div class="rl-layout">
+    <div class="rl-side">
+      <p class="gd-zone">Changes in this release</p>
+      <div class="rl-changes">
+        {
+          CONTROLS.map((c) => (
+            <div class="rl-change">
+              <Choices name={c.name} label={c.label} options={c.options} value={START[c.name]} />
+              <span class="rl-level" data-level={c.name}>
+                {level(c.name)}
+              </span>
+            </div>
+          ))
+        }
+      </div>
+      <p class="gd-zone rl-policy-zone">Release policy</p>
+      <div class="rl-change">
+        <Choices name={POLICY.name} label={POLICY.label} options={POLICY.options} value={START.policy} />
+      </div>
+      <dl class="rl-version" aria-live="polite">
+        <div>
+          <dt>Current version</dt>
+          <dd>{CURRENT_VERSION}</dd>
+        </div>
+        <div>
+          <dt>Next version</dt>
+          <dd data-next>{next ?? "None"}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="rl-page">
+      <p class="gd-zone">Component page</p>
+      <div class="ds rl-docs">
+        <article class="ds-screen" aria-label="Button component page">
+          <header class="ds-bar">
+            <p class="ds-title">Button</p>
+            <span class="ds-tag ds-num rl-tag" data-doc-version>{next ?? CURRENT_VERSION}</span>
+          </header>
+          <div class="ds-body rl-body">
+            <div class="rl-block">
+              <p class="ds-label">When to use</p>
+              <p class="ds-text ds-muted">For the main action of a screen or a dialog. When the action only opens another page, use a link.</p>
+            </div>
+            <div class="rl-block" data-part="rl-api">
+              <p class="ds-label">API</p>
+              <table class="rl-api">
+                <thead>
+                  <tr>
+                    <th scope="col">Property</th>
+                    <th scope="col">Values</th>
+                    <th scope="col">Default</th>
+                    <th scope="col"><span class="rl-hide">Status</span></th>
+                  </tr>
+                </thead>
+                <tbody data-api>
+                  {
+                    Array.from({ length: API_SLOTS }, (_, i) => rows[i]).map((r) =>
+                      r ? (
+                        <tr>
+                          <th scope="row" class="ds-num">{r.name}</th>
+                          <td>{r.values}</td>
+                          <td class="ds-num">{r.fallback}</td>
+                          <td>{r.deprecated ? <span class="ds-tag">Deprecated</span> : ""}</td>
+                        </tr>
+                      ) : (
+                        <tr class="rl-empty" aria-hidden="true">
+                          <th />
+                          <td />
+                          <td />
+                          <td />
+                        </tr>
+                      ),
+                    )
+                  }
+                </tbody>
+              </table>
+            </div>
+            <div class="rl-block">
+              <p class="ds-label">Examples</p>
+              <div class="rl-examples" data-examples>
+                {
+                  examples(START).map((e) => (
+                    <button type="button" class="ds-button" data-variant={e.variant === "secondary" ? "secondary" : undefined} data-size={e.size} tabindex="-1">
+                      {e.label}
+                    </button>
+                  ))
+                }
+              </div>
+            </div>
+            <div class="rl-block" data-part="rl-log">
+              <p class="ds-label">Changelog</p>
+              <p class="ds-num ds-small rl-log-version" data-log-version>{next ?? CURRENT_VERSION}</p>
+              <ul class="rl-log" data-log style={`--rl-slots:${LOG_SLOTS}`}>
+                {
+                  log.length === 0 ? (
+                    <li class="ds-muted">No changes since {CURRENT_VERSION}.</li>
+                  ) : (
+                    log.map((e) => (
+                      <li>
+                        <span class="rl-cat">{e.category}</span>
+                        <span>{e.text}</span>
+                      </li>
+                    ))
+                  )
+                }
+              </ul>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./release.ts";
+</script>

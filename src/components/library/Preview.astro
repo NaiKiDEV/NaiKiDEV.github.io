@@ -25,6 +25,27 @@ const KNOWN = new Set([
   "lesson:forms-and-problems",
   "lesson:commands-and-events",
   "lesson:without-a-backend",
+  "blueprint:layered-architecture",
+  "blueprint:cqrs",
+  "blueprint:bounded-contexts",
+  "blueprint:aggregates",
+  "blueprint:event-sourcing",
+  "blueprint:persisting-aggregates",
+  "blueprint:outbox",
+  "blueprint:sagas",
+  "blueprint:context-map",
+  "blueprint:domain-services",
+  "blueprint:composition",
+  "guide:design-systems",
+  "guide:foundations",
+  "guide:design-tokens",
+  "guide:components",
+  "guide:patterns",
+  "guide:running-a-design-system",
+  "sheet:ddd-building-blocks",
+  "sheet:delivery-guarantees",
+  "sheet:isolation-levels",
+  "sheet:design-system-checklist",
   "system:photo-uploads",
   "system:chat",
   "grow:rooms",
@@ -44,6 +65,366 @@ const known = KNOWN.has(entry);
   {
     known && (
       <svg viewBox="0 0 120 76" class="preview-art">
+        {entry === "blueprint:layered-architecture" && (
+          <g>
+            <rect class="p-paper p-faint" x="6.5" y="8.5" width="46" height="15" rx="1.5" />
+            <rect class="p-paper p-faint" x="6.5" y="28.5" width="46" height="15" rx="1.5" />
+            <rect class="p-paper p-faint" x="6.5" y="48.5" width="46" height="15" rx="1.5" />
+            <path class="p-line" d="M29.5 19v14M29.5 39v14" />
+            <rect class="p-paper" x="22.5" y="12.5" width="14" height="7" rx="1" />
+            <rect class="p-paper p-amber" x="22.5" y="32.5" width="14" height="7" rx="1" />
+            <rect class="p-paper" x="22.5" y="52.5" width="14" height="7" rx="1" />
+            <path class="p-line p-faint" d="M59.5 8v60" />
+            <rect class="p-paper p-faint" x="66.5" y="6.5" width="47" height="62" rx="16" />
+            <rect class="p-paper" x="74.5" y="16.5" width="31" height="42" rx="11" />
+            <rect class="p-paper p-amber p-wash-amber" x="83.5" y="29.5" width="13" height="16" rx="4" />
+            <path class="p-f" d="M71 37.5h3M109 37.5h-3M90 11v5M90 64v-5" />
+            <path class="p-f" d="M72 35.5l2 2l-2 2M108 35.5l-2 2l2 2M88 14l2 2l2-2M88 61l2-2l2 2" />
+          </g>
+        )}
+        {entry === "blueprint:cqrs" && (
+          <g>
+            <path class="p-line" d="M60 18L32 30M60 18L88 30M32 40v12M88 40v12" />
+            <path class="p-violet p-dash" d="M42 64Q60 74 78 64" />
+            <rect class="p-paper" x="50.5" y="8.5" width="19" height="10" rx="5" />
+            <rect class="p-paper p-amber" x="21.5" y="30.5" width="22" height="10" rx="1.5" />
+            <rect class="p-paper p-blue" x="77.5" y="30.5" width="22" height="10" rx="1.5" />
+            <ellipse class="p-paper p-amber" cx="32.5" cy="54" rx="10" ry="3" />
+            <path class="p-amber" d="M22.5 54v10c0 1.7 4.5 3 10 3s10-1.3 10-3V54" />
+            <ellipse class="p-paper p-blue" cx="88.5" cy="54" rx="10" ry="3" />
+            <path class="p-blue" d="M78.5 54v10c0 1.7 4.5 3 10 3s10-1.3 10-3V54" />
+            <circle class="p-paper p-violet" cx="60" cy="70" r="3" />
+          </g>
+        )}
+        {entry === "blueprint:bounded-contexts" && (
+          <g>
+            <rect class="p-paper p-faint" x="6.5" y="6.5" width="44" height="28" rx="5" />
+            <rect class="p-paper p-faint" x="69.5" y="6.5" width="44" height="28" rx="5" />
+            <rect class="p-paper p-faint" x="6.5" y="41.5" width="44" height="28" rx="5" />
+            <rect class="p-paper p-faint" x="69.5" y="41.5" width="44" height="28" rx="5" />
+            <path class="p-f" d="M50.5 20.5h19M50.5 55.5h19" />
+            <path class="p-f" d="M66 18l3.5 2.5L66 23M54 53l-3.5 2.5L54 58" />
+            <path class="p-violet p-dash" d="M28.5 34.5v7" />
+            <rect class="p-paper p-amber" x="17.5" y="15.5" width="22" height="10" rx="1.5" />
+            <rect class="p-paper p-amber p-wash-amber" x="80.5" y="15.5" width="22" height="10" rx="1.5" />
+            <rect class="p-paper p-amber" x="17.5" y="50.5" width="22" height="10" rx="1.5" />
+            <rect class="p-paper p-dash" x="80.5" y="50.5" width="22" height="10" rx="1.5" />
+          </g>
+        )}
+        {entry === "blueprint:aggregates" && (
+          <g>
+            <rect class="p-paper p-faint p-dash" x="6.5" y="10.5" width="50" height="54" rx="4" />
+            <path class="p-line" d="M31.5 26v8M31.5 34L16 44M31.5 34L31.5 44M31.5 34L47 44" />
+            <rect class="p-paper p-amber p-wash-amber" x="23.5" y="16.5" width="16" height="10" rx="1.5" />
+            <circle class="p-paper" cx="16" cy="48" r="3.5" />
+            <circle class="p-paper" cx="31.5" cy="48" r="3.5" />
+            <circle class="p-paper" cx="47" cy="48" r="3.5" />
+            <circle class="p-paper p-faint" cx="16" cy="58" r="2.5" />
+            <circle class="p-paper p-faint" cx="31.5" cy="58" r="2.5" />
+            <circle class="p-paper p-faint" cx="47" cy="58" r="2.5" />
+            <rect class="p-paper p-faint p-dash" x="67.5" y="10.5" width="46" height="22" rx="4" />
+            <rect class="p-paper p-faint p-dash" x="67.5" y="42.5" width="46" height="22" rx="4" />
+            <rect class="p-paper p-amber p-wash-amber" x="82.5" y="16.5" width="16" height="10" rx="1.5" />
+            <rect class="p-paper p-amber" x="82.5" y="48.5" width="16" height="10" rx="1.5" />
+            <path class="p-f p-dot-line" d="M90.5 26.5v22" />
+            <path class="p-violet p-dash" d="M104 22Q112 38 104 52" />
+          </g>
+        )}
+        {entry === "blueprint:event-sourcing" && (
+          <g>
+            <path class="p-line" d="M4 19.5h108" />
+            <rect class="p-paper p-faint" x="6.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper p-faint" x="17.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper p-faint" x="28.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper p-faint" x="39.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="50.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="61.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="72.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="83.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="94.5" y="14.5" width="8" height="10" rx="1" />
+            <rect class="p-paper" x="105.5" y="14.5" width="8" height="10" rx="1" />
+            <path class="p-f" d="M52 9v20" />
+            <rect class="p-paper p-violet" x="111.5" y="14.5" width="5" height="10" rx="1" />
+            <path class="p-f p-dash" d="M56 30Q60 50 72 54" />
+            <path class="p-f" d="M68.5 51.5l3.5 2.5l-3.5 2.5" />
+            <rect class="p-paper p-amber p-wash-amber" x="74.5" y="47.5" width="30" height="14" rx="1.5" />
+            <path class="p-line p-faint" d="M18 32v24h50" />
+          </g>
+        )}
+        {entry === "blueprint:persisting-aggregates" && (
+          <g>
+            <rect class="p-paper p-faint p-dash" x="6.5" y="10.5" width="44" height="56" rx="4" />
+            <path class="p-line" d="M28.5 26v8M28.5 34L17 42M28.5 34L40 42" />
+            <rect class="p-paper p-amber p-wash-amber" x="20.5" y="16.5" width="16" height="10" rx="1.5" />
+            <rect class="p-paper" x="11.5" y="42.5" width="11" height="8" rx="1" />
+            <rect class="p-paper" x="34.5" y="42.5" width="11" height="8" rx="1" />
+            <circle class="p-paper p-faint" cx="17" cy="58" r="2.5" />
+            <circle class="p-paper p-faint" cx="40" cy="58" r="2.5" />
+            <path class="p-f" d="M54 24h12M54 52h12" />
+            <path class="p-f" d="M63 21.5l3 2.5l-3 2.5M63 49.5l3 2.5l-3 2.5" />
+            <rect class="p-paper" x="70.5" y="10.5" width="43" height="27" rx="1" />
+            <path class="p-line" d="M70.5 17.5h43M70.5 24.5h43M70.5 31.5h43M84 10.5v27M98 10.5v27" />
+            <path class="p-paper" d="M70.5 42.5h35l8 8v16h-43z" />
+            <path class="p-line" d="M105.5 42.5v8h8" />
+            <path class="p-f" d="M77 50c-2 0-2 1.5-2 3s-1 2-2 2c1 0 2 .5 2 2s0 3 2 3M96 50c2 0 2 1.5 2 3s1 2 2 2c-1 0-2 .5-2 2s0 3-2 3" />
+            <path class="p-line p-faint" d="M80 53.5h12M80 57.5h9" />
+          </g>
+        )}
+        {entry === "blueprint:outbox" && (
+          <g>
+            <ellipse class="p-paper p-amber" cx="22" cy="14" rx="15" ry="4" />
+            <path class="p-amber" d="M7 14v46c0 2.2 6.7 4 15 4s15-1.8 15-4V14" />
+            <path class="p-line p-faint" d="M12 27h20M12 33h20" />
+            <rect class="p-paper p-violet" x="13.5" y="40.5" width="17" height="5" rx="1" />
+            <rect class="p-paper p-violet" x="13.5" y="48.5" width="17" height="5" rx="1" />
+            <path class="p-f p-dash" d="M31 47h17" />
+            <circle class="p-paper p-f" cx="53" cy="47" r="5" />
+            <path class="p-f" d="M58 47h8" />
+            <rect class="p-paper p-violet" x="66.5" y="42.5" width="6" height="10" rx="1" />
+            <rect class="p-paper p-violet" x="74.5" y="42.5" width="6" height="10" rx="1" />
+            <rect class="p-paper p-violet p-faint" x="82.5" y="42.5" width="6" height="10" rx="1" />
+            <path class="p-f" d="M89 47h6M92.5 44.5l3 2.5l-3 2.5" />
+            <rect class="p-paper" x="96.5" y="33.5" width="18" height="27" rx="1.5" />
+            <path class="p-line" d="M100 41h11M100 46h11" />
+            <path class="p-teal" d="M101 53l2.5 2.5l5-5" />
+          </g>
+        )}
+        {entry === "blueprint:sagas" && (
+          <g>
+            <rect class="p-paper p-amber p-wash-amber" x="44.5" y="6.5" width="31" height="12" rx="6" />
+            <path class="p-line" d="M60 18.5v10M22.5 28.5h75M22.5 28.5v10M60 28.5v10M97.5 28.5v10" />
+            <rect class="p-paper" x="10.5" y="38.5" width="24" height="12" rx="1.5" />
+            <rect class="p-paper p-err" x="48.5" y="38.5" width="24" height="12" rx="1.5" />
+            <path class="p-err" d="M56.5 41.5l7 6M63.5 41.5l-7 6" />
+            <rect class="p-paper p-faint p-dash" x="85.5" y="38.5" width="24" height="12" rx="1.5" />
+            <path class="p-violet p-dash" d="M58 51Q41 70 24.5 53" />
+            <circle class="p-paper p-violet" cx="23.5" cy="52" r="2.5" />
+            <circle class="p-paper p-f" cx="97.5" cy="63" r="6.5" />
+            <path class="p-f" d="M97.5 59v4h3" />
+          </g>
+        )}
+        {entry === "blueprint:context-map" && (
+          <g>
+            <rect class="p-paper p-faint p-dash" x="6.5" y="8.5" width="40" height="30" rx="5" />
+            <rect class="p-paper p-blue" x="15.5" y="18.5" width="22" height="10" rx="1.5" />
+            <rect class="p-paper p-faint" x="73.5" y="8.5" width="40" height="30" rx="5" />
+            <rect class="p-paper p-amber p-wash-amber" x="85.5" y="18.5" width="22" height="10" rx="1.5" />
+            <path class="p-f" d="M46.5 23.5h16" />
+            <path class="p-f" d="M59 21l3.5 2.5L59 26" />
+            <rect class="p-paper p-teal" x="65.5" y="12.5" width="5" height="22" rx="1" />
+            <path class="p-line p-faint" d="M26.5 38.5v21h14M93.5 38.5v21h-14" />
+            <rect class="p-paper p-faint" x="40.5" y="48.5" width="39" height="22" rx="5" />
+            <rect class="p-paper p-violet" x="49.5" y="54.5" width="21" height="10" rx="1.5" />
+          </g>
+        )}
+        {entry === "blueprint:domain-services" && (
+          <g>
+            <rect class="p-paper p-amber" x="8.5" y="10.5" width="24" height="12" rx="1.5" />
+            <rect class="p-paper p-amber" x="8.5" y="30.5" width="24" height="12" rx="1.5" />
+            <rect class="p-paper p-amber" x="8.5" y="50.5" width="24" height="12" rx="1.5" />
+            <path class="p-line" d="M32.5 16.5L48 33M32.5 36.5H48M32.5 56.5L48 40" />
+            <path class="p-paper p-teal" d="M72 36.5L66 26.1H54L48 36.5L54 46.9H66Z" />
+            <path class="p-line" d="M60 46.9v9.6" />
+            <rect class="p-paper p-faint p-dash" x="54.5" y="60.5" width="19" height="8" rx="1" />
+            <rect class="p-paper p-violet" x="50.5" y="56.5" width="19" height="8" rx="1" />
+            <path class="p-f" d="M72 36.5h13M82 34l3 2.5l-3 2.5" />
+            <path class="p-paper p-amber p-wash-amber" d="M92.5 28.5h20v16h-20l-5-8z" />
+          </g>
+        )}
+        {entry === "blueprint:composition" && (
+          <g>
+            <rect class="p-paper p-faint" x="10.5" y="10.5" width="30" height="11" rx="1.5" />
+            <rect class="p-paper p-faint" x="10.5" y="32.5" width="30" height="11" rx="1.5" />
+            <rect class="p-paper p-faint" x="10.5" y="54.5" width="30" height="12" rx="1.5" />
+            <path class="p-line p-faint" d="M25.5 21.5v11M25.5 43.5v11" />
+            <rect class="p-paper p-amber p-wash-amber" x="69.5" y="8.5" width="30" height="12" rx="1.5" />
+            <path class="p-line" d="M78 20.5L68 37M91 20.5L101 37" />
+            <path class="p-paper p-teal" d="M57.5 37.5h20l3 5l-3 5h-20l-3-5z" />
+            <path class="p-paper p-teal" d="M91.5 37.5h20l3 5l-3 5h-20l-3-5z" />
+            <path class="p-line" d="M67.5 47.5v9M101.5 47.5v9" />
+            <rect class="p-paper" x="58.5" y="56.5" width="18" height="10" rx="1" />
+            <rect class="p-paper" x="92.5" y="56.5" width="18" height="10" rx="1" />
+          </g>
+        )}
+        {entry === "guide:design-systems" && (
+          <g>
+            <rect class="p-bar" x="7.5" y="30.5" width="7" height="7" />
+            <rect class="p-paper p-faint" x="7.5" y="20.5" width="7" height="7" />
+            <rect class="p-paper p-faint" x="7.5" y="40.5" width="7" height="7" />
+            <path class="p-f" d="M14.5 34h10" />
+            <rect class="p-paper p-f" x="24.5" y="30.5" width="9" height="7" rx="1" />
+            <path class="p-f" d="M33.5 34c5 0 5-14 11-14M33.5 34c5 0 5 22 11 22" />
+            <rect class="p-paper" x="44.5" y="9.5" width="28" height="21" rx="1.5" />
+            <rect class="p-bar" x="49.5" y="15.5" width="11" height="4" rx="2" />
+            <path class="p-line p-dot-line" d="M49.5 25.5h18" />
+            <rect class="p-paper" x="44.5" y="45.5" width="28" height="21" rx="1.5" />
+            <path class="p-line" d="M49.5 51.5h14M49.5 55.5h18M49.5 59.5h10" />
+            <path class="p-line p-faint p-dash" d="M72.5 20c6 0 6-4 12-4" />
+            <path class="p-line" d="M72.5 56c6 0 6-40 12-40M72.5 56c6 0 6-18 12-18M72.5 56c6 0 6 4 12 4" />
+            <rect class="p-paper" x="84.5" y="8.5" width="28" height="16" rx="1.5" />
+            <rect class="p-paper" x="84.5" y="30.5" width="28" height="16" rx="1.5" />
+            <rect class="p-paper" x="84.5" y="52.5" width="28" height="16" rx="1.5" />
+            <path class="p-line p-faint" d="M88.5 13.5h12M88.5 35.5h12M88.5 57.5h12" />
+            <rect class="p-bar" x="100.5" y="17.5" width="8" height="4" rx="2" />
+            <rect class="p-bar" x="100.5" y="39.5" width="8" height="4" rx="2" />
+            <rect class="p-bar" x="100.5" y="61.5" width="8" height="4" rx="2" />
+          </g>
+        )}
+        {entry === "guide:foundations" && (
+          <g>
+            <rect class="p-bar" x="8.5" y="9.5" width="30" height="8" rx="1" />
+            <rect class="p-paper" x="8.5" y="22.5" width="24" height="6" rx="1" />
+            <rect class="p-paper" x="8.5" y="33.5" width="19" height="4.5" rx="1" />
+            <rect class="p-paper p-faint" x="8.5" y="42.5" width="15" height="3.5" rx="1" />
+            <rect class="p-line" x="8.5" y="58.5" width="4" height="4" />
+            <rect class="p-line" x="15.5" y="56.5" width="6" height="6" />
+            <rect class="p-line" x="24.5" y="54.5" width="8" height="8" />
+            <rect class="p-line p-faint" x="35.5" y="52.5" width="10" height="10" />
+            <path class="p-line p-faint" d="M50 8v60" />
+            {[12, 30, 48].map((y, i) => (
+              <>
+                <rect class={i === 0 ? "p-bar" : "p-paper"} x="56.5" y={y + 0.5} width="9" height="9" rx="1" />
+                <path class="p-line" d={`M71 ${y + 3}h22M71 ${y + 7}h14`} />
+                <path class={i === 2 ? "p-err" : "p-ok"} d={i === 2 ? `M101 ${y + 2}l5 5M106 ${y + 2}l-5 5` : `M100 ${y + 5}l2.5 2.5l5-5`} />
+              </>
+            ))}
+          </g>
+        )}
+        {entry === "guide:design-tokens" && (
+          <g>
+            <rect class="p-paper" x="10.5" y="8.5" width="34" height="12" rx="1.5" />
+            <rect class="p-paper" x="10.5" y="32.5" width="34" height="12" rx="1.5" />
+            <rect class="p-paper" x="10.5" y="56.5" width="34" height="12" rx="1.5" />
+            <path class="p-line p-faint" d="M14.5 14.5h18M14.5 38.5h18M14.5 62.5h18" />
+            <rect class="p-bar" x="35.5" y="59.5" width="6" height="6" rx="1" />
+            <path class="p-f p-dot-line" d="M27.5 20.5v12M27.5 44.5v12" />
+            <path class="p-f" d="M50 38h14M61 35.5l3 2.5l-3 2.5" />
+            <rect class="p-bar" x="70.5" y="23.5" width="4" height="4" rx="1" />
+            <rect class="p-bar" x="70.5" y="35.5" width="4" height="4" rx="1" />
+            <rect class="p-bar" x="70.5" y="47.5" width="4" height="4" rx="1" />
+            <path class="p-line" d="M79 25.5h30M79 37.5h34M79 49.5h24" />
+          </g>
+        )}
+        {entry === "guide:components" && (
+          <g>
+            <rect class="p-paper" x="30.5" y="8.5" width="60" height="16" rx="2" />
+            <rect class="p-paper" x="30.5" y="8.5" width="14" height="16" rx="2" />
+            <rect class="p-paper" x="76.5" y="8.5" width="14" height="16" rx="2" />
+            <path class="p-line" d="M34.5 16.5h6M80.5 16.5h6M83.5 13.5v6" />
+            <path class="p-f" d="M56 16.5h8" />
+            {[0, 1, 2].map((i) =>
+              [0, 1, 2, 3].map((j) => (
+                <rect class={i === 1 ? "p-paper p-f" : "p-paper p-faint"} x={22.5 + j * 20} y={34.5 + i * 12} width="16" height="8" rx="1" />
+              )),
+            )}
+          </g>
+        )}
+        {entry === "guide:patterns" && (
+          <g>
+            <rect class="p-paper" x="6.5" y="9.5" width="32" height="58" rx="2" />
+            <rect class="p-paper" x="44.5" y="9.5" width="32" height="58" rx="2" />
+            <rect class="p-paper" x="82.5" y="9.5" width="32" height="58" rx="2" />
+            <rect class="p-paper p-faint" x="11.5" y="17.5" width="22" height="4" rx="1" />
+            <rect class="p-paper p-faint" x="11.5" y="26.5" width="18" height="4" rx="1" />
+            <rect class="p-paper p-faint" x="11.5" y="35.5" width="22" height="4" rx="1" />
+            <rect class="p-paper p-faint" x="11.5" y="44.5" width="14" height="4" rx="1" />
+            <path class="p-line" d="M52.5 33h16" />
+            <rect class="p-paper p-f" x="52.5" y="40.5" width="16" height="6" rx="1" />
+            <rect class="p-bar" x="86.5" y="14.5" width="24" height="4" rx="1" />
+            <path class="p-line" d="M86.5 26h24M86.5 33h24M86.5 40h18M86.5 47h24" />
+          </g>
+        )}
+        {entry === "guide:running-a-design-system" && (
+          <g>
+            <rect class="p-paper p-f" x="10.5" y="10.5" width="30" height="11" rx="1.5" />
+            <rect class="p-paper" x="10.5" y="28.5" width="30" height="11" rx="1.5" />
+            <rect class="p-paper p-faint" x="10.5" y="46.5" width="30" height="11" rx="1.5" />
+            <path class="p-f" d="M15 16h14" />
+            <path class="p-line" d="M15 34h14M15 52h14" />
+            <path class="p-line p-dot-line" d="M25.5 21.5v7M25.5 39.5v7" />
+            <path class="p-line" d="M40.5 16h21.5" />
+            <path class="p-paper p-f" d="M70 8l8 8l-8 8l-8-8z" />
+            <path class="p-line p-dot-line" d="M70 24v12M58.5 36h30M58.5 36v12M88.5 36v12" />
+            <rect class="p-paper" x="50.5" y="48.5" width="16" height="11" rx="1.5" />
+            <rect class="p-bar" x="80.5" y="48.5" width="16" height="11" rx="1.5" />
+          </g>
+        )}
+        {entry === "sheet:ddd-building-blocks" && (
+          <g>
+            <rect class="p-paper p-faint p-dash" x="6.5" y="6.5" width="103" height="63" rx="5" />
+            <rect class="p-paper p-blue" x="40.5" y="12.5" width="36" height="9" rx="1.5" />
+            <path class="p-line" d="M52 21.5L36 33.5M65 21.5L81 33.5" />
+            <rect class="p-paper p-faint" x="13.5" y="28.5" width="43" height="35" rx="3" />
+            <rect class="p-paper p-faint" x="60.5" y="28.5" width="43" height="35" rx="3" />
+            <path class="p-line" d="M35 41.5L27 50M35 41.5L43 50M82 41.5L74 50M82 41.5L90 50" />
+            <rect class="p-paper p-amber p-wash-amber" x="25.5" y="33.5" width="20" height="8" rx="1" />
+            <rect class="p-paper p-amber p-wash-amber" x="72.5" y="33.5" width="20" height="8" rx="1" />
+            <circle class="p-paper" cx="27" cy="53" r="3" />
+            <circle class="p-paper p-teal" cx="43" cy="53" r="3" />
+            <circle class="p-paper" cx="74" cy="53" r="3" />
+            <circle class="p-paper p-teal" cx="90" cy="53" r="3" />
+            <path class="p-violet p-dash" d="M103.5 46h9" />
+            <circle class="p-paper p-violet" cx="115" cy="46" r="2.5" />
+          </g>
+        )}
+        {entry === "sheet:delivery-guarantees" && (
+          <g>
+            {[16, 38, 60].map((y) => (
+              <>
+                <rect class="p-paper" x="8.5" y={y - 5.5} width="14" height="10" rx="1" />
+                <rect class={y === 60 ? "p-paper p-ok" : y === 38 ? "p-paper p-amber" : "p-paper p-faint"} x="97.5" y={y - 5.5} width="14" height="10" rx="1" />
+              </>
+            ))}
+            <path class="p-line" d="M22.5 15.5h38M22.5 37.5h75M22.5 59.5h75" />
+            <path class="p-line p-faint p-dash" d="M71 15.5h26.5" />
+            <path class="p-err" d="M62.5 12.5l6 6M68.5 12.5l-6 6" />
+            <circle class="p-dot-amber" cx="42" cy="15.5" r="2.5" />
+            <circle class="p-dot-amber" cx="70" cy="37.5" r="2.5" />
+            <circle class="p-dot-amber" cx="83" cy="37.5" r="2.5" />
+            <circle class="p-dot-amber" cx="70" cy="59.5" r="2.5" />
+            <circle class="p-dot-muted" cx="83" cy="59.5" r="2.5" />
+          </g>
+        )}
+        {entry === "sheet:isolation-levels" && (
+          <g>
+            {[0, 1, 2, 3, 4].map((i) => (
+              <>
+                <path class="p-line p-faint" d={`M8 ${16 + i * 11}h12`} />
+                {[0, 1, 2, 3, 4, 5].map((j) => {
+                  const open = i === 0 || (i === 1 && j >= 1) || (i === 2 && j >= 3) || (i === 3 && j === 5);
+                  return <rect class={open ? "p-seg p-seg-err" : "p-seg p-seg-ok"} x={26 + j * 14} y={11.5 + i * 11} width="11" height="9" rx="1" />;
+                })}
+              </>
+            ))}
+          </g>
+        )}
+        {entry === "sheet:design-system-checklist" && (
+          <g>
+            {[
+              [14, 30, "p-amber"],
+              [26, 24, "p-amber"],
+              [38, 34, "p-amber"],
+              [50, 22, "p-blue"],
+              [62, 28, "p-violet"],
+            ].map(([y, w, tone]) => (
+              <>
+                <rect class="p-paper p-faint" x="8.5" y={Number(y) - 3.5} width="7" height="7" rx="1" />
+                <path class="p-line" d={`M21 ${y}h${w}`} />
+                <path class={`${tone} p-thick`} d={`M53 ${y}h5`} />
+              </>
+            ))}
+            <path class="p-line p-faint" d="M65.5 8v60" />
+            <path class="p-line" d="M76 17v8M76 31v8M76 45v21M76 54h9M76 66h9" />
+            {[14, 28, 42].map((y) => (
+              <>
+                <circle class="p-paper" cx="76" cy={y} r="3" />
+                <path class="p-line p-faint" d={`M84 ${y}h${y === 28 ? 22 : 18}`} />
+              </>
+            ))}
+            <rect class="p-paper p-blue" x="85.5" y="50.5" width="26" height="7" rx="1" />
+            <rect class="p-paper p-violet" x="85.5" y="62.5" width="26" height="7" rx="1" />
+          </g>
+        )}
         {entry === "post:result-type-in-typescript" && (
           <g>
             <rect class="p-paper p-ok" x="6.5" y="30.5" width="22" height="16" rx="1.5" />

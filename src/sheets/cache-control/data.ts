@@ -60,7 +60,7 @@ export const LANES: readonly Lane[] = [
     title: "Origin is up",
     segments: [
       { from: 0, to: 18, tone: "fresh", label: "From cache, no request" },
-      { from: 18, to: 48, tone: "swr", label: "Stale copy now, fresh one fetched behind it" },
+      { from: 18, to: 48, tone: "swr", label: "Stale copy served while a fresh one is fetched" },
       { from: 48, to: 100, tone: "check", label: "Waits for a check: 304 or a new body" },
     ],
   },
@@ -76,17 +76,17 @@ export const LANES: readonly Lane[] = [
 
 export const DIRECTIVES: readonly DirectiveGroup[] = [
   {
-    title: "How long",
+    title: "Lifetime",
     directives: [
       { name: "max-age=N", tone: "fresh", note: "Fresh for N seconds, counted from when the origin made it." },
-      { name: "s-maxage=N", tone: "fresh", note: "Same, for CDNs and proxies only. Wins over max-age there." },
+      { name: "s-maxage=N", tone: "fresh", note: "The same for CDNs and proxies only, where it overrides max-age." },
       { name: "stale-while-revalidate=N", tone: "swr", note: "For N seconds after going stale, serve it and refresh in the background." },
-      { name: "stale-if-error=N", tone: "sie", note: "For N seconds after going stale, serve it if the origin errors. Mostly CDNs honour it." },
+      { name: "stale-if-error=N", tone: "sie", note: "For N seconds after going stale, serve it if the origin errors. Mostly honoured by CDNs." },
       { name: "immutable", tone: "fresh", note: "Won't change while fresh, so a reload doesn't need to check." },
     ],
   },
   {
-    title: "Who, and whether",
+    title: "Storage and checks",
     directives: [
       { name: "public", tone: "plain", note: "CDNs may store it, even for a request with Authorization." },
       { name: "private", tone: "plain", note: "Only the browser may store it." },
@@ -113,7 +113,7 @@ export const RECIPES: readonly Recipe[] = [
       { text: "Cache-Control: ", tone: "plain" },
       { text: "no-cache", tone: "check" },
     ],
-    extra: "plus an ETag, so the check is a cheap 304",
+    extra: "plus an ETag, so the check usually ends in a cheap 304",
   },
   {
     when: "Public data that changes",
@@ -125,7 +125,7 @@ export const RECIPES: readonly Recipe[] = [
     ],
   },
   {
-    when: "Same, held longer at the CDN",
+    when: "Public data held longer at the CDN",
     header: [
       { text: "Cache-Control: public, ", tone: "plain" },
       { text: "max-age=60", tone: "fresh" },
@@ -155,7 +155,7 @@ export const CHECKS: readonly { ask: readonly string[]; answer: readonly string[
 ];
 
 export const NOTES: readonly string[] = [
-  "No Cache-Control at all, and caches may guess a lifetime from Last-Modified. I always send one.",
-  "Vary on every request header the body depends on, like Accept-Encoding or Accept-Language.",
+  "Without Cache-Control, caches may guess a lifetime from Last-Modified, so I always send one.",
+  "Vary lists every request header the body depends on, such as Accept-Encoding or Accept-Language.",
   "A new URL is the only invalidation that always works, which is why hashed file names get a year.",
 ];

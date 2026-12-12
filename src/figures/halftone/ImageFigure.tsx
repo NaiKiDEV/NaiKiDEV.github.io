@@ -80,7 +80,7 @@ export default function ImageFigure() {
       setImage(bitmap);
       setProblem(null);
     } catch {
-      if (ticket === request.current) setProblem(`${file.name} couldn’t be read as an image.`);
+      if (ticket === request.current) setProblem(`${file.name} couldn't be read as an image.`);
     }
   };
 

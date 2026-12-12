@@ -21,7 +21,7 @@ function Result({ shown, query, compact }: ResultProps) {
   const state = shown.stale ? " is-stale" : shown.query !== query ? " is-behind" : "";
   return (
     <span className={`cm-result${state}`} title={shown.stale ? "stale" : undefined}>
-      <code>“{shown.query}”</code>
+      <code>"{shown.query}"</code>
       {!compact && <span>{shown.count} results</span>}
       {!compact && shown.stale && <span className="cm-stale">stale</span>}
     </span>
@@ -85,7 +85,7 @@ export default function CancelModesFigure({ compact = false, flags = false }: Pr
         playing={tape.playing}
       />
       <Transport t={tape.t} end={tape.end} playing={tape.playing} onToggle={tape.toggle}>
-        {compact && <code className="cm-query">“{query}”</code>}
+        {compact && <code className="cm-query">"{query}"</code>}
       </Transport>
     </figure>
   );

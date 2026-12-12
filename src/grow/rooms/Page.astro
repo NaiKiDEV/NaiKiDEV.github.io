@@ -15,10 +15,10 @@ const names = stages.map(({ n, title }) => ({ n, title }));
 <GrowPage title={META.title} summary={META.summary}>
   <Fragment slot="lede">
     <p>
-      An app for booking the meeting rooms at work by the hour. It starts as one component and ends with a query cache, and every
-      step starts with something the people using it asked for. I only changed the structure when a request was awkward to build in
-      the one I had.
+      Structure added before a requirement needs it is a guess about where the seams will be. Growing an app means adding one
+      requirement at a time and changing the structure only when the current shape makes that requirement awkward to build.
     </p>
+    <p>The example is a small React app for booking meeting rooms by the hour, grown in five stages.</p>
   </Fragment>
 
   <Fragment slot="preview">
@@ -32,13 +32,9 @@ const names = stages.map(({ n, title }) => ({ n, title }));
     <h2>After this</h2>
     <div class="gr-after-body">
       <p>
-        The next request I'd expect is a second client, a phone app or a Slack command. Then rules.ts can't live only in this
-        browser, and I'd move it into a small backend for this frontend that sits in front of the booking API. Until that second
-        client exists, it's a server to run for one caller.
-      </p>
-      <p class="gr-small">
-        The preview runs each stage's files as printed. The /api it talks to is faked inside this page, keeps its bookings when you
-        switch stages, and it's always just after eleven there.
+        The next requirement I'd expect is a second client, such as a phone app or a Slack command. The rules in rules.ts then have
+        to hold for both, so I'd move them into a small backend in front of the booking API. Until that second client exists, that
+        backend is a server to run for one caller.
       </p>
     </div>
   </Fragment>

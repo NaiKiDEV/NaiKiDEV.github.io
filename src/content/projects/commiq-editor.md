@@ -23,7 +23,7 @@ shots:
     width: 1280
     height: 800
     alt: "commiq-editor HTTP client sending a JSON request."
-intro: "I was tired of switching between a terminal, an HTTP client, a database tool and a notes app all day, so I put them in one window as panels you can split and tab. It wraps tools that already exist instead of rewriting them."
+intro: "Every tool is a panel that can be split beside others or opened in a tab. The app wraps tools that already exist instead of rewriting them."
 facts: ["43 panel types", "3 MCP servers for coding agents"]
 diagram:
   nodes:
@@ -60,11 +60,11 @@ diagram:
       shape: box
       role: "Let coding agents use the whiteboard, the mock server and the kanban boards through 78 tools over HTTP on localhost. Board and whiteboard changes are pushed to the open panel, and mock changes reload the running server."
     - id: main
-      label: "Main process"
-      sub: "IPC handlers"
+      label: "IPC handlers"
+      sub: "main process"
       col: 2
       row: 1
-      role: "Does everything that needs Node: terminals, databases, Docker, SSH, HTTP requests and the browser views."
+      role: "Handle every renderer request that needs Node: terminals, databases, Docker, SSH, HTTP requests and the browser views."
     - id: native
       label: "Native"
       sub: "native modules"
@@ -81,8 +81,8 @@ diagram:
     - { from: mcp, to: main, label: "tool calls" }
     - { from: main, to: panels, label: "pushed changes", kind: event }
 decisions:
-  - title: "Electron's two processes"
-    body: "The app has two halves: a Node main process that runs terminals, databases and SSH, and a React renderer that draws the panels. Electron fits because it handles both real terminals, through node-pty, and embedded web pages in the same window."
+  - title: "Main process and renderer"
+    body: "The main process runs terminals, databases and SSH in Node, and the React renderer draws the panels. Electron holds both in one app, so real terminals through node-pty and embedded web pages share the same window."
     touches: ["main", "native", "preload"]
   - title: "A direct path for terminal output"
     body: "The stores only track which terminals exist and their status. Output goes from the PTY over IPC straight into xterm.js, because a busy terminal produces thousands of chunks a second, and a queue that runs commands one at a time would hold everything else up."
@@ -91,6 +91,6 @@ decisions:
     body: "Embedded pages are native views owned by the main process, not part of the app's page. The renderer measures each browser panel whenever its size changes and sends the bounds over, and the main process places the view on top. This keeps sites apart from the app without the webview tag's security problems."
     touches: ["panels", "main", "native"]
   - title: "One layout tree for all panels"
-    body: "Every open panel is a pane in the layout tree, and closing one destroys it. Nothing stays mounted in the background, so tabs, splits and panel state can't drift out of step with what's on screen. Shell sessions and web pages are cheap to recreate when you open them again."
+    body: "Every open panel is a pane in the layout tree, and closing one destroys it. Nothing stays mounted in the background, so tabs, splits and panel state can't drift out of step with what's on screen."
     touches: ["panels", "stores"]
 ---

@@ -21,7 +21,7 @@ const pack = (runs: readonly Run[]): { run: Run; row: number }[] => {
 
 <section class="modes" aria-labelledby="modes-title">
   <div class="modes-head">
-    <h2 id="modes-title">Three clicks, four rules</h2>
+    <h2 id="modes-title">Four ways to handle overlapping runs</h2>
   </div>
   <div class="modes-chart">
     <div class="mode mode-axis" aria-hidden="true">
@@ -93,7 +93,7 @@ const pack = (runs: readonly Run[]): { run: Run; row: number }[] => {
       <Code code={loadSource.trimEnd()} lang="ts" theme="github-dark-dimmed" />
       <CopyButton />
     </div>
-    <p class="pattern-note">The caller giving up returns quietly. A timeout still reaches the caller as a TimeoutError.</p>
+    <p class="pattern-note">If the caller aborts, load returns undefined. If the timeout fires first, the caller gets the TimeoutError.</p>
     <ul class="notes">
       {NOTES.map((n) => <li>{n}</li>)}
     </ul>

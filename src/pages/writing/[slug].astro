@@ -25,7 +25,7 @@ const { Content } = await render(post);
   <article>
     <header class="head">
       <a class="back" href={url("/library/#posts")}>All writing</a>
-      {data.draft && <p class="draft">Draft. This post isn’t published yet.</p>}
+      {data.draft && <p class="draft">Draft. This post isn't published yet.</p>}
       <h1>{data.title}</h1>
       <p class="summary">{data.summary}</p>
       <p class="date"><time datetime={data.date.toISOString()}>{formatDate(data.date)}</time></p>

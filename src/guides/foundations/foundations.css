@@ -1,0 +1,288 @@
+.fd-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.fd-table th,
+.fd-table td {
+  overflow: hidden;
+  padding: 0.45rem 0.6rem 0.45rem 0.35rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fd-table thead th {
+  padding-bottom: 0.55rem;
+  border-bottom-color: var(--line-strong);
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.fd-table tbody th {
+  color: var(--text);
+}
+
+.fd-table tr[data-term] {
+  cursor: default;
+  transition: background-color 160ms ease;
+}
+
+.fd-table tr[data-term]:hover,
+.fd-table tr[data-term]:focus-visible,
+.fd-table tr[data-term].is-on {
+  outline: none;
+  background: rgb(255 178 62 / 0.08);
+}
+
+.fd-table tr[data-term]:hover > *,
+.fd-table tr[data-term]:focus-visible > *,
+.fd-table tr[data-term].is-on > * {
+  color: var(--accent);
+}
+
+.fd-table [data-part].is-lit {
+  outline: none !important;
+  background: rgb(255 178 62 / 0.12);
+  color: var(--accent);
+}
+
+.fd-roles-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.ds .fd-roles-foot {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.ds .fd-focus-wrap {
+  display: inline-flex;
+}
+
+.ds .fd-focused {
+  outline: 2px solid var(--ds-focus-ring);
+  outline-offset: 2px;
+}
+
+.fd-pairs-table thead th:nth-child(1) {
+  width: 28%;
+}
+
+.fd-pairs-table thead th:nth-child(2) {
+  width: 20%;
+}
+
+.fd-pairs-table thead th:nth-child(3) {
+  width: 17%;
+}
+
+.fd-pairs-table thead th:nth-child(4) {
+  width: 13%;
+}
+
+.fd-pairs-table thead th:nth-child(5) {
+  width: 11%;
+}
+
+.fd-sw {
+  display: inline-grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.25rem;
+  margin-right: 0.6rem;
+  vertical-align: middle;
+  border: 1px solid rgb(236 232 223 / 0.22);
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.fd-sw-mark {
+  display: block;
+  width: 1rem;
+  height: 3px;
+}
+
+.fd-result[data-result="Fails"] {
+  color: var(--error);
+}
+
+.fd-on,
+.fd-needed {
+  color: var(--muted);
+}
+
+.fd-scales-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.fd-readouts {
+  display: grid;
+  gap: 1.6rem;
+  min-width: 0;
+  max-width: 30rem;
+}
+
+.fd-type-table thead th:nth-child(1) {
+  width: 34%;
+}
+
+.fd-type-table thead th:nth-child(2) {
+  width: 30%;
+}
+
+.fd-space-table th {
+  width: 72%;
+}
+
+.fd-steps {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0.35rem 0.35rem 0;
+  list-style: none;
+}
+
+.fd-step-item {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  opacity: 0.35;
+  transition: opacity 160ms ease;
+}
+
+.fd-step-item[data-in] {
+  opacity: 1;
+}
+
+.fd-step-bar {
+  display: block;
+  border: 1px dashed var(--line-strong);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.fd-step-item[data-in] .fd-step-bar {
+  border-style: solid;
+  border-color: var(--text-soft);
+}
+
+.fd-step-item[data-used] .fd-step-bar {
+  border-color: var(--accent);
+  background: rgb(255 178 62 / 0.35);
+}
+
+.fd-sc-stage {
+  min-width: 0;
+}
+
+.ds .fd-sc-bar {
+  min-height: 0;
+  padding: var(--ds-space-control-y) var(--ds-space-inset);
+}
+
+.ds .ds-row.fd-sc-row {
+  padding-block: var(--fd-row);
+}
+
+.ds .ds-button.fd-sc-button {
+  min-height: 0;
+}
+
+.ds .fd-sc-display {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1100px) {
+  .fd-roles-layout,
+  .fd-scales-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds.fd-roles-app,
+  .fd-sc-stage {
+    max-width: 24rem;
+  }
+
+  .fd-sc-stage {
+    order: -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .fd-pairs-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .fd-pairs-table,
+  .fd-pairs-table tbody {
+    display: block;
+  }
+
+  .fd-pairs-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .fd-pairs-table th,
+  .fd-pairs-table td {
+    display: block;
+    padding: 0.1rem 0.25rem;
+    border: 0;
+  }
+
+  .fd-pairs-table .fd-role {
+    grid-area: 1 / 1;
+  }
+
+  .fd-pairs-table .fd-result {
+    grid-area: 1 / 2;
+    text-align: right;
+  }
+
+  .fd-pairs-table .fd-on {
+    grid-area: 2 / 1;
+  }
+
+  .fd-pairs-table .fd-ratio {
+    grid-area: 2 / 2;
+    text-align: right;
+  }
+
+  .fd-pairs-table .fd-step {
+    grid-area: 3 / 1;
+  }
+
+  .fd-pairs-table .fd-needed {
+    grid-area: 3 / 2;
+    text-align: right;
+  }
+
+  .fd-pairs-table td[data-label]::before {
+    content: attr(data-label) " ";
+    color: var(--muted);
+  }
+}

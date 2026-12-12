@@ -1,0 +1,19 @@
+---
+import { resolve, styleText, type Overrides } from "./resolve";
+import { BOX_OFFICE, type Mode } from "./tokens";
+
+interface Props {
+  label: string;
+  name?: string;
+  mode?: Mode;
+  overrides?: Overrides;
+  class?: string;
+}
+
+const { label, name, mode = "light", overrides, class: extra } = Astro.props;
+const style = styleText(resolve(BOX_OFFICE, { mode, overrides }));
+---
+
+<figure class:list={["gd-specimen", extra]} aria-label={label} data-specimen={name} data-mode={mode} style={style}>
+  <slot />
+</figure>

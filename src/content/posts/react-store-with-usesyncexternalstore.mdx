@@ -12,9 +12,11 @@ import StoreFigure from "../../figures/react-store/StoreFigure.tsx";
 import Pitfalls from "../../components/post/Pitfalls.astro";
 import Pitfall from "../../components/post/Pitfall.astro";
 
-Libraries like Zustand feel like magic until you build the core yourself. Since
-React 18 most of the work is done by one hook, `useSyncExternalStore`. What's
-left is a place to keep state and a list of who to tell when it changes.
+State that many components read, like a cart or the signed-in user, has to live
+outside the component tree, and each component should re-render only when the
+part it reads changes. Since React 18, one hook, `useSyncExternalStore`,
+connects React to state kept anywhere. What's left to write is a place to keep the state
+and a list of who to tell when it changes.
 
 ## The store
 
@@ -51,9 +53,9 @@ function createStore<S extends object>(initial: S): Store<S> {
 }
 ```
 
-Two details matter. Every update creates a new state object instead of changing
-the old one, and an update that changes nothing returns early without telling
-anyone.
+Every update creates a new state object instead of changing the old one, because
+React decides whether to re-render by comparing references. An update that
+changes nothing returns early, so no listener runs for it.
 
 ## Connecting it to React
 
@@ -67,9 +69,10 @@ function useStore<S, T>(store: Store<S>, selector: (state: S) => T): T {
 React calls `subscribe` once, and calls `read` whenever the store notifies it.
 It compares the result with the previous one using `Object.is` and only
 re-renders if it changed. The third argument is the snapshot used during server
-rendering. Leave it out and server rendering throws.
+rendering; without it, server rendering throws.
 
-Actions don't need to live inside the store. Plain functions work fine:
+Actions don't need to live inside the store. A plain function that calls
+`setState` is enough:
 
 ```tsx fig=react-store
 const counter = createStore({ count: 0, step: 1 });
@@ -83,9 +86,6 @@ function Count() {
 }
 ```
 
-That's the whole library. Everything else is about avoiding renders you don't
-need.
-
 <StoreFigure client:visible />
 
 ## Things that go wrong in a first version
@@ -98,11 +98,11 @@ need.
     again. A selector that returns the whole state, or an object inside it, gets
     the same object back, so React decides nothing changed and that component
     never re-renders. Selectors that return a primitive, like `s => s.count`, still
-    see the new number. That's what makes this bug hard to spot: half the screen
-    updates and half doesn't. Always build a new object.
+    see the new number. Part of the screen updates and part doesn't, which makes
+    the bug hard to trace. Build a new object on every update.
   </Pitfall>
 
-  <Pitfall title="Listeners that outlive the store" figure="react-store" flag="shared-listeners">
+  <Pitfall title="One listener set shared by every store" figure="react-store" flag="shared-listeners">
     If the listener set is created outside `createStore`, for example at module
     level next to a factory, every store made from that factory shares it.
     Updating one store then wakes up the subscribers of all the others. React
@@ -111,14 +111,14 @@ need.
     `createStore`, next to the state they belong to.
   </Pitfall>
 
-  <Pitfall title="No selector" figure="react-store" flag="no-selector">
+  <Pitfall title="A hook without a selector" figure="react-store" flag="no-selector">
     A hook that returns the whole state re-renders every component that uses the
     store whenever any field changes. With a selector, a component that reads
     `count` doesn't re-render when `step` changes.
   </Pitfall>
 
   <Pitfall title="Selectors that build new objects" figure="react-store" flag="new-object">
-    This one looks harmless:
+    A selector that returns an object looks harmless:
 
     ```ts
     const { count, step } = useStore(counter, (s) => ({
@@ -167,7 +167,6 @@ need.
 
 ## What the real libraries add
 
-Once you've written this, the source of a library like Zustand is easy to
-follow. Most of it isn't storing state at all. It's about who gets notified and
-when: equality functions, middleware, devtools, batching. The store itself is
-the small part.
+With this written, the source of a library like Zustand is easy to follow. Its
+store is about this size, and most of the remaining code decides who gets
+notified and when: equality functions, middleware, devtools and batching.

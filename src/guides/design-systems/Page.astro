@@ -1,0 +1,80 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import Flow from "./Flow.astro";
+import Blocks from "./Blocks.astro";
+import Refund from "./Refund.astro";
+import { guide } from "./guide";
+import "./design-systems.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose
+    slot="intro"
+    paragraphs={[
+      "A design system is the set of decisions an organisation's interfaces are built from: principles, foundations such as colour and type, design tokens, component specifications, patterns and content rules, with the documentation that records them and the process for changing them.",
+      "The term is often used for the code and the design files as well. Here those are two implementations of the system: the [[library|component library]] in code and the [[kit|design kit]] in the design tool.",
+      "The examples use the design system of a ticket-selling business, which serves a box office app, a customer site and tools for staff.",
+    ]}
+  />
+
+  <Section id="implementations" title="The component library and the design kit">
+    <Prose
+      paragraphs={[
+        "The [[library|component library]] implements the components in code, as a package that applications install. The [[kit|design kit]] implements the same components in a design tool, where designers place them in mock-ups. Both follow the system's specifications, so a primary button has the same colours, radius and states in each.",
+        "The specifications don't depend on a framework or a design tool. A team can rebuild the component library for another framework, or move the design kit to another tool, and keep every decision.",
+      ]}
+    />
+    <Flow />
+  </Section>
+
+  <Section id="tokens" title="One token source for both implementations">
+    <Prose
+      paragraphs={[
+        "[[tokens|Design tokens]] store the system's visual decisions, such as colour, spacing, type, radius and motion, as named values that design tools and code can both read. Most systems arrange them in tiers. A [[tier-primitive|primitive token]] names a raw value, such as one shade of red. A [[tier-semantic|semantic token]] names a role, such as the background of an action, and points at a primitive that can differ between light and dark mode. A [[tier-component|component token]] names the role that one part of a component uses.",
+        "Components refer to roles instead of raw values. Pointing the action role at another primitive changes every primary button, every selected seat and every [[screens|screen]] built from them, in both implementations, without editing a component.",
+        "This holds only while both implementations read the tokens. An implementation that keeps its own copy of the values matches until the next token change and disagrees from then on, which is why the design kit and the component library are usually generated from one token source.",
+      ]}
+    />
+  </Section>
+
+  <Section id="consumers" title="Who uses each implementation">
+    <Prose
+      paragraphs={[
+        "Designers work in the design kit, so mock-ups use the system's colours, type and spacing before any code exists. Engineers install the component library, so keyboard handling, focus and states come with each component instead of being rebuilt in every application.",
+        "Some people use the decisions directly. Writers follow the content rules, accessibility reviewers check screens against the contrast and keyboard rules, and the maintainers of both implementations treat the specifications as the reference. Platforms the component library doesn't cover, such as HTML email or a native app, use the tokens built into their own format.",
+      ]}
+    />
+  </Section>
+
+  <Section id="building-blocks" title="The building blocks">
+    <Prose
+      paragraphs={[
+        "[[b-principles|Principles]] are short statements the other decisions are checked against, for example that a seat's state is never shown by colour alone. [[b-foundations|Foundations]] are the basics every screen shares: colour roles, the type scale, spacing, radius, elevation, motion and focus. [[b-tokens|Design tokens]] hold the foundations as named values.",
+        "[[b-components|Components]] are specified by their anatomy, variants, states and accessibility behaviour. [[b-patterns|Patterns]] combine components for a recurring task, such as a form with validation or the confirmation of a destructive action. [[b-content|Content rules]] set the voice, the labels, the error messages and how dates, numbers and money are written.",
+        "[[b-docs|Documentation]] says when to use each part and when not to. [[b-process|Process]] covers how changes are proposed, reviewed, versioned and announced. The [[b-kit|design kit]] and the [[b-library|component library]] carry the tokens and the components. Some also carry patterns, which are harder to package because a pattern often fits only some of the products.",
+      ]}
+    />
+    <Blocks />
+  </Section>
+
+  <Section id="scale" title="The same pieces at any scale">
+    <Prose
+      paragraphs={[
+        "A solo project, an open source library, a company's product and an enterprise with many products need the same pieces. A single developer still decides what an action looks like and how a disabled button differs from an enabled one, and recording those decisions as tokens and components keeps later screens consistent with earlier ones.",
+        "Scale changes the process around the pieces. With one team, the tokens, the component library and the application can live in one repository and change together. With many teams, the component library is released on its own, with versions, a changelog, deprecation periods and an owner who decides what goes in. That process costs time, and it pays for itself once a change to the library can break screens that other teams own.",
+      ]}
+    />
+  </Section>
+
+  <Section id="new-screen" title="Building a screen from the system">
+    <Prose
+      paragraphs={[
+        "With these pieces in place, a team builds a new screen from parts that already exist. A refund form for box office staff needs a [[r-template|form page]], [[r-components|checkboxes, a select and buttons]], [[r-content|labels and error messages]] that follow the content rules, and a [[r-confirm|confirmation]] before the money is returned. The system already has each of these.",
+        "Design work goes to what only this screen needs, here the [[r-oneoff|rule that a seat scanned at the door can't be refunded]]. If another screen needs the same thing later, it becomes a candidate for the system.",
+      ]}
+    />
+    <Refund />
+  </Section>
+</GuidePage>

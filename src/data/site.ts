@@ -2,8 +2,7 @@ export const SITE = {
   name: "Paulius Čepovič",
   role: "Senior Software Engineer",
   location: "Kaunas, Lithuania",
-  description:
-    "Paulius Čepovič, senior software engineer in Kaunas, Lithuania. Projects and writing.",
+  description: "Projects and writing.",
   links: {
     linkedin: "https://www.linkedin.com/in/pauliuscepovic/",
     github: "https://github.com/NaiKiDEV",
@@ -21,7 +20,7 @@ export interface PrivateWork {
 export const PRIVATE_WORK: readonly PrivateWork[] = [
   {
     title: "Internal tools platform",
-    text: "A desktop shell that gives a company's internal tools shared sign-in, permissions and design. I built the first tool on it, meeting transcription that runs entirely on your own machine.",
+    text: "A desktop shell that gives a company's internal tools shared sign-in, permissions and design. I built the first tool on it, meeting transcription that runs locally on the user's machine.",
     stack: ["Rust", "whisper.cpp", "TypeScript"],
   },
   {

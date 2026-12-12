@@ -41,11 +41,11 @@ export const HOMES: readonly Home[] = [
   { id: "url", name: "The URL", owner: "client", lives: "anywhere", holds: "Filters, sort, page, the open tab, the search query.", tools: "path and search params" },
   { id: "cache", name: "Server cache", owner: "server", lives: "tab", holds: "A copy of server data, with an age.", tools: "TanStack Query, SWR" },
   { id: "persisted", name: "Persisted cache", owner: "server", lives: "reload", holds: "The same copy, kept for the next visit.", tools: "a query persister on IndexedDB" },
-  { id: "database", name: "The database", owner: "server", lives: "anywhere", holds: "The real thing. Everything else is a copy or a draft.", tools: "an API in front of it" },
+  { id: "database", name: "The database", owner: "server", lives: "anywhere", holds: "The saved data. Both caches hold copies of it.", tools: "an API in front of it" },
 ];
 
 export const STEPS: readonly Step[] = [
-  { ask: "Can I compute it from state I already have?", home: "derive", answer: "Derive it, don't store it" },
+  { ask: "Can it be computed from other state?", home: "derive", answer: "Derive it when rendering" },
   { ask: "Does the server own it?", home: "cache", answer: "Server cache" },
   { ask: "Should a link or the back button bring it back?", home: "url", answer: "The URL" },
   { ask: "Is it an edit nobody has saved yet?", home: "form", answer: "Form state" },
@@ -56,8 +56,8 @@ export const STEPS: readonly Step[] = [
 export const FALLBACK: HomeId = "component";
 
 export const MISTAKES: readonly { title: string; text: string }[] = [
-  { title: "Server data copied into a store", text: "Now there are two copies, and only one of them gets refetched." },
-  { title: "Filters kept in component state", text: "Reload, share a link or press back, and they're gone." },
-  { title: "Totals and filtered lists stored", text: "Every write has to remember to update them too. Compute them on read." },
-  { title: "Everything in one global store", text: "It turns into a second database with no owner, and every feature reaches into it." },
+  { title: "Server data copied into a store", text: "The two copies drift apart, because only the server cache gets refetched." },
+  { title: "Filters kept in component state", text: "They're lost on a reload, a shared link or the back button." },
+  { title: "Totals and filtered lists stored", text: "Every write then has to update them as well. Computing them on read keeps them correct." },
+  { title: "Everything in one global store", text: "It becomes a second database with no owner that every feature reaches into." },
 ];

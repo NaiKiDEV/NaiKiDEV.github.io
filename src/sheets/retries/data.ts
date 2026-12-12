@@ -27,8 +27,8 @@ export const ATTEMPTS = 4;
 export const METHODS: readonly Method[] = [
   { name: "GET", safe: true, idempotent: true, note: "Retry freely." },
   { name: "HEAD", safe: true, idempotent: true, note: "Retry freely." },
-  { name: "PUT", safe: false, idempotent: true, note: "Same body, same end state. Retry." },
-  { name: "DELETE", safe: false, idempotent: true, note: "The second one may 404. Treat that as done." },
+  { name: "PUT", safe: false, idempotent: true, note: "The same body gives the same end state, so retry." },
+  { name: "DELETE", safe: false, idempotent: true, note: "A repeat may get a 404. Treat that as success." },
   { name: "POST", safe: false, idempotent: false, note: "Only with an Idempotency-Key." },
   { name: "PATCH", safe: false, idempotent: false, note: "Only with a key, or If-Match on the version." },
 ];
@@ -37,7 +37,7 @@ export const RETRY_ON: readonly { what: string; how: string }[] = [
   { what: "No response at all", how: "if idempotent or keyed" },
   { what: "408, 502, 504", how: "if idempotent or keyed" },
   { what: "429, 503", how: "after Retry-After" },
-  { what: "Other 4xx", how: "never" },
+  { what: "500, other 4xx", how: "never" },
 ];
 
 export const EXCHANGES: readonly Exchange[] = [

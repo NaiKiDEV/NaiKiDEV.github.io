@@ -1,0 +1,143 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import ShowList from "../kit/screens/ShowList.astro";
+import SeatPicker from "../kit/screens/SeatPicker.astro";
+import OrderSummary from "../kit/screens/OrderSummary.astro";
+import { cssName, resolve } from "../kit/resolve";
+import { BOX_OFFICE } from "../kit/tokens";
+import { CHOICES, CSS_ROWS, KIT_VARS, ROWS, START, componentPaths, overrides, row, toolName } from "./decisions";
+
+const resolved = resolve(BOX_OFFICE, { mode: START.mode, overrides: overrides(START) });
+const total = componentPaths(resolved).length;
+const swatch = (type: string, value: string) => (type === "color" ? `background:${value}` : `border-top-left-radius:${value}`);
+---
+
+<Specimen
+  label="Decisions resolved into tokens, read by the design kit and the component library, and used by three box office screens"
+  name="flow"
+  mode={START.mode}
+  overrides={overrides(START)}
+  class="fl"
+>
+  <div class="gd-controls fl-controls">
+    <Choices name="action" label="Action colour" options={CHOICES.action} value={START.action} />
+    <Choices name="corners" label="Corners" options={CHOICES.corners} value={START.corners} />
+    <Choices name="mode" label="Mode" options={CHOICES.mode} value={START.mode} />
+    <Choices name="kit" label="Design kit" options={CHOICES.kit} value={START.kit} />
+  </div>
+
+  <div class="fl-tokens" data-part="tokens">
+    <table class="fl-table">
+      <thead>
+        <tr>
+          <th scope="col" data-part="tier-component">Component token</th>
+          <th scope="col" data-part="tier-semantic">Semantic token</th>
+          <th scope="col" data-part="tier-primitive">Primitive token</th>
+          <th scope="col">Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          ROWS.map((path) => {
+            const r = row(resolved, path);
+            return (
+              <tr data-row={path}>
+                <th scope="row" class="fl-c" data-part="tier-component">
+                  {path}
+                </th>
+                <td class="fl-s" data-part="tier-semantic" data-cell="semantic">
+                  {r.semantic}
+                </td>
+                <td class="fl-p" data-part="tier-primitive" data-cell="primitive">
+                  {r.primitive}
+                </td>
+                <td class="fl-v">
+                  <span class:list={["fl-swatch", r.type === "color" ? "is-colour" : "is-radius"]} data-cell="swatch" style={swatch(r.type, r.value)} />
+                  <span data-cell="value">{r.value}</span>
+                </td>
+              </tr>
+            );
+          })
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="fl-impl">
+    <div class="fl-kit" data-part="kit">
+      <p class="gd-zone">Design kit</p>
+      <div class="fl-canvas" data-kit>
+        <div class="fl-frames">
+          <div class="fl-frame">
+            <span class="fl-frame-name">Button</span>
+            <div class="ds fl-art">
+              <div class="fl-art-row">
+                <span class="ds-button">Book seats</span>
+                <span class="ds-button" data-variant="secondary">Cancel</span>
+              </div>
+            </div>
+          </div>
+          <div class="fl-frame">
+            <span class="fl-frame-name">Seat</span>
+            <div class="ds fl-art">
+              <div class="fl-art-row fl-art-seats">
+                <span class="ds-seat" data-state="available"></span>
+                <span class="ds-seat" data-state="held"></span>
+                <span class="ds-seat" data-state="selected"></span>
+                <span class="ds-seat" data-state="sold"></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <dl class="fl-vars">
+          {
+            KIT_VARS.map((path) => {
+              const r = row(resolved, path);
+              return (
+                <div data-var={path}>
+                  <dt>{toolName(path)}</dt>
+                  <dd>
+                    <span class:list={["fl-swatch", r.type === "color" ? "is-colour" : "is-radius"]} data-cell="swatch" style={swatch(r.type, r.value)} />
+                    <span data-cell="binding">{toolName(r.semantic)}</span>
+                  </dd>
+                </div>
+              );
+            })
+          }
+        </dl>
+      </div>
+    </div>
+
+    <div class="fl-lib" data-part="library">
+      <p class="gd-zone">Component library</p>
+      <div class="fl-docs">
+        <pre class="fl-css" aria-label="Built CSS custom properties"><code data-css>{CSS_ROWS.map((path) => `${cssName(path)}: ${resolved.get(path)?.value};`).join("\n")}</code></pre>
+        <div class="ds fl-art fl-lib-art">
+          <div class="fl-art-row">
+            <button type="button" class="ds-button" tabindex="-1">Book seats</button>
+            <button type="button" class="ds-button" data-variant="secondary" tabindex="-1">Cancel</button>
+          </div>
+          <div class="fl-art-row fl-art-seats">
+            <span class="ds-seat" data-state="available"></span>
+            <span class="ds-seat" data-state="held"></span>
+            <span class="ds-seat" data-state="selected"></span>
+            <span class="ds-seat" data-state="sold"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="fl-drift gd-readout" data-drift data-total={total} aria-live="polite">The design kit and the component library use the same values</p>
+
+  <div class="fl-screens" data-part="screens">
+    <ShowList class="fl-screen" />
+    <SeatPicker class="fl-screen" />
+    <OrderSummary class="fl-screen" />
+  </div>
+</Specimen>
+
+<script>
+  import "./flow.ts";
+</script>

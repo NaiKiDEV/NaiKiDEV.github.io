@@ -1,0 +1,146 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { ANOMALIES, CHOICES, ENGINE_ROWS, ENGINES, ERRORS, FIXES, LEVELS,  type Cell } from "./data";
+import "./sheet.css";
+
+const CELL: Record<Cell, string> = { yes: "possible", no: "prevented", partly: "partly" };
+---
+
+<div class="iso-stack iso-stack-1">
+  <section class="iso-matrix" aria-labelledby="iso-matrix-title">
+    <h2 id="iso-matrix-title" class="iso-title">Anomalies by level</h2>
+    <p class="iso-intro">
+      An isolation level sets what a transaction can observe of concurrent ones. An anomaly is a result that no serial order of the same transactions could
+      produce.
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col"><span class="visually-hidden">Level</span></th>
+          {ANOMALIES.map((a) => <th scope="col">{a.name}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {
+          LEVELS.map((level) => (
+            <tr>
+              <th scope="row">{level.name}</th>
+              {ANOMALIES.map((a) => (
+                <td data-cell={level.cells[a.id]} data-label={a.name}>
+                  {CELL[level.cells[a.id]]}
+                </td>
+              ))}
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section class="iso-choose" aria-labelledby="iso-choose-title">
+    <h2 id="iso-choose-title" class="iso-title">Choosing a fix</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Situation</th>
+          <th scope="col">Use</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          CHOICES.map((c) => (
+            <tr>
+              <td>{c.when}</td>
+              <td>{c.use}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<div class="iso-stack iso-stack-2">
+  <section class="iso-anomalies" aria-labelledby="iso-anomalies-title">
+    <h2 id="iso-anomalies-title" class="iso-title">The anomalies</h2>
+    <dl>
+      {
+        ANOMALIES.map((a) => (
+          <div>
+            <dt>{a.name}</dt>
+            <dd>{a.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="iso-errors" aria-labelledby="iso-errors-title">
+    <h2 id="iso-errors-title" class="iso-title">Errors to retry</h2>
+    <table>
+      <tbody>
+        {
+          ERRORS.map((e) => (
+            <tr>
+              <th scope="row">{e.engine}</th>
+              <td>{e.retry}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<section class="iso-fixes" aria-labelledby="iso-fixes-title">
+  <h2 id="iso-fixes-title" class="iso-title">When the level is not enough</h2>
+  <dl>
+    {
+      FIXES.map((f) => (
+        <div class="iso-fix">
+          <dt>{f.name}</dt>
+          {f.sql && (
+            <dd class="code-block">
+              <Code code={f.sql} lang="sql" theme="github-dark-dimmed" />
+              <CopyButton />
+            </dd>
+          )}
+          <dd class="iso-fix-note">{f.note}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</section>
+
+<section class="iso-dbs" aria-labelledby="iso-dbs-title">
+  <h2 id="iso-dbs-title" class="iso-title">Levels in each database</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col"><span class="visually-hidden">Level</span></th>
+        {
+          ENGINES.map((e) => (
+            <th scope="col">
+              {e.name} <span class="iso-default">default {e.defaultLevel}</span>
+            </th>
+          ))
+        }
+      </tr>
+    </thead>
+    <tbody>
+      {
+        ENGINE_ROWS.map((r) => (
+          <tr>
+            <th scope="row">{r.level}</th>
+            {r.cells.map((c, i) => (
+              <td data-label={ENGINES[i]?.name} data-none={c.none ? "" : undefined}>
+                {c.text}
+              </td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</section>

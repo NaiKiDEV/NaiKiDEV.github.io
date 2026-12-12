@@ -1,0 +1,44 @@
+---
+import { API } from "./spec";
+---
+
+<div class="cp-api">
+  <table class="cp-table cp-api-table">
+    <thead>
+      <tr>
+        <th scope="col">Name</th>
+        <th scope="col">Values</th>
+        <th scope="col">Default</th>
+        <th scope="col" data-part="kit">Design kit</th>
+        <th scope="col" data-part="library">Component library</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        API.map((r) => (
+          <tr data-part={r.part}>
+            <th scope="row" class="cp-name">
+              {r.name}
+            </th>
+            <td class="cp-soft">
+              <span class="cp-tag">Values</span>
+              {r.values}
+            </td>
+            <td class:list={["cp-muted", { "is-empty": !r.fallback }]}>
+              <span class="cp-tag">Default</span>
+              {r.fallback}
+            </td>
+            <td class:list={["cp-impl", { "is-gap": r.kit.startsWith("Not") }]}>
+              <span class="cp-tag">Design kit</span>
+              {r.kit}
+            </td>
+            <td class:list={["cp-impl", { "is-gap": r.library.startsWith("From") }]}>
+              <span class="cp-tag">Component library</span>
+              {r.library}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

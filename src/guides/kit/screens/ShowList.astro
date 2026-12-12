@@ -1,0 +1,42 @@
+---
+import { SHOWS } from "../example";
+
+interface Props {
+  part?: string;
+  class?: string;
+}
+
+const { part, class: extra } = Astro.props;
+---
+
+<div class:list={["ds", extra]} data-part={part}>
+  <section class="ds-screen" aria-label="Show list">
+    <header class="ds-bar">
+      <p class="ds-title">This week</p>
+      <span class="ds-small ds-muted">{SHOWS.length} shows</span>
+    </header>
+    <div class="ds-body">
+      <ul class="ds-rows">
+        {
+          SHOWS.map((show) => (
+            <li class="ds-row">
+              <div>
+                <p class="ds-label">{show.title}</p>
+                <p class="ds-text ds-small ds-muted">
+                  {show.hall}, {show.when}
+                </p>
+              </div>
+              {show.soldOut ? (
+                <span class="ds-tag">Sold out</span>
+              ) : (
+                <button type="button" class="ds-button" data-variant="secondary" tabindex="-1">
+                  from <span class="ds-num">{show.from}</span>
+                </button>
+              )}
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</div>

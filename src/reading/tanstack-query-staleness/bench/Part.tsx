@@ -13,7 +13,7 @@ const Observer = memo(function Observer({ def, staleTime, gcTime, queryFn }: Obs
   const { data, isStale, fetchStatus } = useQuery({ queryKey: def.key, queryFn, staleTime, gcTime });
   return (
     <span className="tq-part-view">
-      <span className="tq-part-v">{data ? `v${data.version}` : "–"}</span>
+      <span className="tq-part-v">{data ? `v${data.version}` : "-"}</span>
       <span className="tq-part-stale" data-stale={isStale}>
         {isStale ? "stale" : "fresh"}
       </span>

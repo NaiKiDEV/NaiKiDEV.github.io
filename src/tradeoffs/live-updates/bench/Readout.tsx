@@ -8,7 +8,7 @@ export interface ReadoutProps {
   readonly t: number;
 }
 
-const DASH = "–";
+const DASH = "-";
 
 export function formatWait(ms: number | null): string {
   if (ms === null) return DASH;

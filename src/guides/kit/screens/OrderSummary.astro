@@ -1,0 +1,42 @@
+---
+import { ORDER } from "../example";
+
+interface Props {
+  part?: string;
+  class?: string;
+}
+
+const { part, class: extra } = Astro.props;
+---
+
+<div class:list={["ds", extra]} data-part={part}>
+  <section class="ds-screen" aria-label="Order summary">
+    <header class="ds-bar">
+      <p class="ds-title">Order {ORDER.id}</p>
+      <span class="ds-small ds-muted">{ORDER.show.title}</span>
+    </header>
+    <div class="ds-body">
+      <div class="ds-card">
+        <ul class="ds-rows">
+          {
+            ORDER.seats.map((s) => (
+              <li class="ds-row">
+                <span>Seat {s.seat}</span>
+                <span class="ds-num">{s.price}</span>
+              </li>
+            ))
+          }
+          <li class="ds-row">
+            <span class="ds-label">Total</span>
+            <span class="ds-num ds-label">{ORDER.total}</span>
+          </li>
+        </ul>
+      </div>
+      <label class="ds-field">
+        <span class="ds-label">Email for the tickets</span>
+        <input class="ds-input" type="email" value="ana@example.com" readonly tabindex="-1" />
+      </label>
+      <button type="button" class="ds-button" tabindex="-1">Pay <span class="ds-num">{ORDER.total}</span></button>
+    </div>
+  </section>
+</div>

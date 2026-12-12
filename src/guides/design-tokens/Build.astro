@@ -1,0 +1,44 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import OrderSummary from "../kit/screens/OrderSummary.astro";
+import { CHOICES, CLOSE, FILES, OPEN, OUTPUTS, START, css, declaration } from "./build";
+
+const outputs = OUTPUTS.map((output) => ({ output, blocks: css(output) }));
+---
+
+<Specimen label="Token files for light and dark mode, the CSS they build into, and an order summary styled by it" name="build" mode={START.mode} class="tb">
+  <div class="gd-controls">
+    <Choices name="mode" label="Mode" options={CHOICES.mode} value={START.mode} />
+    <Choices name="output" label="Aliases in CSS" options={CHOICES.output} value={START.output} />
+  </div>
+
+  <div class="tb-files" data-part="f-files">
+    {
+      FILES.map((file) => (
+        <div class:list={["tb-file", file.mode && file.mode !== START.mode && "is-off"]} data-file-mode={file.mode ?? undefined} data-part={file.mode ? `f-modes f-${file.mode}` : undefined}>
+          <p class="gd-zone tb-name">{file.name}</p>
+          <pre class="tb-code"><code>{file.text}</code></pre>
+        </div>
+      ))
+    }
+  </div>
+
+  <div class="tb-out">
+    <div class="tb-css" data-part="f-css">
+      <p class="gd-zone tb-name">tokens.css</p>
+      <div class="tb-stack">
+        {
+          outputs.map(({ output, blocks }) => (
+            <pre class:list={["tb-code", "tb-variant", output === START.output && "is-shown"]} data-output={output} aria-hidden={output === START.output ? "false" : "true"}><code>{blocks.map((block, i) => <span class:list={["tb-block", block.mode !== START.mode && "is-off"]} data-block={block.mode} data-part={block.mode === "dark" ? "c-dark" : undefined}>{(i > 0 ? "\n" : "") + block.selector + OPEN + "\n"}{block.lines.map((line) => <span class="tb-line" data-name={line.name}>{declaration(line) + "\n"}</span>)}{CLOSE + "\n"}</span>)}</code></pre>
+          ))
+        }
+      </div>
+    </div>
+    <OrderSummary class="tb-screen" part="f-screen" />
+  </div>
+</Specimen>
+
+<script>
+  import "./build-client.ts";
+</script>

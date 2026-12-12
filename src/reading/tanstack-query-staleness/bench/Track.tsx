@@ -65,7 +65,7 @@ export function Track({ id, samples, marks, now, start, length, grid }: TrackPro
             {m.kind === "invalidate" && <circle cx={x} cy={2.5} r={2.5} />}
             {m.kind === "removed" && (
               <text x={x} dx={4} y={31}>
-                ×
+                x
               </text>
             )}
           </g>

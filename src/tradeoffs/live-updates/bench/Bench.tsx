@@ -25,7 +25,7 @@ const NETWORKS: readonly Choice<Network>[] = [
 
 const PATHS: readonly Choice<Path>[] = [
   { id: "direct", label: "nothing" },
-  { id: "idle", label: "idle cut at 20 s" },
+  { id: "idle", label: "idle timeout 20 s" },
   { id: "buffer", label: "buffering proxy" },
 ];
 
@@ -134,7 +134,7 @@ export default function Bench() {
           <svg width="4" height="12" aria-hidden="true">
             <path className="lu-key-error" d="M2 1v10" />
           </svg>
-          never arrived
+          missed
         </li>
       </ul>
       <Readout run={run} t={playback.t} />

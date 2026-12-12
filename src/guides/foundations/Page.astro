@@ -1,0 +1,143 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import Roles from "./Roles.astro";
+import Scales from "./Scales.astro";
+import { guide } from "./guide";
+import "./foundations.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose
+    slot="intro"
+    paragraphs={[
+      "Foundations are the decisions that every component and screen in a design system shares, such as colour, type, spacing, corners, depth, motion, icons, layout and focus. Components are specified in terms of them, so a button's padding is a step of the spacing scale and its label colour is a colour role.",
+      "These decisions are usually stored as design tokens, named values that both implementations of the system read: the design kit in the design tool and the component library in code. How tokens are tiered and named is covered in [Design tokens](/guides/design-tokens/).",
+      "The examples use the design system of a ticket-selling business, which serves a box office app, a customer site and tools for staff.",
+    ]}
+  />
+
+  <Section id="principles" title="Principles">
+    <Prose
+      paragraphs={[
+        "Principles are short statements that the other decisions are checked against. A principle is useful when it settles a choice between two reasonable options. \"A seat's state is never shown by colour alone\" settles that held and sold seats also differ in pattern, and it matches the WCAG rule that colour isn't the only visual means of conveying information.",
+        "Statements that every option can claim, such as \"keep it simple\", can't settle a choice. A principle can also apply to one product only: the staff tools of the box office favour more rows per screen and the customer site favours larger touch targets, which later decides the density of each.",
+      ]}
+    />
+  </Section>
+
+  <Section id="colour-roles" title="Palettes and colour roles">
+    <Prose
+      paragraphs={[
+        "A [[c-palette|palette]] is the set of colours the system has, usually several hues, each in numbered steps from light to dark, such as red 200 to red 700. A [[c-roles|colour role]] names what a colour is used for, such as default text, muted text, the page, an action, danger or the focus ring, and points at one step of the palette.",
+        "Components use roles instead of palette steps. Moving the action role from red to teal changes every primary button and every selected seat, and a dark mode points the roles at other steps without changing a component. The cost is choosing the list of roles. With too few, unrelated uses share a colour and can't change separately; with too many, it gets hard to tell which of two similar roles to pick. Role names and the tiers that hold them are covered in [Design tokens](/guides/design-tokens/).",
+      ]}
+    />
+  </Section>
+
+  <Section id="contrast" title="Contrast">
+    <Prose
+      paragraphs={[
+        "Contrast is a ratio computed from the relative luminance of two colours, from 1:1 for identical colours to 21:1 for black on white. WCAG 2.2 sets the minimums at level AA. Text needs at least 4.5:1 against its background, or 3:1 when it is large, which means at least 24 CSS pixels, or about 18.7 pixels in bold. The parts of a control that identify it or its state, such as a field border, a selected seat or a focus ring, and icons that carry meaning need 3:1 against the colours next to them.",
+        "Disabled controls, decoration and logos have no minimum, so a divider that only separates rows can be fainter than a field border. Level AAA raises the text minimums to 7:1 and 4.5:1. Because a ratio belongs to a pair of colours, a system checks its roles in the pairs it allows: [[c-muted|muted text on the page]] is one check and [[c-on-action|text on the action colour]] is another.",
+      ]}
+    />
+  </Section>
+
+  <Section id="modes" title="Light and dark modes">
+    <Prose
+      paragraphs={[
+        "A mode, such as light or dark, is another mapping from roles to palette steps. In the box office design system the action role points at red 600 in light mode and at red 300 in dark mode, because red 600 doesn't reach 3:1 against the dark page.",
+        "A dark mode differs from the light one in more than which end of the palette it uses. Shadows barely show on a dark page, so raised surfaces are made lighter than the page instead, and saturated colours are lightened so that text and borders keep their contrast. A pair that passes in one mode can fail in the other, so each mode has its own contrast checks.",
+        "The mode can follow the operating system's light or dark setting, which browsers pass to CSS, or a switch in the product, or both, with the switch taking precedence once used. Each mode adds a value and a contrast check to every colour role.",
+      ]}
+    />
+    <Roles />
+  </Section>
+
+  <Section id="type-scale" title="Type scale">
+    <Prose
+      paragraphs={[
+        "A [[t-scale|type scale]] is the fixed set of text sizes the system allows, each with a line height, assigned to roles such as [[t-body|body]], [[t-title|title]] and [[t-display|display]]. Components pick a role instead of a size, so a dialog title and a card title stay the same size. Sizes are usually set in rem, a unit relative to the root font size, so text follows the default font size the reader has set in the browser.",
+        "A modular scale multiplies the body size by a fixed ratio for each step up and divides by it for each step down. Two numbers define the whole scale and a new step needs no new decision. The steps rarely land on whole pixels and are often rounded, and a ratio large enough to separate headings on a desktop gives top steps that are too large for a phone, so some systems use a smaller ratio on narrow screens. Hand-picked sizes are chosen one at a time for a use, which lets a dense staff tool and a customer site each get the sizes they need, but nothing decides the next size, so each addition is a separate decision.",
+        "Fluid type is a third option. Each size grows between a minimum and a maximum with the width of the viewport, which reduces the number of breakpoints. A size given in viewport units alone doesn't grow when the reader zooms, so fluid sizes mix in rem to keep the WCAG requirement that text can be resized to 200%.",
+      ]}
+    />
+  </Section>
+
+  <Section id="spacing" title="Spacing and sizing scales">
+    <Prose
+      paragraphs={[
+        "A [[s-scale|spacing scale]] is the set of distances allowed for padding, gaps and margins. [[s-roles|Spacing roles]] assign steps to uses, such as the padding of a screen or of a row, so a change to a role moves every place that uses it.",
+        "Common bases are 4 and 8 pixels, and both stay on whole device pixels on screens with one and a half, two or three device pixels per CSS pixel. A 4-based scale has steps such as 12 and 20 that suit tight layouts, at the cost of more choices for every gap. An 8-based scale has fewer steps, so two people spacing the same layout are more likely to pick the same values, and it often keeps 4 as a half step for small gaps such as the one between an icon and its label.",
+        "Sizing scales do the same for heights and widths, such as the height of a control, the size of an icon or the width of a side panel. Control heights have a lower bound in target size. WCAG 2.2 asks for targets of at least 24 by 24 CSS pixels at level AA, or enough space around a smaller one, and platform guidelines ask for more: 44 by 44 points on Apple platforms and 48 by 48 density-independent pixels in Material Design.",
+      ]}
+    />
+  </Section>
+
+  <Section id="density" title="Density">
+    <Prose
+      paragraphs={[
+        "Density is how much content fits in an area, set mostly by control heights, padding and the gaps between rows. A system can define one density or several.",
+        "With one density, every component is designed and tested once, but one set of values serves every product, from a staff table that benefits from more rows to a phone screen that needs larger targets. With several, such as comfortable and compact, a density moves the spacing and sizing roles to other steps of the same scales, for example one step down. Each component then needs checking in every density, and compact controls still have to meet the minimum target size.",
+      ]}
+    />
+    <Scales />
+  </Section>
+
+  <Section id="radius" title="Radius">
+    <Prose
+      paragraphs={[
+        "A radius scale is a short list of corner radii, from square corners to a full pill shape. Roles assign them, for example one radius for controls such as buttons and fields and a larger one for surfaces such as cards and dialogs, so the corners of the whole system change in one place.",
+        "When a rounded shape sits inside another, the inner radius is usually the outer radius minus the padding between them, which keeps the two curves concentric. With equal radii the gap between the shapes is wider at the corners than along the sides.",
+      ]}
+    />
+  </Section>
+
+  <Section id="elevation" title="Elevation">
+    <Prose
+      paragraphs={[
+        "Elevation is how far a surface appears to sit above the page: a card a little, a menu more, a dialog the most. A system defines a few levels instead of a shadow per component, and draws them with shadows, with borders, or in dark mode with lighter surfaces, since shadows barely show there.",
+        "Elevation also sets stacking order. A fixed list of layers, for example page content, sticky header, menu, dialog and toast, gives each layer its own stacking value, so which overlay covers which is decided once instead of by each component picking a larger number.",
+      ]}
+    />
+  </Section>
+
+  <Section id="motion" title="Motion and reduced motion">
+    <Prose
+      paragraphs={[
+        "Motion tokens set durations and easing curves. Short durations suit small changes such as a hover colour, and longer ones suit elements that move far or change size, such as a panel sliding in. Easing describes acceleration: an element entering the screen usually decelerates into place, and one leaving accelerates away.",
+        "Movement on screen can make people with vestibular disorders dizzy or nauseous, and operating systems have a setting to reduce motion that browsers pass to CSS. Reduced motion replaces movement such as slides, zooms and parallax with fades or instant changes, and keeps feedback that doesn't move, such as a colour change on press. WCAG 2.2 requires a way to pause content that moves on its own for more than five seconds (level A), and a way to turn off motion triggered by interaction (level AAA).",
+      ]}
+    />
+  </Section>
+
+  <Section id="icons" title="Iconography">
+    <Prose
+      paragraphs={[
+        "An icon set is defined by a grid and drawing rules: the canvas size, the padding inside it, the stroke width, the corner style and whether icons are outlined or filled. The rules let icons drawn by different people look like one set. Icon sizes come from a short scale matched to the type scale, so an icon next to a label lines up with it.",
+        "An open source set is complete from the start, but the product is limited to its icons and to what can be drawn in its style. A set drawn for the product fits it better, and every new icon needs a designer. In both cases one meaning gets one icon. An icon that is the only content of a button needs a text name for screen readers, an icon next to a visible label is hidden from them, and an icon that carries meaning needs 3:1 contrast, like the border of a control.",
+      ]}
+    />
+  </Section>
+
+  <Section id="layout" title="Layout grid and breakpoints">
+    <Prose
+      paragraphs={[
+        "A layout grid divides the width into columns separated by gutters, with margins at the edges. Twelve columns are common because twelve divides into halves, thirds, quarters and sixths. Breakpoints are the widths at which a layout changes, for example from one column to two.",
+        "Breakpoints can follow common device widths, which gives every layout the same few values to design and test against, or the content, placed where a layout stops fitting, which suits each layout better but gives each its own set. Container queries let a component adapt to the width of its container instead of the viewport, so an order summary can lay itself out the same way in a side panel and on a full page.",
+        "Whatever the breakpoints, WCAG 2.2 requires content to work at a width of 320 CSS pixels without scrolling in two directions, which is a window 1280 pixels wide zoomed to 400%. Content that needs two dimensions to be used, such as a seat map or a data table, is exempt.",
+      ]}
+    />
+  </Section>
+
+  <Section id="focus" title="Focus indication">
+    <Prose
+      paragraphs={[
+        "Keyboard users need to see which element has focus. WCAG 2.2 requires a visible focus indicator at level AA, and that a focused element isn't entirely hidden by other content such as a sticky header. Level AAA adds a minimum size for the indicator and a contrast of 3:1 between its focused and unfocused states.",
+        "A system usually defines one [[c-focus|focus ring]] for every component: a colour role, a thickness and an offset from the element. CSS can style the ring for visible focus only, and the browser then shows it for keyboard focus and hides it when a button is clicked with a mouse. An outline stays visible in forced colour modes such as the contrast themes of Windows, which remove box shadows, so a ring drawn as a shadow disappears there.",
+      ]}
+    />
+  </Section>
+</GuidePage>

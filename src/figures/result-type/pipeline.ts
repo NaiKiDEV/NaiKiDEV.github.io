@@ -51,12 +51,12 @@ const track = (r: Result<unknown, unknown>): Track => (r.ok ? "ok" : "err");
 function finish(named: Result<string, unknown>, mistake: Mistake | null): Step {
   const from = track(named);
   if (mistake !== "unwrap") {
-    return { part: "fallback", call: 'unwrapOr(…, "anonymous")', from, to: "ok", ran: true, output: show(unwrapOr(named, "anonymous")) };
+    return { part: "fallback", call: 'unwrapOr(..., "anonymous")', from, to: "ok", ran: true, output: show(unwrapOr(named, "anonymous")) };
   }
   try {
-    return { part: "fallback", call: "unwrap(…)", from, to: "ok", ran: true, output: show(unwrap(named)) };
+    return { part: "fallback", call: "unwrap(...)", from, to: "ok", ran: true, output: show(unwrap(named)) };
   } catch (thrown) {
-    return { part: "fallback", call: "unwrap(…)", from, to: "throw", ran: true, output: `throws ${show(thrown)}` };
+    return { part: "fallback", call: "unwrap(...)", from, to: "throw", ran: true, output: `throws ${show(thrown)}` };
   }
 }
 
@@ -77,8 +77,8 @@ export function trace(input: string, mistake: Mistake | null): readonly Step[] {
 
   return [
     { part: "parse", call: "parseJson(input)", from: "ok", to: track(parsed), ran: true, output: showResult(parsed) },
-    { part: "user", call: "andThen(…, toUser)", from: track(parsed), to: track(user), ran: userRan, output: showResult(user) },
-    { part: "name", call: "map(…, (u) => u.name)", from: track(user), to: track(named), ran: nameRan, output: showResult(named) },
+    { part: "user", call: "andThen(..., toUser)", from: track(parsed), to: track(user), ran: userRan, output: showResult(user) },
+    { part: "name", call: "map(..., (u) => u.name)", from: track(user), to: track(named), ran: nameRan, output: showResult(named) },
     finish(named, mistake),
   ];
 }

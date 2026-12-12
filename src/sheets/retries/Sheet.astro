@@ -52,7 +52,7 @@ const ticks = [0, 1000, 2000, 3000];
 ---
 
 <section class="herd" aria-labelledby="herd-title">
-  <h2 id="herd-title">Eight clients, one bad second</h2>
+  <h2 id="herd-title">Eight clients retrying the same failure</h2>
   <div class="herd-panels">
     {
       panels.map((panel) => (
@@ -88,7 +88,7 @@ const ticks = [0, 1000, 2000, 3000];
 
 <div class="retry-cols">
   <section class="methods" aria-labelledby="methods-title">
-    <h2 id="methods-title" class="col-title">Safe to send twice?</h2>
+    <h2 id="methods-title" class="col-title">Safe and idempotent methods</h2>
     <table>
       <thead>
         <tr>
@@ -113,7 +113,7 @@ const ticks = [0, 1000, 2000, 3000];
         }
       </tbody>
     </table>
-    <h3 class="sub-title">When I retry</h3>
+    <h3 class="sub-title">Retry rules</h3>
     <dl class="retry-on">
       {
         RETRY_ON.map((r) => (
@@ -149,7 +149,7 @@ const ticks = [0, 1000, 2000, 3000];
   </section>
 
   <section class="helper" aria-labelledby="helper-title">
-    <h2 id="helper-title" class="col-title">The helper I start from</h2>
+    <h2 id="helper-title" class="col-title">A retry helper</h2>
     <div class="code-block">
       <Code code={sendSource.trimEnd()} lang="ts" theme="github-dark-dimmed" />
       <CopyButton />

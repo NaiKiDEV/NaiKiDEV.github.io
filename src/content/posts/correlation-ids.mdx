@@ -1,8 +1,8 @@
 ---
-title: "Tracing cause and effect with correlation IDs"
-short: "Correlation IDs"
+title: "Tracing cause and effect with correlation ids"
+short: "Correlation ids"
 date: 2026-08-09
-summary: "Give every message an id and the id of the message that caused it, and you can rebuild the chain behind any change. The part that needs care is the await in the middle."
+summary: "How to give every message its own id and the id of the message that caused it, carry that cause across an await, and rebuild the chain behind any change."
 tags: [typescript, async, debugging]
 topics: [async]
 draft: false
@@ -12,13 +12,12 @@ import CausalityFigure from "../../figures/causality/CausalityFigure.tsx";
 import Pitfalls from "../../components/post/Pitfalls.astro";
 import Pitfall from "../../components/post/Pitfall.astro";
 
-An app built from commands and events is easy to extend and hard to debug. A
-click becomes a command, the command emits an event, a handler for that event
-queues another command, and a second later a timer fires a third. When the cart
-total comes out wrong, the log says `update total` ran forty times. It doesn't
-say which click any of them belonged to.
+In an app built from commands and events, a click becomes a command, the
+command emits an event, a handler for that event queues another command, and a
+second later a timer fires a third. When the cart total comes out wrong, the log
+says `update total` ran forty times but not which click each run belonged to.
 
-Two fields fix that. Every message gets an id of its own, and the id of the
+Two fields on every message fix that: an id of its own, and the id of the
 message that caused it.
 
 ## Two fields per message
@@ -40,9 +39,9 @@ messages form a forest, one tree for each thing that came from outside. From any
 message you can walk up to its root and back down to every consequence.
 
 Event-sourced systems often store two ids instead: a correlation id shared by
-the whole chain, and a causation id for the direct parent. The parent is the one
-that matters. The chain id can be worked out from the parents by walking up, but
-the parents can't be worked out from the chain id.
+the whole chain, and a causation id for the direct parent. Only the parent is
+needed: the chain id can be worked out by walking up the parents, but the
+parents can't be worked out from the chain id.
 
 ## Linking synchronous work
 
@@ -113,7 +112,7 @@ which is what an entry point like a click handler should do.
 
 `invoke` is `async` so that a handler that throws and a handler that rejects end
 up in the same `catch`. It also means the stack only covers the part of a handler
-that runs before its first `await`. That's on purpose. Without an `onError`, the
+that runs before its first `await`. Without an `onError`, the
 error is rethrown on a microtask, where Node and the browser both report it as
 uncaught.
 
@@ -122,13 +121,13 @@ uncaught.
 ## The await in the middle
 
 An `await` ends the synchronous part of a handler. The rest runs later, after
-`run` has popped the stack and returned, quite possibly while some other
+`run` has popped the stack and returned, possibly while some other
 message's handlers are running. A timer callback, a `.then` and a message from a
 worker have the same problem. By the time they run, the stack holds something
 unrelated, or nothing.
 
-So anything dispatched after an `await` names its cause. The handler already has
-it: the message it was called with.
+So anything dispatched after an `await` passes its cause explicitly. The handler
+already has it, in the message it was called with.
 
 ```ts fig=causality
 bus.on("place order", async (order) => {
@@ -267,7 +266,7 @@ export function collectChain(index: Index, id: string): Entry[] {
 }
 ```
 
-Starting from the root is the point. Selecting a `receipt sent` should show the
+The search starts from the root so that selecting a `receipt sent` shows the
 order, the charge that failed and the retry, not only what the receipt caused,
 which is nothing.
 
@@ -275,9 +274,10 @@ The search is breadth-first. The queue is an array with a read index, so nothing
 gets shifted off the front. Both loops keep a `seen` set, which never matters
 while ids are unique.
 
-Rebuilding the index costs one pass over the buffer. Next to someone clicking on
-a message, that's free. If lookups run on every message, keep the maps up to
-date instead, and delete from them when the ring overwrites an entry.
+Rebuilding the index costs one pass over the buffer, which is cheap when a
+lookup only runs because someone picked a message. If lookups run on every
+message, keep the maps up to date instead, and delete from them when the ring
+overwrites an entry.
 
 ## When the root is gone
 
@@ -292,9 +292,9 @@ export function isCut(index: Index, entry: Entry): boolean {
 }
 ```
 
-Show a cut chain as cut. Its top entry has a parent that's no longer in the
-buffer. Drawn as a root, it tells whoever is debugging that the story starts
-there, and they stop looking for a cause one step too early.
+A cut chain should be shown as cut, because its top entry has a parent that's
+no longer in the buffer. Drawn as a root, it tells whoever is debugging that the
+chain starts there, and they stop looking for a cause one step too early.
 
 ## Things that go wrong in a first version
 
@@ -305,7 +305,7 @@ there, and they stop looking for a cause one step too early.
     With the stack, a dispatch after an `await` finds nothing running and starts
     a new root. That looks wrong, so a first version keeps the current id in a
     variable until the handler's promise settles, and drops the explicit ids
-    because everything seems to work. With one click it does. With two handlers
+    because everything seems to work, as it does with one click. With two handlers
     waiting at once, the variable holds whichever started last, and a follow-up
     from the first order becomes a child of the second. When a handler finishes,
     it restores the id it replaced, which can belong to a message that finished
@@ -319,7 +319,7 @@ there, and they stop looking for a cause one step too early.
     tell a deliberate `null` from a missing value, so every click that lands
     while another chain is waiting becomes part of that chain. On a server, one
     user's request ends up inside another user's trace. A message without a
-    known parent is a root. Leave it as one.
+    known parent is a root and should stay one.
   </Pitfall>
 
   <Pitfall title="Only looking one hop down" figure="causality" flag="one-hop">
@@ -341,7 +341,7 @@ there, and they stop looking for a cause one step too early.
 
   <Pitfall title="Walking without a visited set" figure="causality" flag="loop">
     Unique ids make the graph a forest, and a forest has no cycles. Ids stop
-    being unique sooner than you'd expect: a retry that resends the original
+    being unique in ordinary cases: a retry that resends the original
     message, a broker that delivers the same message twice, a client that picks
     its own ids. Say a failed charge is retried with its original id. The
     retry's parent is the failure, the failure's parent is the original charge,

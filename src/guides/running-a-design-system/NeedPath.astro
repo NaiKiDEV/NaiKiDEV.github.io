@@ -1,0 +1,155 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { HALL_ROWS, ORDER, SEATS_PER_ROW, seatState } from "../kit/example";
+import { HOME, NEEDS, OUTCOMES, PRODUCTS, QUESTIONS, START_NEED, needOf, walk } from "./needs";
+
+const need = needOf(START_NEED);
+const w = walk(need, need.products);
+const outcome = (id: string) => OUTCOMES.find((o) => o.id === id)?.label ?? "";
+const seats = Array.from({ length: SEATS_PER_ROW }, (_, i) => i + 1);
+const ACCESS = new Set(["D1", "D8"]);
+const DATES = [
+  { day: "Fri", date: "11 Dec", on: false },
+  { day: "Sat", date: "12 Dec", on: true },
+  { day: "Sun", date: "13 Dec", on: false },
+  { day: "Mon", date: "14 Dec", on: false },
+];
+const state = (i: number) => (w.answers[i] === null ? "off" : "on");
+---
+
+<Specimen label="The decision path for a new need on the box office app, with the part it leads to" name="need" class="np">
+  <div class="gd-controls np-controls">
+    <Choices name="need" label="Need" options={NEEDS.map((n) => ({ id: n.id, label: n.label }))} value={START_NEED} />
+    <div class="gd-choice np-products">
+      <span class="gd-choice-label" id="np-products-label">Needed by</span>
+      <div class="gd-choice-options" role="group" aria-labelledby="np-products-label">
+        {
+          PRODUCTS.map((p) => (
+            <button
+              type="button"
+              class="np-toggle"
+              data-product={p.id}
+              aria-pressed={need.products.includes(p.id) ? "true" : "false"}
+              disabled={p.id === HOME}
+            >
+              {p.label}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+
+  <div class="np-layout">
+    <div class="np-path">
+      <div class="np-q" data-q="0" data-state={state(0)} data-answer={w.answers[0] ?? ""}>
+        <p class="np-ask">{QUESTIONS[0]}</p>
+        <p class="np-reply" data-reply>{w.details[0]}</p>
+      </div>
+      <div class="np-out" data-outcome="use" data-part="np-use" data-state={w.outcome === "use" ? "end" : "off"}>{outcome("use")}</div>
+      <div class="np-q" data-q="1" data-state={state(1)} data-answer={w.answers[1] ?? ""}>
+        <p class="np-ask">{QUESTIONS[1]}</p>
+        <p class="np-reply" data-reply>{w.details[1]}</p>
+      </div>
+      <div class="np-out" data-outcome="extend" data-part="np-extend" data-state={w.outcome === "extend" ? "end" : "off"}>{outcome("extend")}</div>
+      <div class="np-q" data-q="2" data-state={state(2)} data-answer={w.answers[2] ?? ""}>
+        <p class="np-ask">{QUESTIONS[2]}</p>
+        <p class="np-reply" data-reply>{w.details[2]}</p>
+      </div>
+      <div class="np-out" data-outcome="add" data-part="np-add" data-state={w.outcome === "add" ? "end" : "off"}>{outcome("add")}</div>
+      <div class="np-out np-last" data-outcome="oneoff" data-part="np-oneoff" data-state={w.outcome === "oneoff" ? "end" : "off"}>{outcome("oneoff")}</div>
+    </div>
+
+    <div class="np-result">
+      <p class="gd-readout np-home" data-home aria-live="polite">{w.home}</p>
+      <div class="np-stack">
+        <div class="ds np-view" data-view="refund" data-active={START_NEED === "refund" ? "true" : "false"}>
+          <div class="ds-screen">
+            <div class="ds-bar"><p class="ds-title">Order {ORDER.id}</p></div>
+            <div class="ds-body">
+              <div class="ds-dialog np-dialog">
+                <p class="ds-title">Refund <span class="ds-num">{ORDER.total}</span>?</p>
+                <p class="ds-text ds-muted">The money goes back to the card that paid for order {ORDER.id}.</p>
+                <div class="ds-actions">
+                  <span class="ds-button" data-variant="secondary">Keep the order</span>
+                  <span class="ds-button">Refund <span class="ds-num">{ORDER.total}</span></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds np-view" data-view="access" data-active={START_NEED === "access" ? "true" : "false"}>
+          <div class="ds-screen">
+            <div class="ds-bar"><p class="ds-title">{ORDER.show.hall}</p></div>
+            <div class="ds-body">
+              <div class="ds-stage"></div>
+              <div class="ds-seats np-seats" style={`--seats:${SEATS_PER_ROW}`}>
+                {
+                  HALL_ROWS.map((row) => (
+                    <>
+                      <span class="ds-row-label">{row}</span>
+                      {seats.map((n) => {
+                        const id = `${row}${n}`;
+                        const s = seatState(id);
+                        return <span class:list={["ds-seat", ACCESS.has(id) && "np-access"]} data-state={ACCESS.has(id) ? "available" : s === "selected" ? "available" : s} />;
+                      })}
+                    </>
+                  ))
+                }
+              </div>
+              <ul class="ds-legend">
+                <li><span class="ds-seat" data-state="available"></span>Free</li>
+                <li><span class="ds-seat" data-state="held"></span>Held</li>
+                <li><span class="ds-seat np-access" data-state="available"></span>Wheelchair space</li>
+                <li><span class="ds-seat" data-state="sold"></span>Sold</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds np-view" data-view="hold" data-active={START_NEED === "hold" ? "true" : "false"}>
+          <div class="ds-screen">
+            <div class="ds-bar"><p class="ds-title">Held seats</p></div>
+            <div class="ds-body">
+              <ul class="ds-rows">
+                <li class="ds-row">
+                  <span>Seats B2 and B3</span>
+                  <span class="ds-small ds-muted">Held, <span class="ds-num np-time">4:12</span> left</span>
+                </li>
+                <li class="ds-row">
+                  <span>Seat D1</span>
+                  <span class="ds-small ds-muted">Held, <span class="ds-num np-time">9:40</span> left</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="ds np-view" data-view="dates" data-active={START_NEED === "dates" ? "true" : "false"}>
+          <div class="ds-screen">
+            <div class="ds-bar"><p class="ds-title">{ORDER.show.title}</p></div>
+            <div class="ds-body">
+              <p class="ds-label">Date</p>
+              <div class="np-dates">
+                {
+                  DATES.map((d) => (
+                    <span class="ds-button np-date" data-variant={d.on ? undefined : "secondary"}>
+                      <span>{d.day}</span>
+                      <span class="ds-small">{d.date}</span>
+                    </span>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./need-path.ts";
+</script>

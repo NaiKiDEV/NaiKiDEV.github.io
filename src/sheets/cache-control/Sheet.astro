@@ -6,7 +6,7 @@ import "./sheet.css";
 
 <section class="life" aria-labelledby="life-title">
   <div class="life-head">
-    <h2 id="life-title">One response, one header</h2>
+    <h2 id="life-title">A cached response over time</h2>
     <p class="life-header">
       {HEADER.map((part) => <span data-tone={part.tone}>{part.text}</span>)}
     </p>
@@ -55,7 +55,7 @@ import "./sheet.css";
   </section>
 
   <section class="recipes" aria-labelledby="recipes-title">
-    <h2 id="recipes-title" class="col-title">What I send</h2>
+    <h2 id="recipes-title" class="col-title">Headers for common cases</h2>
     <ul>
       {
         RECIPES.map((r) => (
@@ -73,7 +73,7 @@ import "./sheet.css";
   </section>
 
   <section class="checks" aria-labelledby="checks-title">
-    <h2 id="checks-title" class="col-title">The check</h2>
+    <h2 id="checks-title" class="col-title">Checking with the origin</h2>
     {
       CHECKS.map((c) => (
         <div class="exchange">

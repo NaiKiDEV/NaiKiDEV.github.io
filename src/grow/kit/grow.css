@@ -53,17 +53,34 @@
 }
 
 .gr-head h1 {
-  max-width: 16ch;
-  font-size: clamp(1.75rem, 1.2rem + 1.8vw, 2.6rem);
-  line-height: 1.05;
-  letter-spacing: -0.032em;
+  max-width: 18ch;
+  font-size: clamp(1.75rem, 1.3rem + 1.4vw, 2.4rem);
+  font-weight: 640;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+}
+
+.gr-summary {
+  max-width: 46ch;
+  margin-top: -0.45rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.45;
+}
+
+.gr-lede {
+  margin-top: 0.5rem;
 }
 
 .gr-lede p {
   max-width: 56ch;
   color: var(--text-soft);
   font-size: 1.0625rem;
-  line-height: 1.6;
+  line-height: 1.65;
+}
+
+.gr-lede p + p {
+  margin-top: 1rem;
 }
 
 .gr-bench {
@@ -142,16 +159,6 @@
   color: var(--accent);
   font-size: 1.125rem;
   line-height: 1.5;
-  text-indent: -0.42em;
-  quotes: "\201C" "\201D";
-}
-
-.gr-ask::before {
-  content: open-quote;
-}
-
-.gr-ask::after {
-  content: close-quote;
 }
 
 .gr-split {
@@ -419,14 +426,6 @@
   gap: 1.25rem;
   max-width: 60ch;
   margin-top: 0.85rem;
-}
-
-.gr-after-body .gr-small {
-  padding-top: 1rem;
-  border-top: 1px dotted var(--line-strong);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  line-height: 1.6;
 }
 
 .gr-end {

@@ -39,6 +39,8 @@
   --teal: #7fd1c7;
   --violet: #c3b2f2;
   --rose: #eaa6d4;
+  --lime: #d3df8d;
+  --coral: #f5a088;
   --lamp: 255 214 160;
   --mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cpath d='M55.5 60h9M60 55.5v9' stroke='%23ece8df' stroke-width='1'/%3E%3C/svg%3E");
   --dot: radial-gradient(circle at center, rgb(236 232 223 / 0.2) 0.6px, transparent 1.1px);

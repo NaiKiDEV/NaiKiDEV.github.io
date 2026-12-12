@@ -1,0 +1,189 @@
+---
+import { CHOICES, EXACTLY_ONCE, GUARANTEES, ORDERING, OUTCOME_LABEL, SOURCES, STEP_LABEL, TECHNIQUES, type Guarantee, type Step } from "./data";
+import "./sheet.css";
+
+interface Mark {
+  step: Step;
+  crash: boolean;
+}
+
+interface Run {
+  attempts: Mark[][];
+  count: number;
+  tone: "lost" | "double" | "once";
+}
+
+function run(g: Guarantee): Run {
+  let stored = false;
+  let count = 0;
+  let acked = false;
+  const apply = (step: Step): void => {
+    if (step === "ack") acked = true;
+    if (step === "process" || step === "process+record") count += 1;
+    if (step === "process+record") stored = true;
+  };
+  const first: Mark[] = [];
+  for (const step of g.steps) {
+    apply(step);
+    first.push({ step, crash: step === g.crashAfter });
+    if (step === g.crashAfter) break;
+  }
+  const attempts = [first];
+  if (!acked) {
+    const again: Mark[] = [];
+    for (const planned of g.steps) {
+      const step: Step = planned === "process+record" && stored ? "skip" : planned;
+      apply(step);
+      again.push({ step, crash: false });
+    }
+    attempts.push(again);
+  }
+  const tone = count === 0 ? "lost" : count > 1 ? "double" : "once";
+  return { attempts, count, tone };
+}
+
+const runs = GUARANTEES.map((g) => ({ g, run: run(g) }));
+const times = (n: number): string => (n === 0 ? "never" : n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+---
+
+<div class="dg-page">
+  <section class="dg-modes" aria-labelledby="dg-modes-title">
+    <div class="dg-head">
+      <h2 id="dg-modes-title">Guarantees</h2>
+      <p>
+        A broker stores messages for consumers and redelivers any message a consumer hasn't acknowledged (acked) as finished. Each guarantee follows from when the
+        ack is sent.
+      </p>
+    </div>
+    <div class="dg-cols">
+      {
+        runs.map(({ g, run: r }) => (
+          <article class="dg-mode" data-mode={g.id}>
+            <h3>{g.name}</h3>
+            <figure class="dg-run">
+              <ol class="dg-attempts">
+                {r.attempts.map((marks, i) => (
+                  <li>
+                    <span class="dg-attempt">{i === 0 ? "delivery 1" : "delivery 2"}</span>
+                    <ol class="dg-steps">
+                      {marks.map((m) => (
+                        <li class:list={["dg-step", { "is-crash": m.crash }]} data-step={m.step}>
+                          {STEP_LABEL[m.step]}
+                        </li>
+                      ))}
+                      {marks.some((m) => m.crash) && <li class="dg-crash">crash</li>}
+                    </ol>
+                  </li>
+                ))}
+                {r.attempts.length === 1 && (
+                  <li>
+                    <span class="dg-attempt">delivery 2</span>
+                    <span class="dg-none">none, already acked</span>
+                  </li>
+                )}
+              </ol>
+              <figcaption class="dg-total" data-tone={r.tone}>
+                Processed <strong>{times(r.count)}</strong>
+                <span>{r.tone === "once" ? "correct" : r.tone === "lost" ? "message lost" : "repeated"}</span>
+              </figcaption>
+            </figure>
+            <dl class="dg-roles">
+              <div>
+                <dt>Producer</dt>
+                <dd>{g.producer}</dd>
+              </div>
+              <div class="dg-wrong">
+                <dt>Fails</dt>
+                <dd>{g.fails}</dd>
+              </div>
+            </dl>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <section class="dg-sources" aria-labelledby="dg-sources-title">
+    <h2 id="dg-sources-title" class="dg-col-title">Where losses and duplicates come from</h2>
+    <dl>
+      {
+        SOURCES.map((s) => (
+          <div>
+            <dt>{s.where}</dt>
+            <dd>{s.what}</dd>
+            <dd class="dg-outcome" data-outcome={s.outcome}>
+              {OUTCOME_LABEL[s.outcome]}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="dg-techniques" aria-labelledby="dg-tech-title">
+    <h2 id="dg-tech-title" class="dg-col-title">Techniques</h2>
+    <dl>
+      {
+        TECHNIQUES.map((t) => (
+          <div class="dg-tech">
+            <dt>{t.name}</dt>
+            <dd class="dg-how">{t.how}</dd>
+            <dd class="dg-gives">
+              <span>Gives</span>
+              {t.gives}
+            </dd>
+            <dd class="dg-misses">
+              <span>Misses</span>
+              {t.misses}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <div class="dg-side">
+    <section class="dg-once" aria-labelledby="dg-once-title">
+      <h2 id="dg-once-title" class="dg-col-title">Exactly once</h2>
+      <ul class="dg-notes">
+        {EXACTLY_ONCE.map((n) => <li>{n}</li>)}
+      </ul>
+    </section>
+
+    <section class="dg-choose" aria-labelledby="dg-choose-title">
+      <h2 id="dg-choose-title" class="dg-col-title">Choosing</h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">When</th>
+            <th scope="col">Use</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            CHOICES.map((c) => (
+              <tr>
+                <td>{c.when}</td>
+                <td>{c.use}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </section>
+
+    <section class="dg-ordering" aria-labelledby="dg-order-title">
+      <h2 id="dg-order-title" class="dg-col-title">Ordering</h2>
+      <dl>
+        {
+          ORDERING.map((o) => (
+            <div>
+              <dt>{o.title}</dt>
+              <dd>{o.body}</dd>
+            </div>
+          ))
+        }
+      </dl>
+    </section>
+  </div>
+</div>

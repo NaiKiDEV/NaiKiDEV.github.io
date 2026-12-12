@@ -2,7 +2,7 @@
 title: "Halftone dots with the right amount of ink"
 short: "Halftone"
 date: 2026-07-26
-summary: "Drawing halftone on a 2D canvas so the ink actually covers the tone you asked for: size dots by area, account for the overlap, rotate the grid, and decode pixels before using them."
+summary: "How to draw halftone on a 2D canvas so the ink covers the tone asked for: size dots by area, account for the overlap, rotate the grid, and decode image pixels to linear light."
 tags: [canvas, graphics]
 topics: [graphics]
 draft: false
@@ -15,11 +15,10 @@ import Pitfall from "../../components/post/Pitfall.astro";
 
 Halftone draws a tone with dots on a grid. From a distance the eye averages each
 cell, so the tone you see is the fraction of the cell covered in ink. That
-fraction is the coverage, and getting it right is most of the work. A dot that
-looks about the right size usually isn't.
+fraction is the coverage, and getting it right is most of the work.
 
-Everything here is plain Canvas 2D, and every claim about coverage was checked
-by drawing the dots and counting the pixels.
+The code is plain Canvas 2D, and the coverage numbers come from drawing the dots
+and counting the pixels.
 
 ## Size dots by area
 
@@ -29,8 +28,8 @@ square, the distance from the centre to a corner of a diamond. Their areas are
 divided by the cell's, so for a circle the radius that gives coverage `c` is
 `cell * Math.sqrt(c / Math.PI)`.
 
-The square root is what matters. Halving the coverage shrinks the radius by a
-factor of √2, not 2.
+Because of the square root, halving the coverage shrinks the radius by a factor
+of √2, not 2.
 
 ## When dots touch
 
@@ -43,7 +42,7 @@ corners of the cell: a radius of `cell * Math.SQRT1_2` for circles, a full
 `cell` for diamonds. Once they overlap, the area formula overstates the ink,
 because every overlap is counted twice.
 
-The overlap is easy to count. Every point in a cell is at least as close to that
+The overlap can be counted one cell at a time. Every point in a cell is at least as close to that
 cell's centre as to any other centre, and that stays true when distance is
 measured the way each shape grows. So if any dot
 covers a point in the cell, the cell's own dot does too, and the ink in a cell is
@@ -153,9 +152,9 @@ function hash(i: number, j: number): number {
 }
 ```
 
-Keep it small. Jittered dots start overlapping before the touch point, so the
-dark end loses ink: with 0.2 cells of jitter, a solid screen of squares covers
-93% of the canvas.
+Keep the jitter small. Jittered dots start overlapping before the touch point,
+so the dark end loses ink: with 0.2 cells of jitter, a solid screen of squares
+covers 93% of the canvas.
 
 Squares and diamonds have to turn with the grid, or they stop tiling it. Every
 dot goes into one path, which is filled once:
@@ -217,9 +216,9 @@ function measureInk(ctx: CanvasRenderingContext2D): number {
 }
 ```
 
-Run it across the whole range of coverages and compare the result with the
-diagonal. With the code above and 40 device pixels per cell, circles stay within
-half a point of it. At 10 pixels per cell, Chrome's antialiasing moves the
+Run it across the whole range of coverages and compare each result with the
+coverage asked for. With this code and 40 device pixels per cell, circles stay
+within half a point of it. At 10 pixels per cell, Chrome's antialiasing moves the
 result by up to two points either way. That error belongs to the rasterizer, not
 the sizing, and it shrinks as the dots get more pixels.
 

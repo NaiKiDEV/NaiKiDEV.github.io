@@ -1,0 +1,128 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { ORDER } from "../kit/example";
+import { SCALE_CHOICES, SCALE_START, SPACE_ROLES, SPACE_SCALES, rowVar, scaleOverrides, spacing, typeRows, usedSteps } from "./scales";
+
+const s = SCALE_START;
+const types = typeRows(s);
+const sp = spacing(s);
+const used = usedSteps(sp);
+const steps = [...new Set([...SPACE_SCALES["4"], ...SPACE_SCALES["8"]])].sort((a, b) => a - b);
+const inScale = new Set(SPACE_SCALES[s.grid]);
+---
+
+<Specimen label="A type scale and a spacing scale applied to a box office order screen" name="scales" overrides={scaleOverrides(s)} class="fd-scales">
+  <div class="gd-controls">
+    <Choices name="base" label="Body size" options={SCALE_CHOICES.base} value={String(s.base)} />
+    <Choices name="ratio" label="Ratio" options={SCALE_CHOICES.ratio} value={String(s.ratio)} />
+    <Choices name="grid" label="Spacing" options={SCALE_CHOICES.grid} value={s.grid} />
+    <Choices name="density" label="Density" options={SCALE_CHOICES.density} value={s.density} />
+  </div>
+
+  <div class="fd-scales-layout">
+    <div class="fd-readouts">
+      <div data-part="t-scale">
+        <p class="gd-zone">Type scale</p>
+        <table class="fd-table fd-type-table">
+          <thead>
+            <tr>
+              <th scope="col">Role</th>
+              <th scope="col">Steps from body</th>
+              <th scope="col">Exact</th>
+              <th scope="col">Used</th>
+            </tr>
+          </thead>
+          <tbody>
+            {
+              types.map((t) => (
+                <tr data-term={t.id} data-type={t.id} tabindex="0">
+                  <th scope="row">{t.label}</th>
+                  <td>{t.step}</td>
+                  <td data-cell="exact">{t.exact}</td>
+                  <td data-cell="used">{`${t.used}px`}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div data-part="s-scale">
+        <p class="gd-zone">Spacing scale</p>
+        <ul class="fd-steps" aria-label="Spacing scale">
+          {
+            steps.map((v) => (
+              <li class="fd-step-item" data-step={v} data-in={inScale.has(v) ? "" : undefined} data-used={used.has(v) ? "" : undefined}>
+                <span class="fd-step-bar" style={`width:${v}px;height:${v}px`} />
+                <span class="gd-readout">{v}</span>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+
+      <div data-part="s-roles">
+        <p class="gd-zone">Spacing roles</p>
+        <table class="fd-table fd-space-table">
+          <tbody>
+            {
+              SPACE_ROLES.map((r) => (
+                <tr>
+                  <th scope="row">{r.label}</th>
+                  <td data-space={r.key}>{`${sp[r.key]}px`}</td>
+                </tr>
+              ))
+            }
+            <tr>
+              <th scope="row">Button height</th>
+              <td data-height></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="fd-sc-stage" data-stage>
+      <div class="ds fd-sc-app" data-island style={`--fd-row:${rowVar(s)}`}>
+        <section class="ds-screen" aria-label="Order" data-screen>
+          <header class="ds-bar fd-sc-bar">
+            <p class="ds-title" data-part="t-title">Order {ORDER.id}</p>
+            <span class="ds-small ds-muted" data-part="t-small">Box office</span>
+          </header>
+          <div class="ds-body">
+            <p class="ds-display fd-sc-display" data-part="t-display">{ORDER.show.title}</p>
+            <p class="ds-text ds-muted" data-part="t-body">
+              {ORDER.show.hall}, {ORDER.show.when}
+            </p>
+            <ul class="ds-rows" data-part="t-body">
+              {
+                ORDER.seats.map((seat) => (
+                  <li class="ds-row fd-sc-row">
+                    <span>Seat {seat.seat}</span>
+                    <span class="ds-num">{seat.price}</span>
+                  </li>
+                ))
+              }
+              <li class="ds-row fd-sc-row">
+                <span class="ds-label">Total</span>
+                <span class="ds-num ds-label">{ORDER.total}</span>
+              </li>
+            </ul>
+            <div class="ds-actions fd-sc-actions">
+              <button type="button" class="ds-button fd-sc-button" data-variant="secondary" tabindex="-1">Change seats</button>
+              <button type="button" class="ds-button fd-sc-button" tabindex="-1" data-button>
+                Pay <span class="ds-num">{ORDER.total}</span>
+              </button>
+            </div>
+            <p class="ds-text ds-small ds-muted" data-part="t-small">The tickets go to the email on the order.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./scales-client.ts";
+</script>

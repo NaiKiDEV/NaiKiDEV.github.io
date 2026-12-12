@@ -37,19 +37,19 @@ export function Lane({ def, samples, marks, snap, seen, gcDue, now, start, lengt
       <dl className="tq-readout">
         <div>
           <dt>data</dt>
-          <dd>{snap.version === null ? "–" : `v${snap.version}`}</dd>
+          <dd>{snap.version === null ? "-" : `v${snap.version}`}</dd>
         </div>
         <div>
           <dt>age</dt>
-          <dd>{snap.hasData ? seconds(now - snap.updatedAt) : "–"}</dd>
+          <dd>{snap.hasData ? seconds(now - snap.updatedAt) : "-"}</dd>
         </div>
         <div>
           <dt>observers</dt>
-          <dd>{snap.exists ? snap.observers : "–"}</dd>
+          <dd>{snap.exists ? snap.observers : "-"}</dd>
         </div>
         <div>
           <dt>gcTime</dt>
-          <dd>{snap.exists ? duration(snap.gcTime) : "–"}</dd>
+          <dd>{snap.exists ? duration(snap.gcTime) : "-"}</dd>
         </div>
       </dl>
       <Track id={def.id} samples={samples} marks={marks} now={now} start={start} length={length} grid={grid} />

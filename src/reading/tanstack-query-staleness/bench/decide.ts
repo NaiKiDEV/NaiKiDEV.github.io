@@ -23,7 +23,7 @@ export function seconds(ms: number): string {
 }
 
 export function duration(ms: number): string {
-  return ms === Infinity ? "∞" : `${ms / 1000} s`;
+  return ms === Infinity ? "Infinity" : `${ms / 1000} s`;
 }
 
 function fetching(post: Snap, active: string, paused: string): string {

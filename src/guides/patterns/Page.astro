@@ -1,0 +1,123 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import States from "./States.astro";
+import Formats from "./Formats.astro";
+import { guide } from "./guide";
+import "./patterns.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose
+    slot="intro"
+    paragraphs={[
+      "A pattern is a documented way to handle a recurring task with components, such as reporting mistakes in a form, showing a list whose data hasn't arrived, or confirming an action that can't be reversed. A page template is the layout for one kind of page. Content rules are the written part of a design system: the voice, the labels, the error messages, and how numbers, dates and money are written in each locale.",
+      "Component specifications describe single controls. Patterns, templates and content rules describe how controls are arranged on a screen, how they behave together and what they say.",
+      "The examples are screens from the box office app.",
+    ]}
+  />
+
+  <Section id="components" title="Patterns and components">
+    <Prose
+      paragraphs={[
+        "A component specification covers one control wherever it appears: its parts, states, keyboard behaviour and API. A pattern covers a task. The forms pattern, for example, uses the field, button and message components and says where the label and the error go, when a field is checked, and where focus moves after a failed submit.",
+        "Design systems differ in whether patterns ship as code. A pattern shipped as a component, such as a field that holds its own label, hint and error message, behaves the same in every application, and a fix reaches all of them at their next upgrade. It also has to fit every product's data and layout, and each exception adds an option to its API. A pattern that is only documented, with guidance and examples, fits any product, but each team implements it again and the implementations can behave differently. A middle course ships the parts whose behaviour is fixed, such as the field and the dialog, and documents how they are arranged.",
+      ]}
+    />
+  </Section>
+
+  <Section id="forms" title="Forms and validation timing">
+    <Prose
+      paragraphs={[
+        "The forms pattern fixes what every form shares. Each field has a visible label above it, because a placeholder disappears once the person starts typing. Hints sit between the label and the field, required or optional fields are marked the same way across the system, and an error appears next to the field it belongs to. When a submit fails, focus moves to the first invalid field, and a long form also lists its errors at the top with links to the fields.",
+        "When to check a field varies. Checking on submit never interrupts, but the person sees every error at once, after finishing. Checking on blur, when focus leaves a field, reports a mistake early and also flags a field the person left only to copy a value from somewhere else. Checking on input suits rules the person works towards, such as a password's requirements, and is noisy for other fields, since an email address is invalid until it's typed out. A combination checks on blur or submit first and on every input once a field shows an error, so the message clears as soon as the value is fixed.",
+      ]}
+    />
+  </Section>
+
+  <Section id="states" title="Loading, empty, error and partial states">
+    <Prose
+      paragraphs={[
+        "A screen that loads data has states besides the full one, and the pattern specifies the layout and text of each, so that teams don't design them screen by screen. [[s-loading|Loading]] lasts until the first answer. [[s-empty|Empty]] means the request succeeded with nothing to show, and it says why and offers the next action. [[s-error|Error]] says what failed and offers a retry. [[s-partial|Partial]] means some of the data arrived, for example the orders without their payment status, and the screen shows what it has and marks what is missing instead of failing as a whole. [[s-full|Full]] is the screen as designed.",
+        "An empty state has two common causes that need different text. When nothing exists yet, it points to the action that creates the first record. When a filter matches nothing, it offers to clear the filter.",
+        "For loading, the choice is between a skeleton and a spinner. A skeleton draws placeholders in the shape of the content, so the layout stays still when the data arrives. Each layout needs its own skeleton, and one that doesn't match its content moves anyway. A spinner is one component for every screen, and the layout changes when the content replaces it. Either can wait a moment before it appears, so a fast answer doesn't flash an indicator.",
+      ]}
+    />
+    <States />
+  </Section>
+
+  <Section id="tables" title="Tables and lists">
+    <Prose
+      paragraphs={[
+        "A table lines records up in columns so the same field can be compared down the page. A list stacks records that each have their own layout. The table pattern aligns numbers to the right in digits of equal width, so amounts line up by place value, and aligns text to the left. It shows which column the rows are sorted by, visually and to screen readers.",
+        "On a narrow screen a table either scrolls sideways in its own container, which keeps the columns comparable and hides some of them, or turns each row into a stacked block, which shows every field and gives up the comparison. Long results are split into pages, which give each page an address and a stable position, or loaded as the reader scrolls, which suits browsing and makes the end of the list hard to reach.",
+      ]}
+    />
+  </Section>
+
+  <Section id="navigation" title="Navigation">
+    <Prose
+      paragraphs={[
+        "The navigation pattern places the main navigation at each screen width, marks the current page, and decides which pages show a breadcrumb trail, the list of pages above the current one. Navigation is a set of links between pages. Each link has an address and works with the back button, and the current page is marked for screen readers as well as visually.",
+        "Tabs switch between panels of one page. The WAI-ARIA Authoring Practices give them a role of their own and arrow keys to move between tabs, which links don't have. The pattern keeps tabs and navigation apart, since a reader expects different behaviour from each.",
+      ]}
+    />
+  </Section>
+
+  <Section id="destructive" title="Destructive actions">
+    <Prose
+      paragraphs={[
+        "A destructive action removes something or can't be reversed, and the pattern protects it in one of two ways. A confirmation asks first, in a dialog whose title names the action and the object and whose buttons repeat the verb, such as Cancel performance and Keep performance instead of OK and Cancel, so the choice can be read from the buttons alone. It costs a step every time, and a dialog that appears for a frequent action gets confirmed out of habit.",
+        "Undo acts at once and offers to reverse the action for a short time, so an intended action costs nothing extra. It needs an action that can be reversed, such as removing a seat from a basket, or a server that holds the action until the undo period ends, the way some email clients hold a sent message for a few seconds. In the box office, cancelling a performance emails every ticket holder and returns their money, which can't be taken back, so it gets a confirmation. For an action this large, the confirmation can also ask the person to type the performance's name.",
+      ]}
+    />
+  </Section>
+
+  <Section id="templates" title="Page templates">
+    <Prose
+      paragraphs={[
+        "A page template is the layout for one kind of page: its regions, their order at each screen width, and the patterns each region uses. The box office has three: a list page with a title, filters, a table and pagination; a detail page with a summary of one record, its sections and its actions; and a form page with one column of fields and the actions at the end. A new page of a known kind starts from its template, so where the primary action sits and what the page shows while loading are already decided.",
+        "Templates ship as layout components, as frames in the design kit, or as both. They limit layout on purpose, and a page that fits none of them gets a layout of its own. If later pages need the same layout, it becomes a candidate for a new template.",
+      ]}
+    />
+  </Section>
+
+  <Section id="voice" title="Voice, tone and labels">
+    <Prose
+      paragraphs={[
+        "Voice is how the product sounds everywhere, and for the box office it's plain and direct. Tone changes with the situation within that voice. A confirmation can be short, while an error during payment is calm and names what happened to the money and the seats.",
+        "A button label starts with a verb and names its object, such as Release seats or Refund €90.00, so the result is clear before the button is pressed. Labels use sentence case. Each thing has one name on every screen, kept in a shared word list, so an order isn't a booking on one screen and a purchase on another. A message with a count is written once per plural form, because languages split counts differently: English has two forms, one seat and 2 seats, while Polish has four.",
+      ]}
+    />
+  </Section>
+
+  <Section id="errors" title="Error messages">
+    <Prose
+      paragraphs={[
+        "An error message says what happened, why if that's known, and what the person can do next, in the words of the task instead of the system's. \"Seat B7 was sold while you were choosing. Choose another seat.\" gives the reason and the next step, and a status code or \"Something went wrong\" gives neither. A code can follow the message for support staff.",
+        "The message sits next to its cause: under the field, in place of the list that failed to load, or in the dialog whose action failed. It describes the problem without blaming the person, as in \"The card number is too short\" rather than \"You entered an invalid card number\".",
+      ]}
+    />
+  </Section>
+
+  <Section id="formats" title="Numbers, dates and money">
+    <Prose
+      paragraphs={[
+        "Locales write the same value differently: the decimal separator, the digit grouping, where the currency symbol goes, the order of day and month, and the 12- or 24-hour clock. 03/04/2026 is 3 April in the UK and March 4 in the US. The content rules choose a style for each kind of value, such as a [[l-performance|performance date]] with the weekday and the month in words, and the locale data that browsers and operating systems ship, from the Unicode CLDR project, produces the characters for each locale. The labels around the values are translated separately.",
+        "Locale, currency and time zone are separate settings. The [[l-total|currency]] belongs to the price, so a seat sold in euros is shown in euros in every locale, and only the way the amount is written changes. A [[l-performance|performance time]] is shown in the venue's time zone, because that is when the reader has to be there, while the time an [[l-ordered|order was placed]] follows the reader's zone and names it.",
+        "This works when values are stored unformatted: an amount as a whole number of the currency's smallest unit with the currency code, since binary floating point can't hold most decimal fractions exactly, and a moment as a UTC timestamp. Formatting happens once, when the value is displayed, so a new locale needs translated labels but no formatting code of its own.",
+      ]}
+    />
+    <Formats />
+  </Section>
+
+  <Section id="new-screen" title="Building a screen without designing it">
+    <Prose
+      paragraphs={[
+        "A team that needs a list of a performance's orders starts from the list page template. The rows follow the [[s-full|list pattern]], the [[s-loading s-empty s-error s-partial|states pattern]] covers loading, empty, error and partial, and the content rules set every message, amount and date. None of these needs design work for this screen.",
+        "Design goes to what only this screen has: which fields an order shows, and a payment status that can be missing while the orders are present. If another screen later has the same kind of missing data, its treatment becomes part of the states pattern.",
+      ]}
+    />
+  </Section>
+</GuidePage>

@@ -1,0 +1,124 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { resolve } from "../kit/resolve";
+import { BOX_OFFICE } from "../kit/tokens";
+import { HALL_ROWS, ORDER, SEATS_PER_ROW, SEAT_STATES, seatState } from "../kit/example";
+import { PAIRS, ROLE_CHOICES, ROLE_START, pairRow, roleOverrides } from "./roles";
+
+const overrides = roleOverrides(ROLE_START.hue);
+const resolved = resolve(BOX_OFFICE, { mode: ROLE_START.mode, overrides });
+const rows = PAIRS.map((p) => ({ pair: p, row: pairRow(resolved, p) }));
+const seatPart: Record<string, string | undefined> = { selected: "c-action", held: "c-held", available: "c-border" };
+const picked = ORDER.seats.map((s) => s.seat).join(", ");
+---
+
+<Specimen
+  label="Colour roles of the box office design system on a seat picker, with the contrast of each pair"
+  name="roles"
+  mode={ROLE_START.mode}
+  overrides={overrides}
+  class="fd-roles"
+>
+  <div class="gd-controls">
+    <Choices name="mode" label="Mode" options={ROLE_CHOICES.mode} value={ROLE_START.mode} />
+    <Choices name="hue" label="Action colour" options={ROLE_CHOICES.hue} value={ROLE_START.hue} />
+  </div>
+
+  <div class="fd-roles-layout">
+    <div class="ds fd-roles-app">
+      <section class="ds-screen" aria-label="Seat picker">
+        <header class="ds-bar" data-part="c-divider">
+          <p class="ds-title" data-part="c-text">{ORDER.show.title}</p>
+          <span class="ds-small ds-muted">{ORDER.show.when}</span>
+        </header>
+        <div class="ds-body">
+          <div role="img" aria-label={`Seats in the ${ORDER.show.hall.toLowerCase()}, ${picked} chosen`}>
+            <div class="ds-stage"></div>
+            <div class="ds-seats" style={`--seats:${SEATS_PER_ROW}`}>
+              {
+                HALL_ROWS.map((row) => (
+                  <>
+                    <span class="ds-row-label">{row}</span>
+                    {Array.from({ length: SEATS_PER_ROW }, (_, i) => {
+                      const state = seatState(`${row}${i + 1}`);
+                      return <span class="ds-seat" data-state={state} data-part={seatPart[state]} />;
+                    })}
+                  </>
+                ))
+              }
+            </div>
+          </div>
+          <ul class="ds-legend" data-part="c-muted">
+            {
+              SEAT_STATES.map((s) => (
+                <li>
+                  <span class="ds-seat" data-state={s.state} />
+                  {s.label}
+                </li>
+              ))
+            }
+          </ul>
+          <div class="ds-field" data-invalid>
+            <label class="ds-label" for="fd-email">Email for the tickets</label>
+            <input class="ds-input" data-part="c-danger" id="fd-email" type="email" value="ana.example.com" readonly tabindex="-1" aria-invalid="true" aria-describedby="fd-email-error" />
+            <p class="ds-error" id="fd-email-error" data-part="c-danger">Enter an email address with an @, such as ana@example.com.</p>
+          </div>
+          <div class="ds-split fd-roles-foot">
+            <span class="ds-label">{picked}</span>
+            <span class="ds-actions">
+              <button type="button" class="ds-button" data-variant="secondary" data-part="c-border" tabindex="-1">Back</button>
+              <span class="fd-focus-wrap" data-part="c-focus">
+                <button type="button" class="ds-button fd-focused" data-part="c-action c-on-action" tabindex="-1">Continue</button>
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="fd-pairs">
+      <table class="fd-table fd-pairs-table">
+        <thead>
+          <tr>
+            <th scope="col" data-part="c-roles">Role</th>
+            <th scope="col">On</th>
+            <th scope="col" data-part="c-palette">Palette step</th>
+            <th scope="col">Contrast</th>
+            <th scope="col">Needed</th>
+            <th scope="col">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {
+            rows.map(({ pair, row }) => (
+              <tr data-term={pair.id} data-pair={pair.id} tabindex="0">
+                <th scope="row" class="fd-role" data-part="c-roles">
+                  <span class="fd-sw" data-cell="swatch" style={`background:${row.bg};color:${row.fg}`}>
+                    {pair.text ? "Aa" : <span class="fd-sw-mark" style={`background:${row.fg}`} data-cell="mark" />}
+                  </span>
+                  {pair.role}
+                </th>
+                <td class="fd-on" data-label="On">{pair.on}</td>
+                <td class="fd-step" data-part="c-palette" data-cell="step">
+                  {row.step}
+                </td>
+                <td class="fd-ratio" data-cell="ratio">
+                  {row.ratio}
+                </td>
+                <td class="fd-needed" data-label="Needed">{row.needed}</td>
+                <td class="fd-result" data-cell="result" data-result={row.result}>
+                  {row.result}
+                </td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./roles-client.ts";
+</script>

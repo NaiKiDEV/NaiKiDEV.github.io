@@ -1,0 +1,111 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import Stepper from "./Stepper.astro";
+import States from "./States.astro";
+import Api from "./Api.astro";
+import Layers from "./Layers.astro";
+import { guide } from "./guide";
+import "./components.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose
+    slot="intro"
+    paragraphs={[
+      "A component is a reusable part of an interface, such as a button, a seat in a seat map or a field for a number. The design system specifies each component once, and the design kit and the component library both implement that specification.",
+      "The specification names the component's parts, lists its variants, sizes and states, defines its properties, slots and events, and describes how it works with a keyboard and a screen reader.",
+      "The examples use the box office's stepper, a number field with buttons that raise and lower the number of tickets for a show without reserved seats.",
+    ]}
+  />
+
+  <Section id="anatomy" title="Anatomy">
+    <Prose
+      paragraphs={[
+        "Anatomy is the list of a component's named parts. The stepper has a [[a-label|label]], a [[a-decrease|decrease button]], a [[a-value|value field]], an [[a-increase|increase button]] and a [[a-message|message line]] that holds a hint or an error.",
+        "Designers, engineers and reviewers use the same part names, and component tokens are named after them, so a token for the stepper's buttons has one obvious target in the design kit and in the component library.",
+        "Parts that are sometimes empty belong to the anatomy too, and the specification says whether they keep their space. A message line that reserves its height lets an error appear without moving the content under it, at the cost of a blank line when there is nothing to say.",
+      ]}
+    />
+    <Stepper />
+  </Section>
+
+  <Section id="variants" title="Variants and sizes">
+    <Prose
+      paragraphs={[
+        "A variant is a version of a component for a different purpose or emphasis, such as the primary button for the main action on a screen and the secondary button for the others. A [[s-size|size]] changes dimensions only: height, padding, type size and the area that accepts a click or a tap.",
+        "The smallest size still has to be usable. WCAG 2.2 (success criterion 2.5.8, level AA) asks for pointer targets of at least 24 by 24 CSS pixels, or enough space around a smaller target, so the stepper's [[a-decrease a-increase|buttons]] stay above that size when the stepper is small.",
+        "Practice varies in how many variants a system offers. Few variants are easier to learn and to keep consistent, and a screen with an unusual need makes do with the nearest variant or waits for a new one. Many variants cover more cases directly, and each one adds a full set of states to design, build and test in every size and colour mode.",
+      ]}
+    />
+  </Section>
+
+  <Section id="states" title="States">
+    <Prose
+      paragraphs={[
+        "A state is a condition that changes how a component looks or behaves. The usual set is hover, when a pointer is over it; focus, when it receives keyboard input; active, while it is being pressed; disabled, when it can't be used; loading, while it waits for a result; error, when its value or its last action failed; empty, when a collection has no items; and read-only, when a value can be read but not changed.",
+        "Not every state applies to every component. Empty applies only to components that show a collection, such as the show list. Read-only needs a value to show, so it applies to the stepper and not to a button, and loading applies to components that start work, such as a button that submits a payment. The specification lists the states of each component, so a state that is missing is recorded as a decision.",
+        "States also combine. A field can have focus and an error at the same time, and the specification says how both show, for example a focus ring outside the error border. A disabled component takes no hover, focus or active state, so those combinations don't exist.",
+        "Disabled and read-only are easy to confuse, and browsers treat them differently. A disabled field is out of the Tab order and its value isn't sent with the form. A read-only field can still receive focus, so a screen reader user can reach it and hear its value, and its value is sent.",
+      ]}
+    />
+    <States />
+  </Section>
+
+  <Section id="composition" title="Composition and slots">
+    <Prose
+      paragraphs={[
+        "Composition builds a component from other components. The box office's confirmation dialog is a surface with a title, a message and two buttons, and the buttons are the button component, so they keep its variants, states and keyboard behaviour.",
+        "A slot is a named place where the code or the mock-up that uses a component puts its own content. The stepper's [[api-hint|hint]] is a slot, so it can hold formatted content such as a link, which a text property can't.",
+        "Practice varies between configuring a component through properties and composing it through slots. A dialog configured through properties takes a title, a message and two button labels. Every dialog then looks the same, and a dialog that needs something else, such as a list of seats, needs a new property or a new component.",
+        "A dialog with slots takes any content in its body and its actions. It covers cases its authors didn't plan for and leaves the system less control over what goes inside, so the documentation has to say what belongs in each slot. One component can mix both, with properties for what has to stay consistent and slots for content that varies.",
+      ]}
+    />
+  </Section>
+
+  <Section id="api" title="The API as a contract">
+    <Prose
+      paragraphs={[
+        "A component's API is the list of its [[api-prop|properties]], [[api-slot|slots]] and [[api-event|events]]. A property is a value set by whoever uses the component, such as its size, and an event is something the component reports, such as a new value.",
+        "The specification defines the API without reference to a framework or a design tool, and both implementations follow it with the same names, values and defaults. A small, disabled stepper in a mock-up is then the same two properties in code, and a review can compare the [[kit|design kit]] and the [[library|component library]] property by property.",
+        "The implementations differ where their tools differ. A mock-up shows one moment, so the design kit offers hover, focus and active as values of a [[api-state|state property]] that the designer picks. In the component library those states come from the browser, and only the ones the application decides, such as disabled and read-only, are properties. Events exist only in code, and so do the minimum and maximum, because the design kit draws a value and doesn't compute one.",
+      ]}
+    />
+    <Api />
+  </Section>
+
+  <Section id="accessibility" title="The accessibility contract">
+    <Prose
+      paragraphs={[
+        "The accessibility contract says which role a component exposes, which keys it answers to and where focus goes. For many components the WAI-ARIA Authoring Practices Guide (APG) describes a pattern, and the specification names the pattern it follows and any changes to it.",
+        "The stepper follows the APG spinbutton pattern. The [[a-value|value field]] has the spinbutton role, a label, and its current, minimum and maximum values. It is the only part in the Tab order: Up Arrow and Down Arrow change the value by one, Home and End set it to the minimum and the maximum, and focus stays on the field throughout. The [[a-decrease a-increase|buttons]] are for pointers and are left out of the Tab order, because the arrow keys do the same job. When the number alone doesn't describe the value, such as a stepper over days of the week, the field also exposes the value as text.",
+        "A button answers to Enter and Space. Where focus goes next depends on what the button did. It moves into a dialog the button opened, returns to the button when that dialog is cancelled, and stays on the button when the action leaves the screen as it was.",
+        "A seat map follows the APG grid pattern. The whole map is one stop in the Tab order and the arrow keys move between seats, so a keyboard user doesn't tab through every seat of a hall to reach the button after it.",
+        "The design kit can't run any of this. It carries what can be drawn, such as the focus ring and notes on the focus order of a screen, and the component library implements the behaviour once for every application that installs it.",
+      ]}
+    />
+  </Section>
+
+  <Section id="unavailable" title="Disabled or hidden actions">
+    <Prose
+      paragraphs={[
+        "When an action isn't available, a screen can disable it, hide it, or keep it enabled and explain what is missing when it's used.",
+        "A disabled control shows that the action exists and where it will appear, and it doesn't say why it's unavailable. Browsers also take disabled controls out of the Tab order, so a keyboard user can't reach one, and a screen reader user who moves from control to control may not learn that the action exists. Marking the control as disabled with ARIA instead keeps it focusable, and the component then has to block activation itself.",
+        "A hidden action keeps the screen shorter and raises no question about why it can't be used, and nobody learns it exists until it appears. An enabled action that explains itself, such as a Continue button that asks for a seat first, makes the reason visible, at the cost of an error for something the screen could have prevented.",
+      ]}
+    />
+  </Section>
+
+  <Section id="layers" title="Layers">
+    <Prose
+      paragraphs={[
+        "Component code is often split into three layers. A headless primitive, also called an unstyled primitive, implements behaviour and accessibility, such as the spinbutton's keys and roles, with no visual design. A styled component puts the system's tokens and anatomy on a primitive. A pattern combines styled components for one task, such as the ticket step of checkout with its stepper, total and Continue button.",
+        "Building on primitives keeps behaviour in one place, so a component with a different look reuses the keyboard handling unchanged, and it means two APIs to design and maintain. Without primitives, behaviour and styling live in one component, which is less code to follow and harder to reuse.",
+        "Primitives can also come from a third-party headless library. The hardest accessibility work is then maintained by others, and the system depends on that library's API and its release schedule.",
+        "Component libraries also differ in which layers they publish to applications. Patterns that stay out of the library can be documented with examples instead, and each application builds them from the styled components.",
+      ]}
+    />
+    <Layers />
+  </Section>
+</GuidePage>

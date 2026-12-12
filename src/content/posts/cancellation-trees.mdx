@@ -1,8 +1,8 @@
 ---
 title: "Cancellation trees on AbortSignal"
-short: "Context trees"
+short: "Cancellation trees"
 date: 2026-04-05
-summary: "Go-style contexts in TypeScript: a tree of AbortControllers where cancelling a node stops everything under it, with deadlines, reasons and request-scoped values."
+summary: "How to build Go-style contexts in TypeScript, a tree of AbortControllers where cancelling a node stops everything under it, with deadlines, reasons and request-scoped values."
 tags: [typescript, async]
 topics: [async]
 draft: false
@@ -21,8 +21,9 @@ Go solves this with `context.Context`. Every call takes a context, and every
 context is derived from another one, so they form a tree. Cancelling a node
 cancels everything under it. A deadline set high up applies to everything below.
 
-`AbortController` gives you one signal and one switch. It doesn't form a tree by
-itself, but it's enough to build one in about a hundred lines.
+An `AbortController` is a single signal with an `abort()` method. Controllers
+don't link to each other, but they're enough to build a tree in about a hundred
+lines.
 
 ## A context and a clock
 
@@ -77,8 +78,8 @@ export function background(): Context {
 ```
 
 A root's signal comes from a controller that nobody keeps, so it can never
-abort. `background()` is the one root most code starts from. Tests can make
-their own with a fake clock.
+abort. `background()` is the shared root most code starts from, and tests can
+make their own root with a fake clock.
 
 ## Deriving a child
 
@@ -311,16 +312,14 @@ signal that aborts with a `TimeoutError` after `ms` of active time, which
 pauses while a page sits in the back-forward cache. `AbortSignal.any(signals)`
 returns a signal that aborts when the first of its inputs does, with that
 input's reason, and comes back already aborted if one of them is. `any` has
-been in every major browser since March 2024 and in Node since 20.3. `timeout`
-is older.
-
-Together they make a child with a deadline in one line:
+been in every major browser since March 2024 and in Node since 20.3; `timeout`
+is older. Together they make a child with a deadline in one line:
 
 ```ts
 const signal = AbortSignal.any([parent, AbortSignal.timeout(2000)]);
 ```
 
-For one level, that's often all you need. A tree still adds a few things.
+For one level, that's often enough. A tree adds what the two leave out.
 
 There's no switch. `any` returns a signal without a controller, so cancelling
 one branch means putting an extra `AbortController` in every list. The timeout
@@ -337,5 +336,6 @@ third.
 
 Cleanup is left to the garbage collector. `any` has no way to unsubscribe from
 its sources. The spec keeps the links as weak references, and a combined signal
-that still has sources and listeners of its own stays alive. A tree removes its listener the moment `cancel` runs, so a long-lived
-parent never holds anything for children that have finished.
+that still has sources and listeners of its own stays alive. A tree removes its
+listener the moment `cancel` runs, so a long-lived parent never holds anything
+for children that have finished.

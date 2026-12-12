@@ -15,7 +15,7 @@ shots:
     width: 1280
     height: 1097
     alt: "The ssh-chat lobby with a list of rooms."
-intro: "No client to install and no sign-up. You ssh in, pick a room in the lobby or type a new one, and chat. Your key keeps your name, color and time zone between visits."
+intro: "You ssh in, pick a room in the lobby or type a new one, and chat, with no client to install and no sign-up. Your key keeps your name, color and time zone between visits."
 facts: ["no passwords", "about 3,200 lines of Go"]
 diagram:
   nodes:

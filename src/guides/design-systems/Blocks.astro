@@ -1,0 +1,60 @@
+---
+import { findGuide, guideHref } from "../index";
+
+interface Block {
+  id: string;
+  title: string;
+  line: string;
+  page: string;
+}
+
+const BLOCKS: readonly Block[] = [
+  { id: "principles", title: "Principles", line: "What every other decision is checked against", page: "foundations" },
+  { id: "foundations", title: "Foundations", line: "Colour roles, type, space, radius, elevation, motion, focus", page: "foundations" },
+  { id: "tokens", title: "Design tokens", line: "The foundations as named values", page: "design-tokens" },
+  { id: "components", title: "Components", line: "Anatomy, variants, states, accessibility", page: "components" },
+  { id: "patterns", title: "Patterns", line: "Forms, empty and error states, confirmation", page: "patterns" },
+  { id: "content", title: "Content rules", line: "Voice, labels, errors, dates and money", page: "patterns" },
+  { id: "docs", title: "Documentation", line: "When to use each part, examples, changelog", page: "running-a-design-system" },
+];
+
+const IMPLEMENTATIONS = [
+  { id: "kit", title: "Design kit", carries: ["Variables", "Components", "Templates, in some kits"] },
+  { id: "library", title: "Component library", carries: ["Built tokens", "Components", "Patterns, in some libraries"] },
+] as const;
+
+const href = (page: string) => (findGuide(page) ? guideHref(page) : null);
+const process = href("running-a-design-system");
+---
+
+<figure class="gd-specimen mp" aria-label="The building blocks of a design system, and which of them the design kit and the component library carry">
+  <div class="mp-process" data-part="b-process">
+    <p class="mp-process-name">
+      {process ? <a href={process}>Process</a> : <span>Process</span>}
+      <span class="mp-line">Versions, contributions, review</span>
+    </p>
+    <div class="mp-grid">
+      {
+        BLOCKS.map((b) => {
+          const link = href(b.page);
+          return (
+            <div class={`mp-block mp-${b.id}`} data-part={`b-${b.id}`}>
+              <p class="mp-title">{link ? <a href={link}>{b.title}</a> : b.title}</p>
+              <p class="mp-line">{b.line}</p>
+            </div>
+          );
+        })
+      }
+      {
+        IMPLEMENTATIONS.map((impl) => (
+          <div class={`mp-impl mp-${impl.id}`} data-part={`b-${impl.id}`}>
+            <p class="mp-title">{impl.title}</p>
+            {impl.carries.map((c, i) => (
+              <p class:list={["mp-carry", { "is-varies": i === 2 }]}>{c}</p>
+            ))}
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</figure>

@@ -1,0 +1,44 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { SHOWS } from "../kit/example";
+import { INDICATORS, SCENARIOS, STATE_NAMES, body } from "./orders";
+
+const show = SHOWS[0];
+const loading = body({ state: "loading" }, "skeleton");
+---
+
+<Specimen label="The orders screen for one performance in each of its states, loaded from the same data source" name="states" class="ps">
+  <div class="gd-controls ps-controls">
+    <Choices name="indicator" label="Loading indicator" options={INDICATORS} value="skeleton" />
+    <button type="button" class="ps-again" data-again>Load again</button>
+  </div>
+
+  <div class="ps-grid">
+    {
+      SCENARIOS.map((s) => (
+        <div class="ps-tile" data-tile={s.id} data-part={`s-${s.id}`}>
+          <p class="gd-zone ps-name" data-name>
+            {STATE_NAMES.loading}
+          </p>
+          <div class="ds ps-app">
+            <section class="ds-screen ps-screen" aria-label={`Orders, ${s.condition}`} aria-busy="true" tabindex="-1" data-screen>
+              <header class="ds-bar">
+                <p class="ds-title">Orders</p>
+                <span class="ds-small ds-muted">
+                  {show.title}, {show.when}
+                </span>
+              </header>
+              <div class="ds-body ps-body" data-body set:html={loading} />
+            </section>
+          </div>
+          <p class="gd-readout ps-condition">{s.condition}</p>
+        </div>
+      ))
+    }
+  </div>
+</Specimen>
+
+<script>
+  import "./states.ts";
+</script>

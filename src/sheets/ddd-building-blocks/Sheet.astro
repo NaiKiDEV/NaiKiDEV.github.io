@@ -1,0 +1,145 @@
+---
+import { CHOICES, FIELDS, GROUPS } from "./data";
+import "./sheet.css";
+
+interface Node {
+  block: string;
+  name: string;
+}
+
+const inside: readonly Node[] = [
+  { block: "entity", name: "Root entity" },
+  { block: "entity", name: "Entity" },
+  { block: "value-object", name: "Value object" },
+];
+const beside: readonly Node[] = [
+  { block: "event", name: "Domain event" },
+  { block: "factory", name: "Factory" },
+  { block: "repository", name: "Repository interface" },
+  { block: "domain-service", name: "Domain service" },
+  { block: "policy", name: "Policy" },
+  { block: "specification", name: "Specification" },
+];
+const last = GROUPS.length - 1;
+---
+
+<figure class="ddd-map" aria-labelledby="ddd-map-title">
+  <figcaption id="ddd-map-title">Where each block lives</figcaption>
+  <div class="ddd-layers">
+    <div class="ddd-box ddd-layer">
+      <span class="ddd-box-name">Application layer</span>
+      <span class="ddd-node" data-block="app-service">Application service</span>
+    </div>
+    <span class="ddd-dep" data-dir="in-from-start">
+      calls
+      <span class="ddd-dep-line" aria-hidden="true"></span>
+    </span>
+    <div class="ddd-box ddd-layer ddd-domain">
+      <span class="ddd-box-name">Domain layer</span>
+      <div class="ddd-domain-body">
+        <div class="ddd-box ddd-aggregate" data-block="aggregate">
+          <span class="ddd-box-name">Aggregate</span>
+          <div class="ddd-inner">
+            {
+              inside.map((n) => (
+                <span class="ddd-node" data-block={n.block}>
+                  {n.name}
+                </span>
+              ))
+            }
+          </div>
+        </div>
+        <div class="ddd-beside">
+          {
+            beside.map((n) => (
+              <span class="ddd-node" data-block={n.block}>
+                {n.name}
+              </span>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+    <span class="ddd-dep" data-dir="in-from-end">
+      implements
+      <span class="ddd-dep-line" aria-hidden="true"></span>
+    </span>
+    <div class="ddd-box ddd-layer">
+      <span class="ddd-box-name">Infrastructure layer</span>
+      <span class="ddd-node" data-block="repository">Repository implementation</span>
+    </div>
+  </div>
+</figure>
+
+<div class="ddd-groups">
+  {
+    GROUPS.map((group, i) => (
+      <div class="ddd-col">
+        <section class="ddd-group" aria-labelledby={`ddd-${group.id}`}>
+          <h2 id={`ddd-${group.id}`}>{group.title}</h2>
+          {group.blocks.map((b) => (
+            <article class="ddd-card" data-card={b.id}>
+              <h3>{b.name}</h3>
+              <dl>
+                {FIELDS.map((f) => (
+                  <div data-field={f.key}>
+                    <dt>{f.label}</dt>
+                    <dd>{b[f.key]}</dd>
+                  </div>
+                ))}
+              </dl>
+            </article>
+          ))}
+        </section>
+        {i === last && (
+          <section class="ddd-choices" aria-labelledby="ddd-choices-title">
+            <h2 id="ddd-choices-title">Which one is it?</h2>
+            <ul>
+              {CHOICES.map((c) => (
+                <li class="ddd-choice">
+                  <span class="ddd-pair">{c.pair}</span>
+                  <span class="ddd-ask">{c.ask}</span>
+                  <span class="ddd-answers">
+                    <span>
+                      <span class="ddd-if">yes</span> <span class="ddd-answer">{c.yes}</span>
+                    </span>
+                    <span>
+                      <span class="ddd-if">no</span> <span class="ddd-answer">{c.no}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    ))
+  }
+</div>
+
+<script>
+  const sheet = document.querySelector<HTMLElement>('[data-sheet="ddd-building-blocks"]');
+  if (sheet) {
+    const cards = Array.from(sheet.querySelectorAll<HTMLElement>(".ddd-card"));
+    const nodes = Array.from(sheet.querySelectorAll<HTMLElement>("[data-block]"));
+    const light = (id: string | null) => {
+      sheet.classList.toggle("is-tracing", id !== null);
+      for (const card of cards) card.classList.toggle("is-lit", card.dataset.card === id);
+      for (const n of nodes) n.classList.toggle("is-lit", n.dataset.block === id);
+    };
+    for (const n of nodes) {
+      n.addEventListener("pointerenter", (e) => {
+        e.stopPropagation();
+        light(n.dataset.block ?? null);
+      });
+      n.addEventListener("pointerleave", () => {
+        const parent = n.parentElement?.closest<HTMLElement>("[data-block]");
+        light(parent?.matches(":hover") ? (parent.dataset.block ?? null) : null);
+      });
+    }
+    for (const card of cards) {
+      card.addEventListener("pointerenter", () => light(card.dataset.card ?? null));
+      card.addEventListener("pointerleave", () => light(null));
+    }
+  }
+</script>

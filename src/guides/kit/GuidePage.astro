@@ -1,0 +1,81 @@
+---
+import "@fontsource-variable/ibm-plex-sans/index.css";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "./guide.css";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
+import { url } from "../../lib/url";
+import { seriesNav } from "../index";
+import type { Guide } from "./types";
+
+interface Props {
+  guide: Guide;
+}
+
+const { guide } = Astro.props;
+const nav = seriesNav(guide);
+---
+
+<!doctype html>
+<html lang="en" class="gd-root">
+  <head>
+    <SceneHead title={guide.title} description={guide.summary} type="article" />
+  </head>
+  <body>
+    <Board />
+    <SceneHeader current="library" />
+
+    <div class="gd" data-guide={guide.slug}>
+      <main class="gd-main">
+        <header class="gd-hero">
+          <h1>{guide.title}</h1>
+          <slot name="intro" />
+        </header>
+
+        <slot />
+
+        <nav class="gd-end" aria-label="Previous and next">
+          {
+            nav.previous && (
+              <a rel="prev" href={nav.previous.href}>
+                <span>Previous</span>
+                {nav.previous.title}
+              </a>
+            )
+          }
+          {
+            nav.next ? (
+              <a rel="next" href={nav.next.href}>
+                <span>Next</span>
+                {nav.next.title}
+              </a>
+            ) : (
+              <a href={url("/library/#guides")}>All guides</a>
+            )
+          }
+        </nav>
+      </main>
+
+      <nav class="gd-rail" aria-label={`${nav.title} series`}>
+        <p class="gd-series">{nav.title}</p>
+        <ol class="gd-pages">
+          {
+            nav.pages.map((p) => (
+              <li>
+                <a href={p.href} aria-current={p.current ? "page" : undefined}>
+                  {p.title}
+                </a>
+              </li>
+            ))
+          }
+        </ol>
+      </nav>
+    </div>
+
+    <script>
+      import "./client.ts";
+    </script>
+  </body>
+</html>

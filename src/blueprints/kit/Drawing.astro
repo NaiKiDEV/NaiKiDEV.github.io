@@ -1,0 +1,93 @@
+---
+import { arrowGeometry, arrowLabelAt, arrowShown, hiddenBox, markAt, pieceText, piecePaths, regionLabel, regionPath } from "./geometry";
+import type { Blueprint, RegionPlace } from "./types";
+
+interface Props {
+  blueprint: Blueprint;
+}
+
+const { blueprint: bp } = Astro.props;
+const first = bp.variants[0];
+if (!first) throw new Error(`Blueprint ${bp.slug} has no variants`);
+const firstLens = bp.sections.find((s) => s.lens)?.lens ?? "calls";
+const boxOf = (id: string) => first.pieces[id] ?? hiddenBox(id, bp.variants, "pieces");
+const regionOf = (id: string): RegionPlace => first.regions[id] ?? (hiddenBox(id, bp.variants, "regions") as RegionPlace);
+const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback;
+---
+
+<svg class="bp-svg" viewBox={`0 0 ${bp.size.w} ${bp.size.h}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={bp.title} data-drawing data-lens={firstLens}>
+  <defs>
+    <marker id="bp-head-call" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" class="bp-head bp-head-call" />
+    </marker>
+    <marker id="bp-head-event" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1.5 1.5L8.5 5L1.5 8.5" class="bp-head bp-head-event" />
+    </marker>
+    <marker id="bp-head-depends" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M1.5 1.5L10.5 6L1.5 10.5Z" class="bp-head bp-head-depends" />
+    </marker>
+  </defs>
+
+  <g class="bp-regions">
+    {
+      bp.regions.map((r) => {
+        const place = regionOf(r.id);
+        const at = regionLabel(place);
+        return (
+          <g class:list={["bp-region", !first.regions[r.id] && "is-off", place.quiet && "is-quiet"]} data-region={r.id}>
+            <path class="bp-region-shape" d={regionPath(place)} />
+            <text class="bp-region-label" x={at.x} y={at.y} text-anchor={at.anchor}>
+              {first.labels?.[r.id] ?? r.label}
+            </text>
+          </g>
+        );
+      })
+    }
+  </g>
+
+  <g class="bp-arrows">
+    {
+      bp.arrows.map((a) => {
+        const g = arrowGeometry(boxOf(a.from), boxOf(a.to), a.bend);
+        const at = arrowLabelAt(g);
+        return (
+          <g class:list={["bp-arrow", !arrowShown(a, first) && "is-off"]} data-arrow={a.id} data-kind={a.kind} data-from={a.from} data-to={a.to}>
+            <path class="bp-arrow-line" d={g.d} marker-end={`url(#bp-head-${a.kind})`} />
+            <text class="bp-arrow-label" x={at.x} y={at.y} text-anchor={at.anchor}>
+              {first.arrowLabels?.[a.id] ?? a.label ?? ""}
+            </text>
+          </g>
+        );
+      })
+    }
+  </g>
+
+  <g class="bp-pieces">
+    {
+      bp.pieces.map((p) => {
+        const box = boxOf(p.id);
+        const shape = p.shape ?? "box";
+        const paths = piecePaths(shape, box);
+        const text = pieceText(box, Boolean(p.sub));
+        const mark = markAt(box);
+        return (
+          <g class:list={["bp-piece", !first.pieces[p.id] && "is-off"]} data-piece={p.id} data-shape={shape}>
+            <path class="bp-piece-body" d={paths.body} />
+            {paths.cap && <path class="bp-piece-cap" d={paths.cap} />}
+            <text class="bp-piece-label" x={text.label.x} y={text.label.y}>
+              {labelOf(p.id, p.label)}
+            </text>
+            {p.sub && (
+              <text class="bp-piece-sub" x={text.sub.x} y={text.sub.y}>
+                {first.subs?.[p.id] ?? p.sub}
+              </text>
+            )}
+            <text class="bp-piece-mark" x={mark.x} y={mark.y} />
+          </g>
+        );
+      })
+    }
+  </g>
+
+  <g class="bp-packets" data-packets></g>
+</svg>

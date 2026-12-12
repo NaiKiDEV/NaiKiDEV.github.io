@@ -1,0 +1,19 @@
+---
+import type { GetStaticPaths } from "astro";
+import type { AstroComponentFactory } from "astro/runtime/server/index.js";
+import { GUIDES } from "../../../guides/index.ts";
+
+const pages = import.meta.glob<{ default: AstroComponentFactory }>("../../../guides/*/Page.astro", { eager: true });
+
+export const getStaticPaths = (() => GUIDES.map((guide) => ({ params: { slug: guide.slug }, props: { slug: guide.slug } }))) satisfies GetStaticPaths;
+
+interface Props {
+  slug: string;
+}
+
+const entry = pages[`../../../guides/${Astro.props.slug}/Page.astro`];
+if (!entry) throw new Error(`No page for guide ${Astro.props.slug}`);
+const Page = entry.default;
+---
+
+<Page />

@@ -36,7 +36,7 @@ const STALE_CHOICES: readonly Choice<StaleKey>[] = [
   { id: "2", label: "2 s" },
   { id: "5", label: "5 s" },
   { id: "15", label: "15 s" },
-  { id: "inf", label: "∞" },
+  { id: "inf", label: "Infinity" },
 ];
 const GC_CHOICES: readonly Choice<GcKey>[] = [
   { id: "3", label: "3 s" },

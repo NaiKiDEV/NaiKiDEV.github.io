@@ -2,7 +2,7 @@
 title: "A Result type for TypeScript"
 short: "Result type"
 date: 2026-01-18
-summary: "Make failure part of a function's return type, so the compiler reminds you to handle it. About forty lines, and the mistakes that are easy to make on the way."
+summary: "How to put failure into a function's return type with a Result type of about forty lines, and the mistakes a first version tends to make."
 tags: [typescript, error-handling]
 topics: [errors]
 draft: false
@@ -15,9 +15,9 @@ import Pitfall from "../../components/post/Pitfall.astro";
 In TypeScript, a function that can fail usually throws. Nothing in its signature
 says so, and the compiler won't remind you to catch it. A `Result` type moves the
 failure into the return value: you get back either a value or an error, and you
-have to look before you can use the value.
-
-Rust has this built in. In TypeScript it takes about forty lines.
+have to look before you can use the value. Rust ships this as a standard type;
+in TypeScript it's a union of two object shapes and a few helpers, about forty
+lines in all.
 
 ## The type
 
@@ -46,12 +46,13 @@ if (!result.ok) {
 greet(result.value.name); // result is Ok<User> here
 ```
 
-There are no casts and no classes. It's plain data, so it serializes, compares
-and logs like any other object.
+The narrowing needs no casts and no classes. A result is plain data, so it
+serializes, compares and logs like any other object.
 
 ## Wrapping code that throws
 
-Most of the code you call will still throw, so you need a bridge:
+Most of the code you call will still throw, so you need a function that turns a
+throw into an `Err`:
 
 ```ts
 function toError(thrown: unknown): Error {
@@ -114,13 +115,15 @@ function toUser(data: unknown): Result<User, ParseError> {
 }
 ```
 
-A `switch` on `error.kind` is checked for exhaustiveness. Add a new kind of
-error and every place that handles them stops compiling until you deal with it.
+A `switch` on `error.kind` is checked for exhaustiveness when the function
+declares its return type or the `default` branch assigns the error to `never`.
+Add a new kind of error and every place that handles them stops compiling until
+you deal with it.
 
 ## Chaining steps
 
-Checking `ok` after every step gets old quickly. A few small helpers keep the
-happy path short:
+Checking `ok` after every step adds an `if` and an early return each time. A few
+small helpers keep the happy path short:
 
 ```ts fig=result
 const map = <T, U, E>(r: Result<T, E>, f: (value: T) => U): Result<U, E> =>
@@ -158,24 +161,23 @@ sees every way the pipeline can fail.
 <Pitfalls>
   <ResultFigure client:visible compact flags slot="figure" />
 
-  <Pitfall title="Guessing which side you're on" figure="result" flag="guess">
+  <Pitfall title="Deciding ok or err from the value's shape" figure="result" flag="guess">
     A tempting shortcut is one `wrap(value)` that checks `value instanceof Error`,
-    or whether it has `name` and `message`, and decides for you. Then a perfectly
-    good value like `{ name: "Ada", message: "hi" }` comes back as a failure, and
-    you can never return an error object as a successful value. Use explicit `ok`
-    and `err` constructors. Only the `catch` block should decide that something
-    failed.
+    or whether it has `name` and `message`, and picks the side for you. Then a
+    valid value like `{ name: "Ada", message: "hi" }` comes back as a failure, and
+    no function can return an error object as its successful value. Use explicit
+    `ok` and `err` constructors, so that only the `catch` block decides that
+    something failed.
   </Pitfall>
 
-  <Pitfall title="Using a class with isOk(): boolean">
-    It reads nicely, but a method that returns `boolean` tells the compiler
-    nothing. You check `isOk()` and still can't touch the value without a cast or
-    an `unwrap()` that throws. A plain union with a literal tag narrows for free.
-    If you really want methods, declare them as type guards:
-    `isOk(): this is Ok<T>`.
+  <Pitfall title="A class whose isOk() returns boolean">
+    A method that returns `boolean` tells the compiler nothing about the object.
+    After `isOk()` you still can't read the value without a cast or an `unwrap()`
+    that throws. A union with a literal tag narrows without either. If you want
+    methods, declare them as type guards: `isOk(): this is Ok<T>`.
   </Pitfall>
 
-  <Pitfall title="Pretending caught errors are typed" figure="result" flag="typed-catch">
+  <Pitfall title="Typing the caught error as a domain error" figure="result" flag="typed-catch">
     A signature like `attempt<User, NotFoundError>(fn)` looks precise, but `catch`
     always receives `unknown`. At runtime the error is whatever was thrown, and a
     `switch` on `error.kind` matches nothing. Type what you caught as `Error`, then
@@ -190,20 +192,19 @@ sees every way the pipeline can fail.
 
   <Pitfall title="Unwrapping everywhere" figure="result" flag="unwrap">
     An `unwrap()` that throws on failure is handy in tests. In application code it
-    puts back exactly the hidden throw you were trying to remove. Prefer `map`,
-    `andThen` and `unwrapOr`, and keep `unwrap` for the places where a failure
-    really is a bug.
+    brings back the hidden throw that `Result` was meant to remove. Prefer `map`,
+    `andThen` and `unwrapOr`, and keep `unwrap` for places where a failure means
+    a bug.
   </Pitfall>
 </Pitfalls>
 
 ## Where it fits
 
-Not every function needs this. Exceptions are still the right tool for bugs and
-broken invariants, the things nobody should handle. `Result` is for failures that
-are part of normal operation: bad input, a missing record, a network request that
-times out. Those are the cases where you want the compiler to make sure someone
-decided what happens.
+I keep exceptions for bugs and broken invariants, the things nobody should
+handle. `Result` is for failures that are part of normal operation: bad input, a
+missing record, a network request that times out. Those are the cases where you
+want the compiler to make sure someone decided what happens.
 
 If you'd rather not maintain your own, `neverthrow` and Effect take the same idea
-much further. Writing the small version once is still worth it, because it shows
-how much of the safety comes from a single literal tag.
+much further. I'd still write the small version once, because it shows how much
+of the safety comes from a single literal tag.

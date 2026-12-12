@@ -54,7 +54,7 @@ diagram:
       sub: "extensions"
       col: 1
       row: 1
-      role: "Work from outside the store, through its stream. Effects run async work when an event fires, OpenTelemetry turns commands into spans, and persist saves state and restores it on load."
+      role: "Work from outside the store, through its stream. Effects run async work when an event fires, OpenTelemetry turns commands into spans, and the persist plugin saves state and restores it on load."
     - id: devtools
       label: "Devtools"
       sub: "timeline"
@@ -71,13 +71,13 @@ diagram:
     - { from: store, to: devtools, label: "stream", kind: event }
 decisions:
   - title: "A queue of commands"
-    body: "Every change is a command in a queue, and the store runs them one at a time, async handlers included. Event handlers can't set state, they can only queue more commands, so every change has exactly one cause you can point to."
+    body: "Every change is a command in a queue, and the store runs them one at a time, async handlers included. Event handlers can't set state, they can only queue more commands, so every change has exactly one cause."
     touches: ["ui", "store", "handlers"]
-  - title: "Events that know their cause"
+  - title: "Cause links on every event"
     body: "Each command and event carries a correlation id and the id of what caused it, even across stores linked by the bus. An order passing through four stores is one chain in the devtools. OpenTelemetry links stores through a registry you pass in, so traces from different users on a server stay apart."
     touches: ["store", "bus", "devtools"]
   - title: "A sealed store for plugins"
-    body: "Plugins and components get a sealed store: they can read state, open the stream and queue commands, nothing else. Outside production the state is deep-frozen, so a direct write throws instead of changing the store without an event. Restoring saved state is the one exception: persist pauses the queue and swaps the state in."
+    body: "Plugins and components get a sealed store: they can read state, open the stream and queue commands, nothing else. Outside production the state is deep-frozen, so a direct write throws instead of changing the store without an event. Restoring saved state is the one exception, where the persist plugin pauses the queue and swaps the state in."
     touches: ["store", "plugins"]
   - title: "A handle for every command"
     body: "Queuing a command returns a handle that resolves to one of five outcomes: handled, failed, interrupted, invalid or discarded. It never rejects, so a caller always learns how its command ended. Every error the store catches goes to one error callback, tagged with where it came from."

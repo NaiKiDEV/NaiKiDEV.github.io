@@ -79,7 +79,7 @@ diagram:
     - { from: sw, to: ui }
 decisions:
   - title: "Forecasts straight from the browser"
-    body: "The browser calls Open-Meteo directly, with no key and no server in between. A search sends at most 300 places, 100 to a request, and one person stays far below the free daily limit, so a server would only add cost."
+    body: "The browser calls Open-Meteo directly, with no API key and no server in between. A search sends at most 300 places, 100 to a request, which keeps one person far below the free daily limit."
     touches: ["core", "meteo", "hooks", "cache"]
   - title: "Candidates from real places"
     body: "Candidates come from GeoNames' list of places with more than 5,000 people, so every result is somewhere you can name and travel to, which a grid of sample points can't promise. The list loads on demand and the service worker keeps a copy."
@@ -88,6 +88,6 @@ decisions:
     body: "Picking candidates, scoring, ranking and trip planning are plain TypeScript with no React imports, and React only reaches them through the query hooks. Most of the tests run against that code alone, and a native app could reuse it as is."
     touches: ["core", "hooks", "ui"]
   - title: "Distance as a filter"
-    body: "The score only measures weather. Distance decides which places are candidates, since each travel tier has a radius, and it breaks ties, but it never changes a score. That keeps the ranking easy to check: a higher score always means better weather."
+    body: "The score only measures weather, so a higher score always means better weather. Distance decides which places are candidates, since each travel tier has a radius, and it breaks ties, but it never changes a score."
     touches: ["core", "ui"]
 ---

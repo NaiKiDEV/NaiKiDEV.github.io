@@ -58,7 +58,7 @@ diagram:
       row: 1
       role: "Moves the chain one step at a time: each tier adds to the one below and pebbles shed mass. Prices grow with units bought, not units owned, so a tier flooded by production from above stays affordable."
     - id: bus
-      label: "EventBus"
+      label: "Event bus"
       sub: "Phaser events"
       col: 2
       row: 0
@@ -84,10 +84,10 @@ decisions:
   - title: "A tick loop outside Phaser"
     body: "A requestAnimationFrame loop in a React hook ticks the store ten times a second, and Phaser's own loop only animates. The economy keeps running whatever the canvas is doing. A collapse pauses both until its implosion animation lands."
     touches: ["loop", "store", "scene"]
-  - title: "One step function for all time"
-    body: "One function moves the whole chain a single step. The live tick calls it once, and loading a save runs it a fixed number of times over the time you were away, up to 8 hours. Loading stays fast, and offline progress follows the same rules as live play because it's the same code."
+  - title: "One step function for live and offline play"
+    body: "One function moves the whole chain a single step. The live tick calls it once, and loading a save splits the time you were away, up to 8 hours, into a fixed number of steps, so loading time doesn't depend on how long you were away. Offline progress follows the same rules as live play because it runs the same code."
     touches: ["economy", "store", "loop", "save"]
   - title: "Numbers past JavaScript's limit"
-    body: "Mass, tier counts, prices and dark matter are break_eternity.js Decimals, which go far past the largest normal JavaScript number. Buying ×10, ×100 or max uses the geometric series, one formula instead of a loop. Saves use a custom serializer that turns them back into Decimals on load."
+    body: "Mass, tier counts, prices and dark matter are break_eternity.js Decimals, which go far past the largest normal JavaScript number. Buying x10, x100 or max uses the geometric series, one formula instead of a loop. Saves use a custom serializer that turns them back into Decimals on load."
     touches: ["economy", "save"]
 ---

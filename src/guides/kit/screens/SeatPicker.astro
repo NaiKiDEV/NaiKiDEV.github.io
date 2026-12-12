@@ -1,0 +1,51 @@
+---
+import { HALL_ROWS, ORDER, SEATS_PER_ROW, SEAT_STATES, seatState } from "../example";
+
+interface Props {
+  part?: string;
+  class?: string;
+}
+
+const { part, class: extra } = Astro.props;
+const picked = ORDER.seats.map((s) => s.seat).join(" and ");
+---
+
+<div class:list={["ds", extra]} data-part={part}>
+  <section class="ds-screen" aria-label="Seat picker">
+    <header class="ds-bar">
+      <p class="ds-title">{ORDER.show.title}</p>
+      <span class="ds-small ds-muted">{ORDER.show.when}</span>
+    </header>
+    <div class="ds-body">
+      <div role="img" aria-label={`Seats in the ${ORDER.show.hall.toLowerCase()}, ${picked} chosen`}>
+        <div class="ds-stage"></div>
+        <div class="ds-seats" style={`--seats:${SEATS_PER_ROW}`}>
+          {
+            HALL_ROWS.map((row) => (
+              <>
+                <span class="ds-row-label">{row}</span>
+                {Array.from({ length: SEATS_PER_ROW }, (_, i) => (
+                  <span class="ds-seat" data-state={seatState(`${row}${i + 1}`)} />
+                ))}
+              </>
+            ))
+          }
+        </div>
+      </div>
+      <ul class="ds-legend">
+        {
+          SEAT_STATES.map((s) => (
+            <li>
+              <span class="ds-seat" data-state={s.state} />
+              {s.label}
+            </li>
+          ))
+        }
+      </ul>
+      <div class="ds-split">
+        <span class="ds-label">{ORDER.seats.map((s) => s.seat).join(", ")}</span>
+        <button type="button" class="ds-button" tabindex="-1">Continue</button>
+      </div>
+    </div>
+  </section>
+</div>

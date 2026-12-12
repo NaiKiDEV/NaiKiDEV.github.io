@@ -33,6 +33,31 @@ const { format, size = "large" } = Astro.props;
     )
   }
   {
+    format === "blueprint" && (
+      <g>
+        <rect x="4.5" y="3.5" width="47" height="33" rx="1.5" class="mark-paper" />
+        <rect x="10.5" y="8.5" width="35" height="23" rx="11.5" class="mark-rail" />
+        <rect x="18.5" y="14.5" width="19" height="11" rx="5.5" />
+        <rect x="24.5" y="18" width="7" height="4" class="mark-fill" />
+        <path d="M10 20h-3M49 20h-3" class="mark-rail" />
+      </g>
+    )
+  }
+  {
+    format === "guide" && (
+      <g>
+        <rect x="5.5" y="9.5" width="22" height="27" rx="1" class="mark-paper mark-rail" />
+        <rect x="15.5" y="6.5" width="22" height="30" rx="1" class="mark-paper mark-rail" />
+        <rect x="27.5" y="3.5" width="23" height="33" rx="1" class="mark-paper" />
+        <rect x="31.5" y="8.5" width="4" height="4" class="mark-fill" />
+        <rect x="37.5" y="8.5" width="4" height="4" />
+        <rect x="43.5" y="8.5" width="4" height="4" class="mark-rail" />
+        <path d="M32 18h14M32 21.5h10" />
+        <rect x="31.5" y="26.5" width="11" height="5" rx="2.5" class="mark-fill" />
+      </g>
+    )
+  }
+  {
     format === "grow" && (
       <g>
         <path d="M4 35.5h48" class="mark-rail" />

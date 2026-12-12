@@ -1,10 +1,10 @@
 ---
 title: "Forms and problem details"
-summary: "Validating a form in the browser and on the server, and getting the server's answers back onto the right fields."
+summary: "How a form validates in the browser and on the server, and how the server's errors reach the right fields as problem details."
 area: "frontend"
 topics: [errors, http]
 order: 2
-intro: "Forms end up with two sets of errors: the ones the browser can catch and the ones only the server knows about. This is the setup I use to keep them in one place, with problem details (RFC 9457) as the format between the two. The example is the delivery step of the same shop, with a server that only delivers to some postcodes."
+intro: "A form gets errors from two places: rules the browser can check, and facts only the server knows. Here both sides run the same field rules, the server reports its errors as problem details (RFC 9457, a standard JSON body for HTTP errors) with a pointer to each field, and the client turns those into the same per-field errors its own rules produce. The example is a shop's delivery form, and the server only delivers to some postcodes."
 windows: [preview, editor, calls, wire]
 introFocus: [preview, editor]
 columns: ["Form", "Shared rules", "Services", "Server"]
@@ -19,17 +19,17 @@ files:
   - presentation/DeliveryForm.tsx
   - presentation/use-delivery-form.ts
 steps:
-  - title: "Two kinds of no"
+  - title: "Two sources of errors"
     body: |
-      A form can be turned down for two kinds of reasons. Some the browser can check on its own: a field is empty, an email has no @. Others only the server knows, like whether it delivers to a postcode, or whether a service it depends on is up.
+      Some errors the browser can find on its own, such as an empty name or an email without an @. Others only the server knows, such as whether it delivers to a postcode or whether a service it depends on is up.
 
-      I want both kinds to end up in the same place, next to the field they're about.
+      I want both kinds shown the same way, next to the field they're about, so the person filling in the form never has to know which side found the error.
     detail: |
-      The form itself is plain: three inputs, a message slot at the top, a button. Everything interesting happens around it.
+      The form component stays plain: three inputs, a message slot above them and a button. Validation, sending and reading errors live in the hook and the service.
     focus: [preview, editor]
     file: "presentation/DeliveryForm.tsx"
     lines: [[24, 36]]
-  - title: "Rules both sides can run"
+  - title: "Shared field rules"
     body: |
       The field rules live in `shared/`, in a plain `validate` that returns an error per field. The form runs it before sending anything, so an empty name never costs a request.
     detail: |
@@ -38,7 +38,7 @@ steps:
     file: "shared/delivery.ts"
     lines: [[22, 36]]
     play: submit-empty
-  - title: "Answering with a problem"
+  - title: "Problem details responses"
     body: |
       When the server turns a request down, it answers with problem details: a JSON body with `type`, `title` and `status`, sent as `application/problem+json`. For a form I add an `errors` list, one entry per field, each with a JSON pointer like `/postcode`.
     detail: |
@@ -49,16 +49,16 @@ steps:
     play: submit-outside
   - title: "Errors only the server knows"
     body: |
-      Whether the shop delivers to a postcode depends on the server's list of areas, so that check can only happen there. If `area.covers` says no, the handler adds an error for `/postcode`, in the same shape as the field rules' errors.
+      Whether the shop delivers to a postcode depends on the server's list of areas, so that check can only happen there. The handler asks the area only once the field rules pass, and if `area.covers` says no, it adds an error for `/postcode` in the same shape as the field rules' errors.
     detail: |
-      From the form's side, a missing name and a postcode outside the area look the same: a message under a field. The only difference is where it was found.
+      From the form's side, a missing name and a postcode outside the area arrive in the same shape and show the same way, as a message under the field.
     focus: [editor, calls]
     file: "server/delivery.ts"
     lines: [[29, 56]]
     play: submit-outside
   - title: "Reading problems in the service"
     body: |
-      `submitDelivery` checks the response's content type. A problem becomes a `Submitted` value with field errors and an optional message. Any other failure throws.
+      `submitDelivery` checks the response's content type. A problem details response becomes a `Submitted` value with field errors and an optional message, and any other failed response throws.
     detail: |
       `fieldErrors` turns each pointer back into a field name and drops pointers it doesn't know. The form never sees a raw response or a JSON pointer, only the same `FieldErrors` shape the client-side rules produce.
     focus: [editor, wire]
@@ -78,7 +78,7 @@ steps:
     body: |
       Some problems have no field to point at. When the postcode service is down, the server answers 503 with a `title` and `detail` and no `errors`. `summary` turns that into one message, which the form shows above the fields while keeping everything that was typed.
     detail: |
-      A response that isn't problem details at all, like a proxy's HTML error page, throws in the service and ends up as a generic message. That's the one case where I don't try to be specific.
+      A response that isn't problem details at all, like a proxy's HTML error page, throws in the service, and the hook shows a generic message because the response has nothing the form can read.
     focus: [preview, wire]
     file: "services/problems.ts"
     lines: [[22, 27]]
@@ -96,6 +96,6 @@ steps:
     body: |
       For a form this size I skip form libraries: one rules function, one hook, one service. Once a form has dozens of fields, or steps that depend on each other, a library's per-field state starts to earn its place.
     detail: |
-      The part I'd keep either way is the contract: problem details from the server, pointers to fields, and one place on the client that turns them into errors. That holds whatever ends up rendering the inputs.
+      The part I'd keep with or without a library is the contract: problem details from the server, pointers to fields, and one place on the client that turns them into field errors.
     focus: [editor, calls]
 ---

@@ -1,0 +1,82 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { SHOWS } from "../kit/example";
+import { PARTS, SIZES, STEPPER, USES, money, sizeStyle } from "./spec";
+
+const show = SHOWS[2];
+---
+
+<Specimen label="The stepper with its parts named" name="stepper" class="cp">
+  <div class="gd-controls">
+    <div data-part="s-size">
+      <Choices name="size" label="Size" options={SIZES} value="medium" />
+    </div>
+    <Choices name="use" label="State" options={USES} value="default" />
+  </div>
+
+  <div class="cp-layout">
+    <div class="ds cp-app">
+      <section class="ds-screen" aria-label={`Tickets for ${show.title}`}>
+        <header class="ds-bar">
+          <p class="ds-title">{show.title}</p>
+          <span class="ds-small ds-muted">{show.hall}, {show.when}</span>
+        </header>
+        <div class="ds-body">
+          <p class="ds-text ds-small ds-muted">Unreserved seating, {money(STEPPER.priceCents)} a ticket</p>
+          <div class="cp-stepper" data-stepper data-size="medium" style={sizeStyle("medium")}>
+            <label class="ds-label cp-label" for="cp-value" data-part="a-label">{STEPPER.label}</label>
+            <div class="cp-control">
+              <button type="button" class="cp-step" tabindex="-1" aria-label={STEPPER.fewer} data-step="-1" data-part="a-decrease">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9" /></svg>
+              </button>
+              <input
+                id="cp-value"
+                class="cp-value"
+                type="text"
+                inputmode="numeric"
+                autocomplete="off"
+                role="spinbutton"
+                value={String(STEPPER.value)}
+                aria-valuenow={STEPPER.value}
+                aria-valuemin={STEPPER.min}
+                aria-valuemax={STEPPER.max}
+                aria-describedby="cp-message"
+                aria-invalid="false"
+                data-part="a-value"
+              />
+              <button type="button" class="cp-step" tabindex="-1" aria-label={STEPPER.more} data-step="1" data-part="a-increase">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9" /></svg>
+              </button>
+            </div>
+            <p class="cp-message" id="cp-message" data-part="a-message" aria-live="polite">
+              <span data-part="api-hint" data-message>{STEPPER.hint}</span>
+            </p>
+          </div>
+          <div class="ds-split">
+            <span class="ds-label">Total <span class="ds-num" data-total>{money(STEPPER.value * STEPPER.priceCents)}</span></span>
+            <button type="button" class="ds-button" tabindex="-1">Continue</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="cp-legend">
+      <p class="gd-zone">Parts</p>
+      <ul class="cp-list">
+        {
+          PARTS.map((p) => (
+            <li data-term={p.id} tabindex="0">
+              {p.label}
+            </li>
+          ))
+        }
+      </ul>
+      <p class="gd-readout cp-readout" data-readout>Buttons 36 by 36 px</p>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./stepper.ts";
+</script>

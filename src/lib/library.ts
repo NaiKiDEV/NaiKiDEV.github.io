@@ -4,25 +4,39 @@ import { TRADEOFFS } from "../tradeoffs";
 import { SYSTEM_PAGES } from "../systems/pages";
 import { GROWS } from "../grow";
 import { READINGS } from "../reading";
+import { BLUEPRINTS } from "../blueprints";
+import { GUIDES, guideHref, seriesPages } from "../guides";
+import { SERIES } from "../guides/kit/series";
 import { formatDate, getPatterns, getPosts } from "./content";
 import { url } from "./url";
 
-export type FormatId = "post" | "lesson" | "grow" | "system" | "tradeoff" | "reading" | "sheet";
+export type FormatId = "post" | "lesson" | "blueprint" | "guide" | "grow" | "system" | "tradeoff" | "reading" | "sheet";
+
+export type FormatGroupId = "read" | "explore" | "reference";
+
+export const FORMAT_GROUPS: readonly { id: FormatGroupId; label: string }[] = [
+  { id: "read", label: "Read" },
+  { id: "explore", label: "Explore" },
+  { id: "reference", label: "Reference" },
+];
 
 export interface Format {
   id: FormatId;
   label: string;
   plural: string;
+  group: FormatGroupId;
 }
 
 export const FORMATS: readonly Format[] = [
-  { id: "post", label: "Post", plural: "Posts" },
-  { id: "lesson", label: "Lesson", plural: "Lessons" },
-  { id: "grow", label: "Grown app", plural: "Grown apps" },
-  { id: "system", label: "System", plural: "Systems" },
-  { id: "tradeoff", label: "Trade-off", plural: "Trade-offs" },
-  { id: "reading", label: "Source reading", plural: "Source readings" },
-  { id: "sheet", label: "Sheet", plural: "Sheets" },
+  { id: "post", label: "Post", plural: "Posts", group: "read" },
+  { id: "guide", label: "Guide", plural: "Guides", group: "read" },
+  { id: "reading", label: "Source reading", plural: "Source readings", group: "read" },
+  { id: "lesson", label: "Lesson", plural: "Lessons", group: "explore" },
+  { id: "blueprint", label: "Blueprint", plural: "Blueprints", group: "explore" },
+  { id: "system", label: "System", plural: "Systems", group: "explore" },
+  { id: "tradeoff", label: "Trade-off", plural: "Trade-offs", group: "explore" },
+  { id: "grow", label: "Grown app", plural: "Grown apps", group: "explore" },
+  { id: "sheet", label: "Sheet", plural: "Sheets", group: "reference" },
 ];
 
 export interface Entry {
@@ -66,6 +80,24 @@ export async function getEntries(): Promise<Entry[]> {
       href: url(`/patterns/${l.id}/`),
       topics: l.data.topics,
       meta: `${l.data.steps.length} steps`,
+    })),
+    ...BLUEPRINTS.map((b) => ({
+      key: `blueprint:${b.slug}`,
+      format: "blueprint" as const,
+      title: b.title,
+      summary: b.summary,
+      href: url(`/blueprints/${b.slug}/`),
+      topics: b.topics,
+      meta: `${b.variants.length} variants`,
+    })),
+    ...GUIDES.map((g) => ({
+      key: `guide:${g.slug}`,
+      format: "guide" as const,
+      title: g.title,
+      summary: g.summary,
+      href: guideHref(g.slug),
+      topics: g.topics,
+      meta: `${SERIES[g.series].title}, ${g.order} of ${seriesPages(g.series).length}`,
     })),
     ...GROWS.map((g) => ({
       key: `grow:${g.slug}`,

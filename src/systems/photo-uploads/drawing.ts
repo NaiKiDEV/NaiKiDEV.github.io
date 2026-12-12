@@ -18,7 +18,7 @@ export const drawing: Drawing = {
     piece("disk-a", "Disk", [1.5, 0, -2.6], { kind: "drum", radius: 0.5, height: 0.55 }, [1.0, 1.0], { labelAt: [0, 0.95, 0], round: true }),
     piece("disk-b", "Disk", [1.5, 0, 2.6], { kind: "drum", radius: 0.5, height: 0.55 }, [1.0, 1.0], { labelAt: [0, 0.95, 0], round: true }),
     piece("bucket", "Object storage", [5.2, 0, -0.6], { kind: "drum", radius: 1.25, height: 1.1 }, [2.5, 2.5], { external: true, labelAt: [0, 1.55, 0], round: true }),
-    piece("queue", "Queue", [2.3, 0, 5.4], trough(), [2.3, 0.72], { external: true, labelAt: [0, 0.6, 0] }),
+    piece("queue", "Thumbnail queue", [2.3, 0, 5.4], trough(), [2.3, 0.72], { external: true, labelAt: [0, 0.6, 0] }),
     piece("thumbs", "Thumbnail workers", [5.6, 0, 5.4], rack(), [2.0, 0.9], { labelAt: [0, 1.1, 0] }),
     piece("edge-near", "CDN edge", [-5.6, 0, 4.9], { kind: "drum", radius: 0.55, height: 0.5 }, [1.1, 1.1], { external: true, labelAt: [0, 0.9, 0], round: true }),
     piece("edge-far", "CDN edge", [-8.4, 0, -6.6], { kind: "drum", radius: 0.55, height: 0.5 }, [1.1, 1.1], { external: true, labelAt: [0, 0.9, 0], round: true }),

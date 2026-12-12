@@ -2,10 +2,12 @@ export const TOPICS = {
   async: { title: "Async work", blurb: "Work that finishes later: cancelling it, and tracing what caused what." },
   errors: { title: "Errors", blurb: "Failures as values, and getting them in front of the person who can fix them." },
   http: { title: "HTTP APIs", blurb: "What goes over the wire between a browser and a server." },
-  state: { title: "State", blurb: "Where state lives, and how the screen hears that it changed." },
+  state: { title: "State", blurb: "Where state lives, and how the UI learns that it changed." },
   structure: { title: "Structure", blurb: "Splitting code and systems so each part has one job." },
+  domain: { title: "Domain modelling", blurb: "Where the business rules live, and where one part of a business ends and the next begins." },
   caching: { title: "Caching and storage", blurb: "Keeping data close, and knowing when it has gone stale." },
   graphics: { title: "Graphics and maps", blurb: "Halftone ink, and distances on a sphere." },
+  "design-systems": { title: "Design systems", blurb: "The decisions behind an interface, and the component libraries and design kits built from them." },
 } as const;
 
 export type TopicId = keyof typeof TOPICS;

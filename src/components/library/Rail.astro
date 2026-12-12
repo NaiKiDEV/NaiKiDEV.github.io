@@ -1,7 +1,7 @@
 ---
 import FormatMark from "./FormatMark.astro";
 import Ramp from "./Ramp.astro";
-import type { Entry, Format, Topic } from "../../lib/library";
+import { FORMAT_GROUPS, type Entry, type Format, type Topic } from "../../lib/library";
 
 interface Props {
   groups: readonly { format: Format; entries: readonly Entry[] }[];
@@ -10,28 +10,38 @@ interface Props {
 }
 
 const { groups, topics, topicsTitle } = Astro.props;
+const sections = FORMAT_GROUPS.map((g) => ({ ...g, items: groups.filter((x) => x.format.group === g.id) })).filter((g) => g.items.length > 0);
 ---
 
-<aside class="library-rail" aria-label="Library">
+<aside class="library-rail" aria-label="Library" data-rail>
   <slot />
-  <nav class="rail-block" aria-labelledby="rail-formats">
+  <div class="rail-modes" role="group" aria-label="Browse by">
+    <button type="button" class="rail-mode" data-mode="formats" aria-pressed="true" aria-controls="rail-formats-panel">Formats</button>
+    <button type="button" class="rail-mode" data-mode="topics" aria-pressed="false" aria-controls="rail-topics-panel">{topicsTitle}</button>
+  </div>
+  <nav class="rail-block" id="rail-formats-panel" data-panel="formats" aria-labelledby="rail-formats">
     <h2 id="rail-formats">Formats</h2>
-    <ul class="rail-formats">
-      {
-        groups.map(({ format, entries }) => (
-          <li data-format={format.id}>
-            <a class="rail-item rail-format" href={`#${format.id}s`}>
-              <Ramp from="left" step={5} start={0.44} end={0.12} />
-              <FormatMark format={format.id} size="medium" />
-              <span class="rail-label">{format.plural}</span>
-              <span class="rail-count">{entries.length}</span>
-            </a>
-          </li>
-        ))
-      }
-    </ul>
+    {
+      sections.map((g) => (
+        <div class="rail-group">
+          <h3>{g.label}</h3>
+          <ul class="rail-formats">
+            {g.items.map(({ format, entries }) => (
+              <li data-format={format.id}>
+                <a class="rail-item rail-format" href={`#${format.id}s`}>
+                  <Ramp from="left" step={5} start={0.44} end={0.12} />
+                  <FormatMark format={format.id} size="medium" />
+                  <span class="rail-label">{format.plural}</span>
+                  <span class="rail-count">{entries.length}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))
+    }
   </nav>
-  <nav class="rail-block" aria-labelledby="rail-topics">
+  <nav class="rail-block" id="rail-topics-panel" data-panel="topics" aria-labelledby="rail-topics">
     <h2 id="rail-topics">{topicsTitle}</h2>
     <ul class="rail-topics">
       {
@@ -48,3 +58,45 @@ const { groups, topics, topicsTitle } = Astro.props;
     </ul>
   </nav>
 </aside>
+<script is:inline>
+  (function () {
+    var rail = document.currentScript && document.currentScript.previousElementSibling;
+    var mode = "formats";
+    try {
+      if (sessionStorage.getItem("library-rail-mode") === "topics") mode = "topics";
+    } catch (e) {}
+    if (rail) {
+      rail.setAttribute("data-mode", mode);
+      rail.querySelectorAll("[data-mode]").forEach(function (b) {
+        if (b !== rail) b.setAttribute("aria-pressed", String(b.getAttribute("data-mode") === mode));
+      });
+    }
+  })();
+</script>
+
+<script>
+  const KEY = "library-rail-mode";
+
+  function initRail(): void {
+    const rail = document.querySelector<HTMLElement>("[data-rail]");
+    if (!rail) return;
+    const buttons = [...rail.querySelectorAll<HTMLButtonElement>("button[data-mode]")];
+    const show = (mode: string): void => {
+      rail.dataset.mode = mode;
+      for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+    };
+    for (const b of buttons) {
+      b.addEventListener("click", () => {
+        const mode = b.dataset.mode ?? "formats";
+        show(mode);
+        try {
+          sessionStorage.setItem(KEY, mode);
+        } catch {
+          return;
+        }
+      });
+    }
+  }
+
+  initRail();
+</script>

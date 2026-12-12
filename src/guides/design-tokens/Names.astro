@@ -1,0 +1,76 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { CHOICES, PLATFORMS, SAMPLES, START, swatchStyle, view } from "./names";
+
+const initial = view(START.token, START.mode);
+---
+
+<Specimen label="One component token's name and value in the token file, in CSS, in the design tool and on Android" name="names" mode={START.mode} class="tn">
+  <div class="gd-controls">
+    <Choices name="token" label="Token" options={CHOICES.token} value={START.token} />
+    <Choices name="mode" label="Mode" options={CHOICES.mode} value={START.mode} />
+  </div>
+
+  <div class="tn-path">
+    <div class="tn-names">
+    {
+      SAMPLES.map((sample) => (
+        <p class:list={["tn-name", sample.id === START.token && "is-shown"]} data-sample={sample.id} aria-hidden={sample.id === START.token ? "false" : "true"}>
+          {sample.segments.map((s) => (
+            <span class="tn-seg">
+              {s.before && <span class="tn-sep">{s.before}</span>}
+              <span class="tn-part" data-part={`n-${s.role}`}>
+                <span class="tn-text">{s.text}</span>
+                <span class="tn-role">{s.role}</span>
+              </span>
+            </span>
+          ))}
+        </p>
+      ))
+    }
+    </div>
+    <p class="tn-type gd-readout">
+      <span class="tn-type-label">Type</span>
+      <span data-type>{initial.type}</span>
+    </p>
+  </div>
+
+  <table class="tn-table">
+    <thead>
+      <tr>
+        <th scope="col">Where</th>
+        <th scope="col">Name</th>
+        <th scope="col">Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        PLATFORMS.map((p, i) => {
+          const row = initial.rows[i];
+          return (
+            <tr data-platform={p.id} data-part={`p-${p.id}`}>
+              <th scope="row">
+                <span class="tn-platform">{p.label}</span>
+                <span class="tn-file" data-cell="where">
+                  {row.where}
+                </span>
+              </th>
+              <td class="tn-cell-name" data-cell="name">
+                {row.name}
+              </td>
+              <td class="tn-cell-value">
+                <span class:list={["tn-swatch", !row.swatch && "is-none", row.swatch?.kind === "radius" && "is-radius"]} data-cell="swatch" style={swatchStyle(row.swatch) || undefined} />
+                <span data-cell="value">{row.value}</span>
+              </td>
+            </tr>
+          );
+        })
+      }
+    </tbody>
+  </table>
+</Specimen>
+
+<script>
+  import "./names-client.ts";
+</script>

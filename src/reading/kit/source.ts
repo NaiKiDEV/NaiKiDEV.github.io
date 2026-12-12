@@ -82,7 +82,7 @@ export function groupRefs(refs: readonly string[]): readonly RefGroup[] {
       const last = acc[acc.length - 1];
       return last && last[1] === line - 1 ? [...acc.slice(0, -1), [last[0], line]] : [...acc, [line, line]];
     }, []);
-    const label = spans.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(" ");
+    const label = spans.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(" ");
     return { file, label, first: sorted[0] ?? 0 };
   });
 }

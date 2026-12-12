@@ -1,0 +1,109 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import { ORDER } from "../kit/example";
+
+const SEATS = [
+  { seat: "B7", price: "45.00", scanned: false },
+  { seat: "B8", price: "45.00", scanned: false },
+  { seat: "B9", price: "45.00", scanned: true },
+];
+
+const LEGEND = [
+  { term: "r-template", label: "Form page", kind: "Pattern" },
+  { term: "r-components", label: "Checkboxes, select and buttons", kind: "Components" },
+  { term: "r-content", label: "Labels and error messages", kind: "Content rules" },
+  { term: "r-confirm", label: "Confirmation before money moves", kind: "Pattern" },
+];
+---
+
+<Specimen label="A refund form for box office staff, built from the design system" name="refund" class="rf">
+  <div class="rf-layout">
+    <div class="ds rf-app">
+      <form class="ds-screen rf-screen" data-part="r-template" data-refund novalidate aria-label="Refund">
+        <header class="ds-bar">
+          <p class="ds-title">Refund</p>
+          <span class="ds-small ds-muted">Order {ORDER.id}</span>
+        </header>
+        <div class="ds-body">
+          <p class="ds-text ds-small ds-muted">{ORDER.show.title}, {ORDER.show.hall}, {ORDER.show.when}</p>
+          <fieldset class="ds-field rf-fieldset" data-field="seats">
+            <legend class="ds-label" data-part="r-content">Seats to refund</legend>
+            <ul class="ds-rows" data-part="r-components">
+              {
+                SEATS.map((s) => (
+                  <li class="ds-row" data-part={s.scanned ? "r-oneoff" : undefined}>
+                    <label class="rf-seat">
+                      <input type="checkbox" class="ds-check" name="seat" value={s.seat} disabled={s.scanned} />
+                      <span>Seat {s.seat}</span>
+                      <span class="ds-small ds-muted rf-note" data-note={s.seat}>
+                        {s.scanned ? "Scanned at the door" : ""}
+                      </span>
+                    </label>
+                    <span class="ds-num">{s.price}</span>
+                  </li>
+                ))
+              }
+            </ul>
+            <p class="ds-error" data-error="seats" data-part="r-content"></p>
+          </fieldset>
+          <div class="ds-field" data-field="reason">
+            <label class="ds-label" for="rf-reason" data-part="r-content">Reason</label>
+            <select class="ds-input" id="rf-reason" name="reason" data-part="r-components" aria-describedby="rf-reason-error">
+              <option value="">Choose a reason</option>
+              <option value="cancelled">Show cancelled</option>
+              <option value="request">Customer asked</option>
+              <option value="twice">Charged twice</option>
+            </select>
+            <p class="ds-error" id="rf-reason-error" data-error="reason" data-part="r-content"></p>
+          </div>
+          <div class="ds-split rf-foot">
+            <span class="ds-label">Total <span class="ds-num" data-total>0.00</span></span>
+            <button type="submit" class="ds-button rf-submit" data-part="r-components r-confirm">
+              Refund <span class="ds-num" data-amount>0.00</span>
+            </button>
+          </div>
+          <p class="ds-notice" data-notice aria-live="polite"></p>
+        </div>
+        <div class="ds-scrim" data-dialog hidden>
+          <div class="ds-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rf-dialog-title" aria-describedby="rf-dialog-text">
+            <p class="ds-title" id="rf-dialog-title">Refund <span class="ds-num" data-amount>0.00</span>?</p>
+            <p class="ds-text ds-muted" id="rf-dialog-text">
+              The money goes back to the card that paid for order {ORDER.id}, and <span data-picked>the seats go back on sale</span>.
+            </p>
+            <div class="ds-actions">
+              <button type="button" class="ds-button" data-variant="secondary" data-cancel>Keep the order</button>
+              <button type="button" class="ds-button rf-submit" data-confirm>
+                Refund <span class="ds-num" data-amount>0.00</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div class="rf-legend">
+      <p class="gd-zone">From the system</p>
+      <ul class="rf-list">
+        {
+          LEGEND.map((l) => (
+            <li data-term={l.term} tabindex="0">
+              <span>{l.label}</span>
+              <span class="rf-kind">{l.kind}</span>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="gd-zone">Designed for this screen</p>
+      <ul class="rf-list">
+        <li data-term="r-oneoff" tabindex="0">
+          <span>A seat scanned at the door can't be refunded</span>
+        </li>
+      </ul>
+      <button type="button" class="rf-reset" data-reset>Start again</button>
+    </div>
+  </div>
+</Specimen>
+
+<script>
+  import "./refund.ts";
+</script>

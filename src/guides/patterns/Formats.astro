@@ -1,0 +1,73 @@
+---
+import Specimen from "../kit/Specimen.astro";
+import Choices from "../kit/Choices.astro";
+import { LOCALES, START, STORED, ZONES, render } from "./locale";
+
+const r = render(START.locale, START.zone);
+const locales = LOCALES.map((l) => ({ id: l.id, label: l.label }));
+---
+
+<Specimen label="Order 1041 written for five locales and three reader time zones" name="formats" class="pf">
+  <div class="gd-controls">
+    <Choices name="locale" label="Locale" options={locales} value={START.locale} />
+    <Choices name="zone" label="Reader's time zone" options={ZONES} value={START.zone} />
+  </div>
+
+  <div class="pf-layout">
+    <div class="ds pf-app" lang={r.lang} data-app>
+      <section class="ds-screen pf-screen" aria-label="Order">
+        <header class="ds-bar">
+          <p class="ds-title" data-f="title">{r.title}</p>
+        </header>
+        <div class="ds-body">
+          <p class="ds-text ds-small ds-muted" data-f="show">{r.show}</p>
+          <dl class="ds-rows pf-rows">
+            <div class="ds-row pf-row" data-part="l-performance">
+              <dt class="ds-small ds-muted" data-l="performance">{r.labels.performance}</dt>
+              <dd class="pf-value pf-long" data-f="performance">{r.performance}</dd>
+            </div>
+            <div class="ds-row pf-row" data-part="l-seats">
+              <dt class="ds-small ds-muted" data-l="seats">{r.labels.seats}</dt>
+              <dd class="pf-value" data-f="seats">{r.seats}</dd>
+            </div>
+            <div class="ds-row pf-row" data-part="l-total">
+              <dt class="ds-small ds-muted" data-l="total">{r.labels.total}</dt>
+              <dd class="pf-value ds-label" data-f="total">{r.total}</dd>
+            </div>
+            <div class="ds-row pf-row" data-part="l-ordered">
+              <dt class="ds-small ds-muted" data-l="ordered">{r.labels.ordered}</dt>
+              <dd class="pf-value" data-f="ordered">{r.ordered}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+    </div>
+
+    <table class="pf-table">
+      <thead>
+        <tr>
+          <th scope="col">Value</th>
+          <th scope="col">Stored as</th>
+          <th scope="col">Written as</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          STORED.map((s) => (
+            <tr data-term={s.part} tabindex="0">
+              <th scope="row" class="pf-name">
+                {s.name}
+              </th>
+              <td class="pf-stored">{s.stored}</td>
+              <td class="pf-rule">{s.rule}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Specimen>
+
+<script>
+  import "./formats.ts";
+</script>

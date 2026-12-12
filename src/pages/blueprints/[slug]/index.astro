@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from "astro";
+import BlueprintPage from "../../../blueprints/kit/BlueprintPage.astro";
+import { BLUEPRINTS } from "../../../blueprints";
+import type { Blueprint } from "../../../blueprints/kit/types";
+
+export const getStaticPaths = (() =>
+  BLUEPRINTS.map((blueprint, i) => {
+    const after = BLUEPRINTS[i + 1];
+    return { params: { slug: blueprint.slug }, props: { blueprint, next: after ? { title: after.title, slug: after.slug } : null } };
+  })) satisfies GetStaticPaths;
+
+interface Props {
+  blueprint: Blueprint;
+  next: { title: string; slug: string } | null;
+}
+
+const { blueprint, next } = Astro.props;
+---
+
+<BlueprintPage blueprint={blueprint} next={next} />

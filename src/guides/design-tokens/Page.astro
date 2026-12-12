@@ -1,0 +1,56 @@
+---
+import GuidePage from "../kit/GuidePage.astro";
+import Prose from "../kit/Prose.astro";
+import Section from "../kit/Section.astro";
+import Build from "./Build.astro";
+import Names from "./Names.astro";
+import { ALIASES, ANATOMY, CSS, FORMAT, HOW_MANY, INTRO, MODES, NAMING, PLATFORMS, SOURCE, TIERS } from "./copy";
+import { guide } from "./guide";
+import "./design-tokens.css";
+---
+
+<GuidePage guide={guide}>
+  <Prose slot="intro" paragraphs={INTRO} />
+
+  <Section id="anatomy" title="Name, value and type">
+    <Prose paragraphs={ANATOMY} />
+  </Section>
+
+  <Section id="tiers" title="What each tier decides">
+    <Prose paragraphs={TIERS} />
+  </Section>
+
+  <Section id="how-many" title="How many tiers">
+    <Prose paragraphs={HOW_MANY} />
+  </Section>
+
+  <Section id="aliases" title="Aliases">
+    <Prose paragraphs={ALIASES} />
+  </Section>
+
+  <Section id="modes" title="Themes and modes">
+    <Prose paragraphs={MODES} />
+  </Section>
+
+  <Section id="format" title="The token file format">
+    <Prose paragraphs={FORMAT} />
+  </Section>
+
+  <Section id="css" title="Building CSS custom properties">
+    <Prose paragraphs={CSS} />
+    <Build />
+  </Section>
+
+  <Section id="naming" title="Naming">
+    <Prose paragraphs={NAMING} />
+    <Names />
+  </Section>
+
+  <Section id="platforms" title="Design tool variables and native platforms">
+    <Prose paragraphs={PLATFORMS} />
+  </Section>
+
+  <Section id="source" title="Where tokens are edited">
+    <Prose paragraphs={SOURCE} />
+  </Section>
+</GuidePage>

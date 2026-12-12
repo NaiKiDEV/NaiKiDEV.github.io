@@ -93,7 +93,7 @@ const MINUTE = 60 * SECOND;
 const DAY = 24 * 60 * MINUTE;
 
 export function countdown(ms: number): string {
-  const sign = ms < 0 ? "−" : "";
+  const sign = ms < 0 ? "-" : "";
   const size = Math.abs(ms);
   if (size >= DAY) return `${sign}${Math.round(size / DAY)}d`;
   if (size >= MINUTE) return `${sign}${Math.round(size / MINUTE)}m`;

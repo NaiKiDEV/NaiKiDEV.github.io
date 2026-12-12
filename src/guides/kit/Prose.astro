@@ -1,0 +1,34 @@
+---
+import { runs } from "../../blueprints/kit/prose";
+import { url } from "../../lib/url";
+
+interface Props {
+  paragraphs: readonly string[];
+}
+
+const { paragraphs } = Astro.props;
+---
+
+<div class="gd-prose">
+  {
+    paragraphs.map((para) => (
+      <p>
+        {runs(para).map((r) =>
+          r.kind === "text" ? (
+            r.text
+          ) : r.kind === "code" ? (
+            <code>{r.text}</code>
+          ) : r.kind === "link" ? (
+            <a class="gd-link" href={r.href.startsWith("/") ? url(r.href) : r.href}>
+              {r.text}
+            </a>
+          ) : (
+            <span class="gd-term" data-term={r.ids} tabindex="0">
+              {r.text}
+            </span>
+          ),
+        )}
+      </p>
+    ))
+  }
+</div>

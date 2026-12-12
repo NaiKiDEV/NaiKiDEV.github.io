@@ -2,7 +2,7 @@
 title: "Finding every city within a radius"
 short: "Radius search"
 date: 2026-10-25
-summary: "A radius search over a list of places: a cheap latitude and longitude box to throw most rows away, then an exact great-circle check. The box is short, and it's where the bugs are."
+summary: "A radius search over a list of places: a latitude and longitude box that discards most rows, an exact great-circle check on the rest, and a spread-out pick when only a few results fit."
 tags: [geo, typescript, algorithms]
 topics: [graphics]
 draft: false
@@ -15,12 +15,12 @@ import Pitfalls from "../../components/post/Pitfalls.astro";
 You have a list of places, each with a latitude, a longitude and a population,
 and you want every place within R km of a point. GeoNames' cities5000 file,
 towns of more than 5,000 people plus regional seats, has about 69,000 rows.
-Working out the great-circle distance to each of them is fine once. It's less fine on every move of a map pin,
-on a phone.
+Working out the great-circle distance to each of them is affordable once, but
+not on every move of a map pin on a phone.
 
 The usual answer is two passes. A rectangle in latitude and longitude throws
 most rows away with four comparisons each, and an exact distance check runs on
-whatever is left. Both passes are short. Nearly all the bugs are in the
+whatever is left. Both passes are short, and nearly all the bugs are in the
 rectangle.
 
 ## Distance on a sphere
@@ -43,7 +43,7 @@ function haversineKm(a: LatLon, b: LatLon): number {
 ```
 
 The real Earth is slightly flattened, so this can be off by up to about 0.5%.
-For "places near me" that doesn't matter. The `Math.min(1, …)` is there because
+For "places near me" that doesn't matter. The `Math.min(1, ...)` is there because
 rounding can push the value a hair above 1, and `Math.asin` of anything above 1
 is `NaN`.
 
@@ -53,11 +53,11 @@ Every point within R km of the origin lies on a spherical cap: a circle drawn on
 the globe. The pre-filter needs the smallest latitude and longitude ranges that
 contain that cap.
 
-Latitude is easy. A degree of latitude is about 111.2 km everywhere, so the cap
+A degree of latitude is about 111.2 km everywhere, so the cap
 reaches R / Rₑ radians north and south of the origin.
 
-Longitude is where it goes wrong. Meridians meet at the poles, so a degree of
-longitude covers 111.2 × cos(lat) km, and the obvious move is to divide R by that
+Longitude is harder, because meridians meet at the poles. A degree of
+longitude covers 111.2 x cos(lat) km, and the obvious move is to divide R by that
 at the origin's latitude. That measures R along the origin's own parallel. The
 cap reaches furthest east and west at a higher latitude, where degrees of
 longitude are shorter, so the box comes out too narrow. The exact half-width is:
@@ -66,8 +66,9 @@ longitude are shorter, so the box comes out too narrow. The exact half-width is:
 
 The widest point sits at latitude asin(sin lat₀ / cos(R / Rₑ)). From London with
 R = 3,000 km that is about 61.4° N, ten degrees north of London, and the naive
-formula gives ±43.3° where the true extent is ±46.8°. Those 3.5° are not a rounding error. Nizhny Novgorod, a city of
-1.2 million people 2,887 km from London, falls outside the naive box. So does
+formula gives ±43.3° where the true extent is ±46.8°. The missing 3.5° holds
+real places: Nizhny Novgorod, a city of 1.2 million people 2,887 km from London,
+falls outside the naive box. So does
 Kotlas, at 2,999 km, right where the cap is widest. From Helsinki the two numbers
 are ±54.2° and ±65.8°.
 
@@ -92,8 +93,8 @@ function boundingBox(origin: LatLon, radiusKm: number): Box {
 }
 ```
 
-The pole branch matters. If the cap reaches past a pole, every longitude near
-that pole is inside it, so the box becomes a band that goes all the way round and
+The pole branch handles a cap that reaches past a pole. Every longitude near
+that pole is then inside the cap, so the box becomes a band that goes all the way round and
 runs up to the pole. That is also exactly the case where sin(R / Rₑ) is larger
 than cos lat₀, and the `asin` has no answer.
 
@@ -129,16 +130,16 @@ function placesWithin(places: readonly Place[], origin: LatLon, radiusKm: number
 ```
 
 The box is only a pre-filter. Its corners are always outside the circle, so the
-exact check has to stay. What the box buys is how rarely that check runs. From
-London at 1,000 km it keeps about 10,800 of the 69,000 places, and 9,500 of those
-turn out to be within range.
+exact check has to stay, but it runs far less often. From London at 1,000 km the
+box keeps about 10,800 of the 69,000 places, and 9,500 of those turn out to be
+within range.
 
 <SphereFigure client:visible />
 
 A linear scan behind a box is plenty for tens of thousands of rows. For millions,
 or many queries a second, put a spatial index in front: geohash prefixes, S2
-cells or an R-tree. The shape stays the same. Something coarse narrows the rows
-down, and the haversine check decides.
+cells or an R-tree. The structure stays the same: something coarse narrows the
+rows down, and the haversine check decides.
 
 The same box works in a database. `lat BETWEEN ? AND ?` can use an ordinary
 index, and the longitude test becomes a second range, or two ranges joined with
@@ -201,7 +202,7 @@ with the city everyone expects.
     `Math.abs(p.lon - origin.lon)` works everywhere except near the antimeridian.
     From Suva in Fiji, Tonga and Samoa are less than 1,200 km east, at longitudes
     between -176° and -171°, and the plain difference puts them more than 350°
-    away. The box quietly stops at 180°.
+    away, so the box rejects them.
   </Pitfall>
   <Pitfall title="Forgetting the poles" figure="sphere" flag="pole">
     Without the pole branch, a cap that reaches past a pole sends a value above 1
