@@ -1,0 +1,136 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import {
+  BACKEND,
+  BACKEND_RULES,
+  BLOCKS,
+  BLOCKS_NOTE,
+  CONSTRAINTS,
+  LAYOUTS,
+  LIFECYCLE,
+  LIFECYCLE_NOTE,
+  PLAN_NOTES,
+  SOURCES,
+  STATE,
+  STATE_NOTE,
+  SYMBOLS,
+} from "./data";
+import "./sheet.css";
+---
+
+<div class="tf-col tf-col-1">
+  <section aria-labelledby="tf-plan-title">
+    <h2 id="tf-plan-title" class="tf-title">Plan symbols</h2>
+    <dl class="tf-symbols">
+      {
+        SYMBOLS.map((s) => (
+          <div data-action={s.action}>
+            <dt>
+              <code class="tf-symbol">{s.symbol}</code>
+              <span class="tf-action">{s.name}</span>
+            </dt>
+            <dd>{s.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <ul class="tf-list">{PLAN_NOTES.map((n) => <li>{n}</li>)}</ul>
+  </section>
+
+  <section aria-labelledby="tf-life-title">
+    <h2 id="tf-life-title" class="tf-title">lifecycle</h2>
+    <dl class="tf-rows tf-rows-flow">
+      {
+        LIFECYCLE.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="tf-note">{LIFECYCLE_NOTE}</p>
+  </section>
+
+  <section aria-labelledby="tf-ws-title">
+    <h2 id="tf-ws-title" class="tf-title">Workspaces or directories</h2>
+    <dl class="tf-rows tf-rows-stacked">
+      {
+        LAYOUTS.map((r) => (
+          <div>
+            <dt>{r.term}</dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="tf-col tf-col-2">
+  <section aria-labelledby="tf-blocks-title">
+    <h2 id="tf-blocks-title" class="tf-title">moved, import and removed</h2>
+    <div class="tf-blocks">
+      {
+        BLOCKS.map((b) => (
+          <div class="tf-block">
+            <div class="code-block">
+              <Code code={b.code} lang="hcl" theme="github-dark-dimmed" />
+              <CopyButton />
+            </div>
+            <ul class="tf-list">{b.notes.map((n) => <li>{n}</li>)}</ul>
+          </div>
+        ))
+      }
+    </div>
+    <p class="tf-note">{BLOCKS_NOTE}</p>
+  </section>
+
+  <section aria-labelledby="tf-versions-title">
+    <h2 id="tf-versions-title" class="tf-title">Version constraints and sources</h2>
+    <dl class="tf-rows tf-rows-short">
+      {
+        CONSTRAINTS.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <ul class="tf-list">{SOURCES.map((s) => <li>{s}</li>)}</ul>
+  </section>
+</div>
+
+<div class="tf-col tf-col-3">
+  <section aria-labelledby="tf-backend-title">
+    <h2 id="tf-backend-title" class="tf-title">Backends and locking</h2>
+    <div class="code-block">
+      <Code code={BACKEND} lang="hcl" theme="github-dark-dimmed" />
+      <CopyButton />
+    </div>
+    <ul class="tf-list">{BACKEND_RULES.map((r) => <li>{r}</li>)}</ul>
+  </section>
+
+  <section aria-labelledby="tf-state-title">
+    <h2 id="tf-state-title" class="tf-title">State commands</h2>
+    <dl class="tf-rows tf-rows-flow">
+      {
+        STATE.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <p class="tf-note">{STATE_NOTE}</p>
+  </section>
+</div>

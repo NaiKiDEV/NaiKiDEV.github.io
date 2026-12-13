@@ -1,0 +1,914 @@
+import { sha256 } from "./sha256";
+
+export interface ContextFile {
+  path: string;
+  size: number;
+}
+
+export interface World {
+  files: readonly ContextFile[];
+  versions: Readonly<Record<string, number>>;
+  registry: Readonly<Record<string, number>>;
+  texts: Readonly<Record<string, string>>;
+}
+
+export type OpKind = "from" | "run" | "copy" | "link" | "workdir";
+
+export interface CacheEntry {
+  key: string;
+  parent: string;
+  kind: OpKind;
+  def: string;
+  inputs: Readonly<Record<string, string>>;
+  at: number;
+  slot: string;
+}
+
+export interface Cache {
+  entries: ReadonlyMap<string, CacheEntry>;
+  mounts: ReadonlySet<string>;
+  builds: number;
+}
+
+export type StepState = "cached" | "run" | "shared" | "config" | "stage" | "skip" | "error" | "blocked";
+
+export interface Step {
+  stage: number;
+  line: number;
+  endLine: number;
+  keyword: string;
+  text: string;
+  state: StepState;
+  reason: string;
+  seconds: number;
+}
+
+export interface StagePlan {
+  index: number;
+  name: string;
+  line: number;
+  needed: boolean;
+  deps: readonly number[];
+  state: "run" | "cached" | "skip" | "error";
+  finish: number;
+}
+
+export interface Plan {
+  stages: readonly StagePlan[];
+  steps: readonly Step[];
+  target: number;
+  error: string;
+  run: number;
+  cached: number;
+  work: number;
+  wall: number;
+  contextBytes: number;
+  ignored: ReadonlySet<string>;
+  image: string;
+  layers: number;
+  base: string;
+  bases: readonly string[];
+  entries: readonly CacheEntry[];
+  mounts: readonly string[];
+  finalKeys: readonly string[];
+}
+
+export interface Instruction {
+  line: number;
+  endLine: number;
+  keyword: string;
+  args: string;
+  flags: readonly { name: string; value: string }[];
+  raw: string;
+}
+
+const KNOWN = new Set([
+  "FROM", "RUN", "COPY", "ADD", "WORKDIR", "ENV", "ARG", "USER", "SHELL", "LABEL", "EXPOSE", "CMD", "ENTRYPOINT",
+  "HEALTHCHECK", "STOPSIGNAL", "VOLUME", "ONBUILD", "MAINTAINER",
+]);
+
+const IMAGE_MB: readonly [RegExp, number][] = [
+  [/alpine/, 50],
+  [/slim/, 75],
+  [/distroless/, 45],
+  [/^(docker\.io\/library\/)?node(:|$)/, 390],
+  [/dotnet\/sdk/, 300],
+  [/dotnet\/(aspnet|runtime)/, 90],
+  [/^golang/, 290],
+  [/^python/, 370],
+  [/^(ubuntu|debian)/, 30],
+];
+
+const RUN_COST: readonly [RegExp, number, number][] = [
+  [/\bnpm (ci|install)\b.*--omit=dev|--production\b/, 16, 5],
+  [/\b(npm (ci|install)|pnpm install|yarn( install)?$|yarn install|bun install)\b/, 28, 9],
+  [/\b(npm (run )?test|vitest|jest|dotnet test|go test|pytest)\b/, 0, 18],
+  [/\b(npm run build|tsc|vite build|next build)\b/, 0, 14],
+  [/\bapk add\b/, 3, 1],
+  [/\bapt-get (update|install)\b|\bapt (update|install)\b/, 16, 6],
+  [/\bpip install\b|\buv sync\b/, 20, 6],
+  [/\bgo mod download\b/, 14, 2],
+  [/\bgo build\b/, 0, 26],
+  [/\bdotnet restore\b/, 22, 4],
+  [/\bdotnet (publish|build)\b/, 0, 30],
+  [/\bcargo build\b/, 30, 60],
+  [/\b(mvn|gradle)\b/, 40, 30],
+];
+
+function short(hex: string): string {
+  return hex.slice(0, 12);
+}
+
+function hash(...parts: unknown[]): string {
+  return sha256(JSON.stringify(parts));
+}
+
+export function digestOf(ref: string, generation: number): string {
+  return `sha256:${sha256(`${imageName(ref)}#${generation}`)}`;
+}
+
+export function imageName(ref: string): string {
+  const at = ref.indexOf("@");
+  const bare = at >= 0 ? ref.slice(0, at) : ref;
+  const lastSlash = bare.lastIndexOf("/");
+  const colon = bare.lastIndexOf(":");
+  return colon > lastSlash ? bare : `${bare}:latest`;
+}
+
+export function fileDigest(world: World, path: string): string {
+  const text = world.texts[path];
+  if (text !== undefined) return sha256(`text:${text}`);
+  return sha256(`${path}@${world.versions[path] ?? 0}`);
+}
+
+function cleanPath(p: string): string {
+  const parts: string[] = [];
+  for (const seg of p.trim().replace(/\\/g, "/").split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") parts.pop();
+    else parts.push(seg);
+  }
+  return parts.join("/");
+}
+
+function globToRegex(pattern: string, deep: boolean): RegExp {
+  let out = "";
+  for (let i = 0; i < pattern.length; i++) {
+    const c = pattern[i] ?? "";
+    if (deep && c === "*" && pattern[i + 1] === "*") {
+      if (pattern[i + 2] === "/") {
+        out += "(?:.*/)?";
+        i += 2;
+      } else {
+        out += ".*";
+        i += 1;
+      }
+    } else if (c === "*") out += "[^/]*";
+    else if (c === "?") out += "[^/]";
+    else if (c === "[") {
+      const end = pattern.indexOf("]", i + 1);
+      if (end < 0) out += "\\[";
+      else {
+        const body = pattern.slice(i + 1, end).replace(/^\^/, "!");
+        out += `[${body.startsWith("!") ? "^" + body.slice(1) : body}]`;
+        i = end;
+      }
+    } else if (c === "\\" && i + 1 < pattern.length) {
+      out += (pattern[i + 1] ?? "").replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+      i += 1;
+    } else out += c.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+  }
+  return new RegExp(`^${out}$`);
+}
+
+interface IgnoreRule {
+  re: RegExp;
+  exclude: boolean;
+}
+
+export function ignoreRules(text: string): IgnoreRule[] {
+  const rules: IgnoreRule[] = [];
+  for (const rawLine of text.split(/\r?\n/)) {
+    if (rawLine.startsWith("#")) continue;
+    let line = rawLine.trim();
+    if (!line) continue;
+    let exclude = true;
+    if (line.startsWith("!")) {
+      exclude = false;
+      line = line.slice(1).trim();
+    }
+    const pattern = cleanPath(line);
+    if (!pattern) continue;
+    rules.push({ re: globToRegex(pattern, true), exclude });
+  }
+  return rules;
+}
+
+function prefixes(path: string): string[] {
+  const parts = path.split("/");
+  return parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
+export function isIgnored(rules: readonly IgnoreRule[], path: string): boolean {
+  let ignored = false;
+  const candidates = prefixes(path);
+  for (const rule of rules) {
+    if (candidates.some((p) => rule.re.test(p))) ignored = rule.exclude;
+  }
+  return ignored;
+}
+
+export function parseDockerfile(text: string): Instruction[] {
+  const lines = text.split(/\r?\n/);
+  const out: Instruction[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const first = lines[i] ?? "";
+    const trimmed = first.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      i++;
+      continue;
+    }
+    const start = i;
+    let joined = "";
+    let line = first;
+    for (;;) {
+      const body = line.trimEnd();
+      if (body.endsWith("\\")) {
+        joined += body.slice(0, -1) + " ";
+        i++;
+        while (i < lines.length && /^\s*#/.test(lines[i] ?? "")) i++;
+        if (i >= lines.length) break;
+        line = lines[i] ?? "";
+      } else {
+        joined += body;
+        break;
+      }
+    }
+    const end = i;
+    i++;
+    const m = /^\s*(\S+)\s*([\s\S]*)$/.exec(joined);
+    if (!m) continue;
+    const keyword = (m[1] ?? "").toUpperCase();
+    let rest = (m[2] ?? "").trim();
+    const flags: { name: string; value: string }[] = [];
+    if (keyword !== "CMD" && keyword !== "ENTRYPOINT" && keyword !== "ENV" && keyword !== "LABEL") {
+      for (;;) {
+        const f = /^--([a-zA-Z-]+)(?:=(\S*))?\s*/.exec(rest);
+        if (!f) break;
+        flags.push({ name: (f[1] ?? "").toLowerCase(), value: f[2] ?? "true" });
+        rest = rest.slice(f[0].length);
+      }
+    }
+    out.push({ line: start + 1, endLine: end + 1, keyword, args: rest.trim(), flags, raw: joined.replace(/\s+/g, " ").trim() });
+  }
+  return out;
+}
+
+function expand(text: string, vars: ReadonlyMap<string, string>): string {
+  return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::([-+])([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (_, a: string, op: string, word: string, b: string) => {
+    const name = a ?? b;
+    const value = vars.get(name);
+    if (op === "-") return value ? value : word;
+    if (op === "+") return value ? word : "";
+    return value ?? "";
+  });
+}
+
+function splitWords(text: string): string[] {
+  const out: string[] = [];
+  const re = /"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S+)/g;
+  for (const m of text.matchAll(re)) out.push(m[1] ?? m[2] ?? m[3] ?? "");
+  return out;
+}
+
+function parsePairs(args: string, legacy: boolean): [string, string][] {
+  if (legacy && !args.includes("=")) {
+    const m = /^(\S+)\s+([\s\S]*)$/.exec(args);
+    return m ? [[m[1] ?? "", (m[2] ?? "").trim()]] : [];
+  }
+  const out: [string, string][] = [];
+  const re = /([A-Za-z_][A-Za-z0-9_.-]*)(?:=("(?:[^"\\]|\\.)*"|'[^']*'|\S*))?/g;
+  for (const m of args.matchAll(re)) {
+    let value = m[2];
+    if (value === undefined) {
+      out.push([m[1] ?? "", "\u0000"]);
+      continue;
+    }
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    out.push([m[1] ?? "", value]);
+  }
+  return out;
+}
+
+function copyArgs(args: string): { srcs: string[]; dest: string } {
+  const trimmed = args.trim();
+  let words: string[];
+  if (trimmed.startsWith("[")) {
+    try {
+      words = (JSON.parse(trimmed) as unknown[]).map(String);
+    } catch {
+      words = splitWords(trimmed);
+    }
+  } else words = splitWords(trimmed);
+  const dest = words.pop() ?? "";
+  return { srcs: words, dest };
+}
+
+interface Mount {
+  type: string;
+  target: string;
+  id: string;
+  from: string;
+  source: string;
+  raw: string;
+}
+
+function parseMount(value: string): Mount {
+  const fields: Record<string, string> = {};
+  for (const part of value.split(",")) {
+    const [k, ...v] = part.split("=");
+    if (k) fields[k.trim().toLowerCase()] = v.join("=") || "true";
+  }
+  const type = fields.type ?? "bind";
+  const target = fields.target ?? fields.dst ?? fields.destination ?? "";
+  return { type, target, id: fields.id ?? target, from: fields.from ?? "", source: fields.source ?? fields.src ?? "", raw: value };
+}
+
+function imageMb(ref: string): number {
+  for (const [re, mb] of IMAGE_MB) if (re.test(ref)) return mb;
+  return 60;
+}
+
+function runCost(cmd: string, warmMount: boolean): number {
+  for (const [re, download, work] of RUN_COST) {
+    if (re.test(cmd)) return work + (warmMount ? download * 0.1 : download);
+  }
+  return 1.5;
+}
+
+function matchSources(src: string, files: readonly string[]): string[] | null {
+  const clean = cleanPath(src);
+  if (!clean) return [...files];
+  const wild = /[*?[]/.test(clean);
+  const re = globToRegex(clean, false);
+  const hits = files.filter((f) => prefixes(f).some((p) => re.test(p)));
+  if (hits.length === 0 && !wild) return null;
+  return hits;
+}
+
+interface StageDef {
+  index: number;
+  name: string;
+  from: Instruction;
+  body: Instruction[];
+}
+
+interface State {
+  key: string;
+  env: Map<string, string>;
+  args: Map<string, string>;
+  user: string;
+  workdir: string;
+  shell: string;
+  config: Record<string, string>;
+  baseRef: string;
+  failed: boolean;
+  finish: number;
+  layers: number;
+  ran: boolean;
+}
+
+export interface PlanOptions {
+  target?: string;
+}
+
+function rel(changed: string[], word: string): string {
+  if (changed.length === 0) return "";
+  const head = changed.slice(0, 1).join(", ");
+  return changed.length > 1 ? `${word}: ${head} +${changed.length - 1}` : `${word}: ${head}`;
+}
+
+function diffInputs(prev: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>, prefix: string): { changed: string[]; added: string[]; removed: string[] } {
+  const changed: string[] = [];
+  const added: string[] = [];
+  const removed: string[] = [];
+  for (const [k, v] of Object.entries(next)) {
+    if (!k.startsWith(prefix)) continue;
+    const name = k.slice(prefix.length);
+    if (!(k in prev)) added.push(name);
+    else if (prev[k] !== v) changed.push(name);
+  }
+  for (const k of Object.keys(prev)) if (k.startsWith(prefix) && !(k in next)) removed.push(k.slice(prefix.length));
+  return { changed, added, removed };
+}
+
+export function plan(dockerfile: string, ignoreText: string, world: World, cache: Cache, options: PlanOptions = {}): Plan {
+  const instructions = parseDockerfile(dockerfile);
+  const rules = ignoreRules(ignoreText);
+  const allPaths = world.files.map((f) => f.path);
+  const ignored = new Set(allPaths.filter((p) => isIgnored(rules, p)));
+  const contextPaths = allPaths.filter((p) => !ignored.has(p));
+  const sizes = new Map(world.files.map((f) => [f.path, f.size]));
+  const contextBytes = contextPaths.reduce((sum, p) => sum + (sizes.get(p) ?? 0), 0);
+
+  const globalArgs = new Map<string, string>();
+  const stages: StageDef[] = [];
+  const steps: Step[] = [];
+  let error = "";
+  for (const ins of instructions) {
+    if (ins.keyword === "FROM") {
+      const words = splitWords(ins.args);
+      const as = words.findIndex((w) => w.toLowerCase() === "as");
+      const name = as >= 0 ? (words[as + 1] ?? "").toLowerCase() : "";
+      stages.push({ index: stages.length, name, from: ins, body: [] });
+    } else if (stages.length === 0) {
+      if (ins.keyword === "ARG") {
+        for (const [k, v] of parsePairs(ins.args, false)) globalArgs.set(k, v === "\u0000" ? "" : v);
+      } else if (!error) error = `line ${ins.line}: ${ins.keyword} before the first FROM`;
+    } else stages[stages.length - 1]?.body.push(ins);
+  }
+  if (stages.length === 0 && !error) error = "no FROM line";
+
+  const stageIndex = (ref: string): number => {
+    const lower = ref.toLowerCase();
+    const named = stages.findIndex((s) => s.name && s.name === lower);
+    if (named >= 0) return named;
+    if (/^\d+$/.test(ref)) return Number(ref);
+    return -1;
+  };
+
+  const fromRef = (s: StageDef): string => expand(splitWords(s.from.args)[0] ?? "", globalArgs);
+
+  const depsOf = (s: StageDef): number[] => {
+    const deps = new Set<number>();
+    const base = stageIndex(fromRef(s));
+    if (base >= 0 && base < s.index) deps.add(base);
+    for (const ins of s.body) {
+      for (const f of ins.flags) {
+        if (f.name === "from") {
+          const d = stageIndex(f.value);
+          if (d >= 0 && d < s.index) deps.add(d);
+        }
+        if (f.name === "mount") {
+          const m = parseMount(f.value);
+          const d = m.from ? stageIndex(m.from) : -1;
+          if (d >= 0 && d < s.index) deps.add(d);
+        }
+      }
+    }
+    return [...deps];
+  };
+
+  const targetName = (options.target ?? "").toLowerCase();
+  let target = stages.length - 1;
+  if (targetName) {
+    const t = stages.findIndex((s) => (s.name || String(s.index)) === targetName);
+    if (t >= 0) target = t;
+  }
+
+  const needed = new Set<number>();
+  const visit = (i: number): void => {
+    if (needed.has(i)) return;
+    needed.add(i);
+    const s = stages[i];
+    if (s) for (const d of depsOf(s)) visit(d);
+  };
+  if (target >= 0) visit(target);
+
+  const entries: CacheEntry[] = [];
+  const stageKeys: [number, string][] = [];
+  const mountsUsed: string[] = [];
+  const finals = new Map<number, State>();
+  const at = cache.builds + 1;
+  const stagePlans: StagePlan[] = [];
+  const bases = new Set<string>();
+  const planned = new Map<string, { stage: string; finish: number; ran: boolean }>();
+
+  const siblingsOf = (kind: OpKind, parent: string | null): CacheEntry[] => {
+    const out: CacheEntry[] = [];
+    for (const e of cache.entries.values()) if (e.kind === kind && (parent === null || e.parent === parent)) out.push(e);
+    return out;
+  };
+
+  const explain = (siblings: readonly CacheEntry[], slot: string, def: string, inputs: Readonly<Record<string, string>>, argNames: ReadonlySet<string>): string => {
+    const same = siblings.filter((e) => e.def === def).sort((a, b) => b.at - a.at)[0];
+    if (!same) return siblings.some((e) => e.slot === slot) ? "instruction changed" : "not in cache";
+    const files = diffInputs(same.inputs, inputs, "file:");
+    const fileReason = rel(files.changed, "changed") || rel(files.added, "added") || rel(files.removed, "removed");
+    if (fileReason) return fileReason;
+    const stage = diffInputs(same.inputs, inputs, "stage:");
+    if (stage.changed.length || stage.added.length) return `files from ${[...stage.changed, ...stage.added][0]} changed`;
+    const env = diffInputs(same.inputs, inputs, "env:");
+    const names = [...env.changed, ...env.added, ...env.removed];
+    if (names.length) {
+      const name = names[0] ?? "";
+      return argNames.has(name) ? `build arg changed: ${name}` : `environment changed: ${name}`;
+    }
+    const others = diffInputs(same.inputs, inputs, "");
+    const other = [...others.changed, ...others.added, ...others.removed][0];
+    if (other === "user") return "user changed";
+    if (other === "shell") return "shell changed";
+    if (other === "workdir") return "working directory changed";
+    return "not in cache";
+  };
+
+  for (const s of stages) {
+    const isNeeded = needed.has(s.index);
+    const deps = depsOf(s);
+    const sp: StagePlan = { index: s.index, name: s.name || `stage ${s.index}`, line: s.from.line, needed: isNeeded, deps, state: "cached", finish: 0 };
+    stagePlans.push(sp);
+    const all = [s.from, ...s.body];
+    if (!isNeeded) {
+      sp.state = "skip";
+      for (const ins of all) steps.push({ stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state: "skip", reason: "", seconds: 0 });
+      continue;
+    }
+
+    const st: State = {
+      key: "",
+      env: new Map(),
+      args: new Map(),
+      user: "",
+      workdir: "/",
+      shell: '["/bin/sh","-c"]',
+      config: {},
+      baseRef: "",
+      failed: false,
+      finish: 0,
+      layers: 0,
+      ran: false,
+    };
+    let anyRun = false;
+    let ordinal = 0;
+
+    const push = (ins: Instruction, state: StepState, reason: string, seconds: number): void => {
+      steps.push({ stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state, reason, seconds });
+      if (state === "run") anyRun = true;
+    };
+
+    const fail = (ins: Instruction, reason: string): void => {
+      push(ins, "error", reason, 0);
+      st.failed = true;
+      if (!error) error = `line ${ins.line}: ${reason}`;
+    };
+
+    interface Op {
+      kind: OpKind;
+      key: string;
+      parent: string;
+      def: string;
+      inputs: Record<string, string>;
+      cost: number;
+      after: number;
+      reason: () => string;
+      hitReason?: string;
+      onRun?: () => void;
+    }
+
+    const settle = (ins: Instruction, op: Op): void => {
+      ordinal += 1;
+      const slot = `${sp.name}#${ordinal}`;
+      const seen = planned.get(op.key);
+      stageKeys.push([s.index, op.key]);
+      if (seen) {
+        push(ins, "shared", `same step as ${seen.stage}`, 0);
+        st.finish = Math.max(st.finish, op.after, seen.finish);
+        st.ran = seen.ran;
+        return;
+      }
+      const hit = cache.entries.has(op.key);
+      const reason = hit ? (op.hitReason ?? "") : op.reason();
+      if (!hit) op.onRun?.();
+      push(ins, hit ? "cached" : "run", reason, hit ? 0 : op.cost);
+      entries.push({ key: op.key, parent: op.parent, kind: op.kind, def: op.def, inputs: op.inputs, at, slot });
+      st.finish = Math.max(st.finish, op.after) + (hit ? 0 : op.cost);
+      st.ran = st.ran || !hit;
+      planned.set(op.key, { stage: sp.name, finish: st.finish, ran: st.ran });
+    };
+
+    const fromWords = splitWords(s.from.args);
+    const ref = expand(fromWords[0] ?? "", globalArgs);
+    const platform = s.from.flags.find((f) => f.name === "platform")?.value ?? "";
+    const baseStage = stageIndex(ref);
+    if (!ref) fail(s.from, "FROM needs an image");
+    else if (baseStage >= 0) {
+      const prev = finals.get(baseStage);
+      if (baseStage >= s.index || !prev) fail(s.from, `stage ${ref} is not defined before this one`);
+      else if (prev.failed) {
+        push(s.from, "blocked", "", 0);
+        st.failed = true;
+      } else {
+        st.key = prev.key;
+        st.env = new Map(prev.env);
+        st.user = prev.user;
+        st.workdir = prev.workdir;
+        st.shell = prev.shell;
+        st.config = { ...prev.config };
+        st.baseRef = prev.baseRef;
+        st.finish = prev.finish;
+        st.layers = prev.layers;
+        st.ran = prev.ran;
+        push(s.from, "stage", `continues ${stagePlans[baseStage]?.name ?? ref}`, 0);
+      }
+    } else {
+      const at = ref.indexOf("@");
+      const name = imageName(ref);
+      let digest = digestOf(name, world.registry[name] ?? 0);
+      if (at >= 0) {
+        digest = ref.slice(at + 1);
+        const gen = world.registry[name] ?? 0;
+        let found = false;
+        for (let g = 0; g <= gen; g++) if (digestOf(name, g) === digest) found = true;
+        if (!found) fail(s.from, "digest not found in the registry");
+      }
+      bases.add(name);
+      if (!st.failed) {
+        const def = JSON.stringify({ image: name, platform });
+        const key = hash("from", def, digest);
+        settle(s.from, {
+          kind: "from",
+          key,
+          parent: "",
+          def,
+          inputs: { image: digest },
+          cost: Math.round((imageMb(name) / 40 + 0.5) * 10) / 10,
+          after: 0,
+          reason: () => (siblingsOf("from", null).some((e) => e.def === def) ? "base image changed" : "not pulled yet"),
+        });
+        st.key = key;
+        st.baseRef = name;
+        st.layers = 0;
+      }
+    }
+
+    for (const ins of s.body) {
+      if (st.failed) {
+        push(ins, "blocked", "", 0);
+        continue;
+      }
+      if (!KNOWN.has(ins.keyword)) {
+        fail(ins, `unknown instruction ${ins.keyword}`);
+        continue;
+      }
+      const vars = new Map([...st.args, ...st.env]);
+      const argNames = new Set(st.args.keys());
+      const parentRan = st.ran;
+      switch (ins.keyword) {
+        case "ARG": {
+          for (const [k, v] of parsePairs(ins.args, false)) {
+            const value = v === "\u0000" ? (globalArgs.get(k) ?? "") : expand(v, vars);
+            st.args.set(k, value);
+          }
+          push(ins, "config", "", 0);
+          break;
+        }
+        case "ENV": {
+          for (const [k, v] of parsePairs(ins.args, true)) st.env.set(k, v === "\u0000" ? "" : expand(v, vars));
+          push(ins, "config", "", 0);
+          break;
+        }
+        case "USER":
+          st.user = expand(ins.args, vars);
+          push(ins, "config", "", 0);
+          break;
+        case "SHELL":
+          st.shell = ins.args;
+          push(ins, "config", "", 0);
+          break;
+        case "WORKDIR": {
+          const dir = expand(ins.args, vars);
+          const next = dir.startsWith("/") ? "/" + cleanPath(dir) : "/" + cleanPath(`${st.workdir}/${dir}`);
+          const def = JSON.stringify({ mkdir: next });
+          const parent = st.key;
+          const key = hash("workdir", parent, def);
+          const slot = `${sp.name}#${ordinal + 1}`;
+          settle(ins, {
+            kind: "workdir",
+            key,
+            parent,
+            def,
+            inputs: {},
+            cost: 0.1,
+            after: 0,
+            reason: () => (parentRan ? "previous step rebuilt" : explain(siblingsOf("workdir", parent), slot, def, {}, argNames)),
+          });
+          st.key = key;
+          st.workdir = next;
+          break;
+        }
+        case "RUN": {
+          const mounts = ins.flags.filter((f) => f.name === "mount").map((f) => parseMount(f.value));
+          const network = ins.flags.find((f) => f.name === "network")?.value ?? "default";
+          const envPairs = [...st.args, ...st.env].sort(([a], [b]) => a.localeCompare(b));
+          const inputs: Record<string, string> = { user: st.user, shell: st.shell, workdir: st.workdir };
+          for (const [k, v] of envPairs) inputs[`env:${k}`] = v;
+          let mountFinish = 0;
+          let mountFailed = false;
+          for (const m of mounts) {
+            if (!m.from) continue;
+            const d = stageIndex(m.from);
+            const src = d >= 0 ? finals.get(d) : undefined;
+            if (d >= 0 && (!src || src.failed)) mountFailed = true;
+            else if (src) {
+              inputs[`stage:${stagePlans[d]?.name ?? m.from}`] = src.key;
+              mountFinish = Math.max(mountFinish, src.finish);
+            } else {
+              const name = imageName(m.from);
+              bases.add(name);
+              inputs[`stage:${name}`] = digestOf(name, world.registry[name] ?? 0);
+            }
+          }
+          if (mountFailed) {
+            push(ins, "blocked", "", 0);
+            st.failed = true;
+            break;
+          }
+          const def = JSON.stringify({ cmd: ins.args, mounts: mounts.map((m) => [m.type, m.target, m.id, m.from, m.source]), network });
+          const parent = st.key;
+          const key = hash("run", parent, def, inputs);
+          const cacheMounts = mounts.filter((m) => m.type === "cache");
+          const warm = cacheMounts.length > 0 && cacheMounts.every((m) => cache.mounts.has(m.id));
+          const slot = `${sp.name}#${ordinal + 1}`;
+          settle(ins, {
+            kind: "run",
+            key,
+            parent,
+            def,
+            inputs,
+            cost: Math.round(runCost(ins.args, warm) * 10) / 10,
+            after: mountFinish,
+            reason: () => {
+              const base = parentRan ? "previous step rebuilt" : explain(siblingsOf("run", parent), slot, def, inputs, argNames);
+              return cacheMounts.length ? `${base}, cache mount ${warm ? "warm" : "empty"}` : base;
+            },
+            onRun: () => {
+              for (const m of cacheMounts) mountsUsed.push(m.id);
+            },
+          });
+          st.key = key;
+          st.layers += 1;
+          break;
+        }
+        case "COPY":
+        case "ADD": {
+          const { srcs, dest } = copyArgs(expand(ins.args, vars));
+          const fromFlag = ins.flags.find((f) => f.name === "from")?.value ?? "";
+          const link = ins.flags.some((f) => f.name === "link" && f.value !== "false");
+          const owner = ins.flags.filter((f) => f.name === "chown" || f.name === "chmod").map((f) => `${f.name}=${f.value}`);
+          const inputs: Record<string, string> = {};
+          let srcFinish = 0;
+          let missing = "";
+          let blocked = false;
+          if (fromFlag) {
+            const d = stageIndex(fromFlag);
+            if (d >= 0) {
+              const src = finals.get(d);
+              if (!src || d >= s.index) {
+                fail(ins, `stage ${fromFlag} is not defined before this one`);
+                break;
+              }
+              if (src.failed) blocked = true;
+              else {
+                inputs[`stage:${stagePlans[d]?.name ?? fromFlag}`] = hash(src.key, srcs);
+                srcFinish = src.finish;
+              }
+            } else {
+              const name = imageName(fromFlag);
+              bases.add(name);
+              inputs[`stage:${name}`] = hash(digestOf(name, world.registry[name] ?? 0), srcs);
+              srcFinish = imageMb(name) / 40;
+            }
+          } else {
+            for (const src of srcs) {
+              if (/^https?:\/\//.test(src) || /^git@/.test(src)) {
+                inputs[`file:${src}`] = ins.flags.find((f) => f.name === "checksum")?.value ?? src;
+                continue;
+              }
+              const hits = matchSources(src, contextPaths);
+              if (hits === null) {
+                missing = cleanPath(src) || src;
+                break;
+              }
+              for (const p of hits) inputs[`file:${p}`] = fileDigest(world, p);
+            }
+          }
+          if (blocked) {
+            push(ins, "blocked", "", 0);
+            st.failed = true;
+            break;
+          }
+          if (missing) {
+            const excluded = ignored.has(missing) || allPaths.some((p) => p.startsWith(`${missing}/`) && ignored.has(p));
+            fail(ins, excluded ? `${missing} is excluded by .dockerignore` : `${missing} not found in the context`);
+            break;
+          }
+          const bytes = Object.keys(inputs).reduce((sum, k) => sum + (sizes.get(k.slice(5)) ?? 0), 0);
+          const cost = Math.round((0.2 + bytes / 80_000_000 + (fromFlag ? 0.5 : 0)) * 10) / 10;
+          const def = JSON.stringify({ op: ins.keyword, srcs, dest, from: fromFlag, owner, link, cwd: st.workdir });
+          const parent = st.key;
+          const slot = `${sp.name}#${ordinal + 1}`;
+          if (link) {
+            const linkKey = hash("link", def, inputs);
+            settle(ins, {
+              kind: "link",
+              key: linkKey,
+              parent: "",
+              def,
+              inputs,
+              cost,
+              after: srcFinish,
+              hitReason: parentRan ? "layer reused on the new parent" : "",
+              reason: () => explain(siblingsOf("link", null), slot, def, inputs, argNames),
+            });
+            st.key = hash("merge", parent, linkKey);
+          } else {
+            const key = hash("copy", parent, def, inputs);
+            settle(ins, {
+              kind: "copy",
+              key,
+              parent,
+              def,
+              inputs,
+              cost,
+              after: srcFinish,
+              reason: () => (parentRan ? "previous step rebuilt" : explain(siblingsOf("copy", parent), slot, def, inputs, argNames)),
+            });
+            st.key = key;
+          }
+          st.layers += 1;
+          break;
+        }
+        default: {
+          st.config[ins.keyword] = ins.args;
+          push(ins, "config", "", 0);
+        }
+      }
+    }
+    finals.set(s.index, st);
+    sp.finish = st.finish;
+    sp.state = st.failed ? "error" : anyRun ? "run" : "cached";
+  }
+
+  const counted = steps.filter((x) => stagePlans[x.stage]?.needed);
+  const run = counted.filter((x) => x.state === "run").length;
+  const cached = counted.filter((x) => x.state === "cached").length;
+  const work = Math.round(counted.reduce((sum, x) => sum + (x.state === "run" ? x.seconds : 0), 0) * 10) / 10;
+  const wall = Math.round(Math.max(0, ...stagePlans.filter((p) => p.needed).map((p) => p.finish)) * 10) / 10;
+  const final = finals.get(target);
+  const image =
+    final && !final.failed && !error
+      ? `sha256:${short(hash("image", final.key, final.config, [...final.env].sort(), final.user, final.workdir))}`
+      : "";
+  const chain = new Set<number>();
+  let cur = target;
+  while (cur >= 0 && !chain.has(cur)) {
+    chain.add(cur);
+    const s = stages[cur];
+    cur = s ? stageIndex(fromRef(s)) : -1;
+  }
+  const finalKeys = stageKeys.filter(([i]) => chain.has(i)).map(([, k]) => k);
+
+  return {
+    stages: stagePlans,
+    steps,
+    target,
+    error,
+    run,
+    cached,
+    work,
+    wall,
+    contextBytes,
+    ignored,
+    image,
+    layers: final?.layers ?? 0,
+    base: final?.baseRef ?? "",
+    bases: [...bases],
+    entries,
+    mounts: [...new Set(mountsUsed)],
+    finalKeys,
+  };
+}
+
+export function emptyCache(): Cache {
+  return { entries: new Map(), mounts: new Set(), builds: 0 };
+}
+
+export function commit(cache: Cache, p: Plan): Cache {
+  if (p.error) return cache;
+  const entries = new Map(cache.entries);
+  for (const e of p.entries) {
+    const old = entries.get(e.key);
+    entries.set(e.key, old ? { ...old, at: e.at } : e);
+  }
+  const mounts = new Set(cache.mounts);
+  for (const m of p.mounts) mounts.add(m);
+  return { entries, mounts, builds: cache.builds + 1 };
+}
+
+export function exported(cache: Cache, p: Plan, mode: "min" | "max"): Cache {
+  const keep = mode === "max" ? new Set(p.entries.map((e) => e.key)) : new Set(p.finalKeys);
+  const entries = new Map<string, CacheEntry>();
+  for (const [k, e] of cache.entries) if (keep.has(k)) entries.set(k, e);
+  return { entries, mounts: new Set(), builds: cache.builds };
+}

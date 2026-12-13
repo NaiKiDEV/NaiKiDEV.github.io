@@ -38,6 +38,10 @@
   --f: var(--violet);
 }
 
+[data-format="tool"] {
+  --f: var(--sand);
+}
+
 .library {
   display: grid;
   grid-template-columns: 14.5rem minmax(0, 1fr);

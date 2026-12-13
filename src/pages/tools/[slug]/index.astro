@@ -1,0 +1,16 @@
+---
+import type { GetStaticPaths } from "astro";
+import ToolPage from "../../../tools/kit/ToolPage.astro";
+import { TOOLS } from "../../../tools";
+import type { Preset, Tool } from "../../../tools/kit/types";
+
+export const getStaticPaths = (() => TOOLS.map((tool) => ({ params: { slug: tool.slug }, props: { tool } }))) satisfies GetStaticPaths;
+
+interface Props {
+  tool: Tool<Preset>;
+}
+
+const { tool } = Astro.props;
+---
+
+<ToolPage tool={tool} />

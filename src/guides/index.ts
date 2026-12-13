@@ -32,7 +32,7 @@ export function seriesNav(guide: Guide): SeriesNav {
   return {
     id: guide.series,
     title: SERIES[guide.series].title,
-    pages: pages.map((g) => ({ slug: g.slug, title: g.title, href: guideHref(g.slug), current: g.slug === guide.slug })),
+    pages: pages.map((g) => ({ slug: g.slug, title: g.title, short: g.short ?? g.title, href: guideHref(g.slug), current: g.slug === guide.slug })),
     previous: link(pages[at - 1]),
     next: link(pages[at + 1]),
   };

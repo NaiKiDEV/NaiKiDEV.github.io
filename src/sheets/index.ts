@@ -72,4 +72,25 @@ export const SHEETS: readonly SheetEntry[] = [
     lede: "The parts of a design system and its two implementations. The list is the same at any scale; scale changes how much process each part needs.",
     topics: ["design-systems", "structure"],
   },
+  {
+    id: "docker-images",
+    title: "Docker images and the build cache",
+    summary: "What each Dockerfile step's cache depends on, how to order and split a multi-stage build, build mounts, .dockerignore, and how tags and digests name an image.",
+    lede: "What the build cache keys each step on, how a multi-stage build is laid out, and how a built image is named and promoted.",
+    topics: ["delivery"],
+  },
+  {
+    id: "helm",
+    title: "Helm charts and releases",
+    summary: "Where Helm takes each value from and how values merge, the template forms most charts use, release commands and what each changes, chart layout, OCI registries and what changed in Helm 4.",
+    lede: "Where a release's values come from, how templates render them, and what each release command changes in the cluster.",
+    topics: ["delivery"],
+  },
+  {
+    id: "terraform",
+    title: "Terraform plans and state",
+    summary: "What each plan symbol means, the lifecycle arguments, moved, import and removed blocks, state commands, backends and locking, version constraints, and workspaces against a directory per environment.",
+    lede: "How to read a plan, how to change state through the configuration, and where state lives and how it is locked.",
+    topics: ["delivery"],
+  },
 ];

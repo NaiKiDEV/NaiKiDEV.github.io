@@ -56,6 +56,16 @@ const KNOWN = new Set([
   "sheet:cancellation",
   "sheet:state-homes",
   "sheet:retries",
+  "tool:docker",
+  "tool:helm",
+  "tool:terraform",
+  "blueprint:microfrontends",
+  "blueprint:microfrontend-composition",
+  "blueprint:microfrontend-dependencies",
+  "blueprint:microfrontend-routing",
+  "sheet:docker-images",
+  "sheet:helm",
+  "sheet:terraform",
 ]);
 const known = KNOWN.has(entry);
 ---
@@ -703,6 +713,145 @@ const known = KNOWN.has(entry);
               [106, 64],
             ].map(([x, y]) => (
               <circle class="p-dot-teal" cx={x} cy={y} r="2" />
+            ))}
+          </g>
+        )}
+        {entry === "tool:docker" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="40" height="59" rx="1.5" />
+            {[16, 23, 30, 37, 44, 51, 58].map((y, i) => (
+              <path class="p-line p-faint" d={`M14 ${y}h${[22, 30, 18, 26, 30, 14, 24][i]}`} />
+            ))}
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <rect class={i < 3 ? "p-paper p-faint" : "p-bar"} x="58.5" y={10.5 + i * 9.5} width="54" height="7" rx="1" />
+            ))}
+            <path class="p-line p-amber" d="M55 38.5h61" />
+          </g>
+        )}
+        {entry === "tool:helm" && (
+          <g>
+            {[0, 1, 2].map((i) => (
+              <rect class={i === 2 ? "p-paper p-amber p-wash-amber" : "p-paper p-faint"} x={8.5 + i * 5} y={8.5 + i * 6} width="30" height="22" rx="1.5" />
+            ))}
+            <path class="p-line p-faint" d="M24 30h14M24 35h10" />
+            <rect class="p-paper" x="8.5" y="48.5" width="40" height="19" rx="1.5" />
+            <path class="p-line p-faint" d="M13 54h8M23 54h6M13 60h14" />
+            <path class="p-amber" d="M30 54h5" />
+            <path class="p-line p-faint" d="M48.5 26c10 0 10 12 16 12M48.5 58c10 0 10-20 16-20" />
+            <path class="p-line" d="M62 35.5l3 2.5-3 2.5" />
+            <rect class="p-paper" x="70.5" y="8.5" width="42" height="59" rx="1.5" />
+            {[15, 21, 27, 33, 39, 45, 51, 57].map((y, i) => (
+              <path class={i === 4 || i === 5 ? "p-line p-amber" : "p-line p-faint"} d={`M${75 + [0, 4, 4, 8, 12, 12, 8, 4][i]} ${y}h${[22, 18, 20, 16, 14, 18, 20, 12][i]}`} />
+            ))}
+          </g>
+        )}
+        {entry === "tool:terraform" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="34" height="17" rx="1.5" />
+            <path class="p-line p-faint" d="M13 14h18M13 19.5h24" />
+            <rect class="p-paper p-amber p-wash-amber" x="8.5" y="29.5" width="34" height="17" rx="1.5" />
+            <path class="p-line p-faint" d="M13 35h14M13 40.5h22" />
+            <rect class="p-paper p-faint" x="8.5" y="50.5" width="15" height="17" rx="1.5" />
+            <rect class="p-paper p-faint p-dash" x="27.5" y="50.5" width="15" height="17" rx="1.5" />
+            <path class="p-line p-faint" d="M42.5 17c12 0 14 21 24 21M42.5 38h24M42.5 59c12 0 14-21 24-21" />
+            <rect class="p-paper" x="66.5" y="12.5" width="46" height="51" rx="1.5" />
+            <path class="p-ok" d="M71 21h6M74 18v6" />
+            <path class="p-amber" d="M71 31c1-2.5 2-2.5 3 0s2 2.5 3 0" />
+            <path class="p-violet" d="M70.5 41h3M75 41h3.5M76.75 39v4" />
+            <path class="p-err" d="M71 51h6" />
+            {[21, 31, 41, 51].map((y, i) => (
+              <path class="p-line p-faint" d={`M82 ${y}h${[24, 18, 26, 14][i]}`} />
+            ))}
+          </g>
+        )}
+        {entry === "blueprint:microfrontend-composition" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="64" height="59" rx="1.5" />
+            <path class="p-line p-faint" d="M8.5 17.5h64" />
+            <rect class="p-paper" x="14.5" y="23.5" width="24" height="18" rx="1" />
+            <rect class="p-paper p-amber p-wash-amber" x="42.5" y="23.5" width="24" height="18" rx="1" />
+            <rect class="p-paper p-faint p-dash" x="14.5" y="46.5" width="52" height="15" rx="1" />
+            <path class="p-line p-faint" d="M38.5 32.5c20 0 26 4 48 4M66.5 32.5c8 0 12 4 20 4" />
+            <path class="p-paper" d="M86.5 26.5v20c0 2.5 11.5 2.5 13 2.5s13 0 13-2.5v-20" />
+            <ellipse class="p-paper" cx="99.5" cy="26.5" rx="13" ry="3" />
+          </g>
+        )}
+        {entry === "blueprint:microfrontend-dependencies" && (
+          <g>
+            {[10.5, 46.5, 82.5].map((x) => (
+              <rect class="p-paper" x={x} y="8.5" width="27" height="13" rx="1.5" />
+            ))}
+            <path class="p-line" d="M24 21.5L56 46.5M60 21.5v25M96 21.5L64 46.5" />
+            <rect class="p-paper p-amber p-wash-amber" x="44.5" y="46.5" width="31" height="13" rx="1.5" />
+            <circle class="p-dot-amber" cx="60" cy="53" r="2" />
+            <circle class="p-dot-f" cx="104" cy="31" r="2" />
+            <path class="p-line p-faint p-dash" d="M96 21.5l6 7" />
+          </g>
+        )}
+        {entry === "sheet:docker-images" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <>
+                <path class="p-amber" d={`M9 ${13 + i * 8.5}h7`} />
+                <path class="p-line p-faint" d={`M19 ${13 + i * 8.5}h${[26, 18, 30, 22, 14, 28, 20][i]}`} />
+                <path class="p-line p-faint" d={`M62 ${13 + i * 8.5}h${[44, 30, 48, 36, 40, 26, 46][i]}`} />
+              </>
+            ))}
+            <path class="p-line p-faint" d="M55 8v62" />
+          </g>
+        )}
+        {entry === "sheet:helm" && (
+          <g>
+            {[0, 1, 2, 3].map((i) => (
+              <rect class={i === 3 ? "p-paper p-amber" : "p-paper p-faint"} x={8.5 + i * 7} y={8.5 + i * 8} width="34" height="28" rx="1.5" />
+            ))}
+            <path class="p-line" d="M64 50h12" />
+            <path class="p-line" d="M72 46l4 4l-4 4" />
+            <rect class="p-paper" x="82.5" y="22.5" width="30" height="46" rx="1.5" />
+            <path class="p-line p-faint" d="M87 30h18M91 36h16M91 42h12M87 48h20M91 54h14M91 60h10" />
+          </g>
+        )}
+        {entry === "sheet:terraform" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5].map((i) => {
+              const y = 13 + i * 10;
+              const kind = ["ok", "amber", "err", "violet", "ok", "amber"][i];
+              return (
+                <>
+                  {kind === "ok" && <path class="p-ok" d={`M10 ${y}h8M14 ${y - 4}v8`} />}
+                  {kind === "amber" && <path class="p-amber" d={`M10 ${y + 1}c1.5-3 3-3 4 0s2.5 3 4 0`} />}
+                  {kind === "err" && <path class="p-err" d={`M10 ${y}h8`} />}
+                  {kind === "violet" && <path class="p-violet" d={`M9 ${y}h4M15 ${y}h5M17.5 ${y - 2.5}v5`} />}
+                  <path class="p-line p-faint" d={`M26 ${y}h${[52, 40, 60, 46, 34, 56][i]}`} />
+                </>
+              );
+            })}
+          </g>
+        )}
+        {entry === "blueprint:microfrontend-routing" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="103" height="11" rx="5.5" />
+            <path class="p-amber p-thick" d="M16 14h18" />
+            <path class="p-line p-faint" d="M38 14h40" />
+            <path class="p-line" d="M25 19.5v9" />
+            <rect class="p-paper p-amber p-wash-amber" x="12.5" y="28.5" width="26" height="12" rx="1.5" />
+            <path class="p-line p-faint" d="M38.5 34.5h20M38.5 34.5c20 0 20 20 20 20" />
+            <rect class="p-paper" x="58.5" y="28.5" width="26" height="12" rx="1.5" />
+            <rect class="p-paper p-faint p-dash" x="58.5" y="48.5" width="26" height="12" rx="1.5" />
+            <path class="p-violet p-dash" d="M84.5 34.5h14v20h-14" />
+            <circle class="p-dot-violet" cx="98.5" cy="44.5" r="2" />
+          </g>
+        )}
+        {entry === "blueprint:microfrontends" && (
+          <g>
+            <rect class="p-paper p-amber p-wash-amber" x="40.5" y="7.5" width="39" height="12" rx="1.5" />
+            <path class="p-line" d="M50 19.5L22 32.5M56 19.5L46 32.5M64 19.5L74 32.5M70 19.5L98 32.5" />
+            {[10.5, 34.5, 62.5, 86.5].map((x) => (
+              <>
+                <rect class="p-paper" x={x} y="32.5" width="23" height="12" rx="1.5" />
+                <path class="p-line p-faint" d={`M${x + 11.5} 44.5v9`} />
+                <rect class="p-paper p-faint" x={x + 3} y="53.5" width="17" height="10" rx="1" />
+              </>
             ))}
           </g>
         )}

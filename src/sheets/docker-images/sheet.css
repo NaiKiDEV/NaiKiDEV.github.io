@@ -1,0 +1,390 @@
+.sheet[data-sheet="docker-images"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    "head head head"
+    "file file file"
+    "keys rules refs"
+    "keys mounts promote"
+    "keys mounts ignore"
+    "cmds cmds cmds";
+  align-items: start;
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.sheet[data-sheet="docker-images"] > .sheet-head {
+  grid-area: head;
+}
+
+.dk-col {
+  display: contents;
+}
+
+.dk-file {
+  grid-area: file;
+}
+
+.dk-keys {
+  grid-area: keys;
+}
+
+.dk-rules {
+  grid-area: rules;
+}
+
+.dk-mounts {
+  grid-area: mounts;
+}
+
+.dk-refs {
+  grid-area: refs;
+}
+
+.dk-promote {
+  grid-area: promote;
+}
+
+.dk-ignore {
+  grid-area: ignore;
+}
+
+.dk-commands {
+  grid-area: cmds;
+}
+
+.sheet[data-sheet="docker-images"] section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  align-content: start;
+}
+
+.dk-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 1.125rem;
+}
+
+.dk-listing {
+  position: relative;
+  padding: 0.85rem 1.1rem;
+  border-radius: 3px;
+  background: rgb(var(--scrim) / 0.72);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+.dk-listing > .dk-copy {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+}
+
+@media (hover: hover) {
+  .dk-listing > .dk-copy:not([data-state]) {
+    opacity: 0;
+  }
+
+  .dk-listing:hover > .dk-copy,
+  .dk-listing > .dk-copy:focus-visible {
+    opacity: 1;
+  }
+}
+
+.dk-blocks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  column-gap: 1.75rem;
+  align-items: baseline;
+}
+
+.dk-block.has-note + .dk-block,
+.dk-block + .dk-block.has-note {
+  margin-top: 0.3rem;
+}
+
+.dk-block.is-gap {
+  height: 0.6rem;
+}
+
+.dk-code {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dk-line {
+  display: block;
+  color: var(--ink);
+}
+
+.dk-kw {
+  color: var(--blue);
+}
+
+.dk-comment {
+  color: var(--ink-soft);
+}
+
+.dk-note {
+  margin: 0;
+  padding-left: 0.8rem;
+  border-left: 1px solid var(--line-strong);
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.dk-rows,
+.dk-cmds {
+  margin: 0;
+}
+
+.dk-rows div {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.dk-rows-code div {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.15rem;
+}
+
+.dk-rows dt {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.dk-rows dt code {
+  color: var(--blue);
+  font-weight: 400;
+}
+
+.dk-rows dd,
+.dk-cmds dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.dk-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dk-list li {
+  position: relative;
+  padding: 0.45rem 0 0.45rem 0.95rem;
+  border-bottom: 1px solid var(--hair);
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.dk-list li::before {
+  content: "";
+  position: absolute;
+  top: 1.02rem;
+  left: 0.1rem;
+  width: 0.35rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.dk-cmds {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.dk-cmds div {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  column-gap: 0.9rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.dk-cmds dt code {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+@media screen and (max-width: 1080px) {
+  .sheet[data-sheet="docker-images"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "head head"
+      "file file"
+      "keys rules"
+      "keys mounts"
+      "refs promote"
+      "ignore ignore"
+      "cmds cmds";
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .sheet[data-sheet="docker-images"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "head" "file" "keys" "rules" "mounts" "refs" "promote" "ignore" "cmds";
+  }
+
+  .dk-block {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.3rem;
+  }
+
+  .dk-code {
+    overflow-x: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+
+  .dk-note {
+    margin-bottom: 0.4rem;
+  }
+
+  .dk-cmds,
+  .dk-cmds div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dk-cmds div {
+    row-gap: 0.2rem;
+  }
+}
+
+@media print {
+  .sheet[data-sheet="docker-images"] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: none;
+    gap: 4mm 6mm;
+  }
+
+  .sheet[data-sheet="docker-images"] > .sheet-head {
+    grid-area: auto;
+    grid-column: 1 / -1;
+  }
+
+  .sheet[data-sheet="docker-images"] .sheet-head p {
+    max-width: none;
+  }
+
+  .dk-col {
+    display: grid;
+    align-content: start;
+    gap: 4mm;
+  }
+
+  .dk-col > section {
+    grid-area: auto;
+  }
+
+  .sheet[data-sheet="docker-images"] section {
+    gap: 1.5mm;
+  }
+
+  .dk-title {
+    padding-bottom: 1mm;
+    font-size: 9pt;
+  }
+
+  .dk-listing {
+    padding: 2mm 2.5mm;
+    background: #f6f6f4;
+    outline-color: #d6d6d6;
+  }
+
+  .dk-block {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    column-gap: 3mm;
+  }
+
+  .dk-block.has-note + .dk-block,
+  .dk-block + .dk-block.has-note {
+    margin-top: 0.8mm;
+  }
+
+  .dk-block.is-gap {
+    height: 1.5mm;
+  }
+
+  .dk-code {
+    font-size: 6.3pt;
+    line-height: 1.4;
+    white-space: pre;
+  }
+
+  .dk-note,
+  .dk-rows div,
+  .dk-list li,
+  .dk-cmds div {
+    font-size: 7pt;
+    line-height: 1.3;
+  }
+
+  .dk-note {
+    padding-left: 1.5mm;
+  }
+
+  .dk-rows div,
+  .dk-cmds div {
+    padding: 0.8mm 0;
+  }
+
+  .dk-rows div {
+    grid-template-columns: 15mm minmax(0, 1fr);
+    column-gap: 2mm;
+  }
+
+  .dk-rows-code div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .dk-list li {
+    padding: 0.8mm 0 0.8mm 2.5mm;
+  }
+
+  .dk-list li::before {
+    top: 2.4mm;
+    width: 1.2mm;
+  }
+
+  .dk-cmds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dk-cmds div {
+    display: block;
+  }
+
+  .dk-cmds dt,
+  .dk-cmds dd {
+    display: inline;
+  }
+
+  .dk-cmds dt {
+    margin-right: 1.5mm;
+  }
+
+  .dk-cmds dt code {
+    font-size: 6.3pt;
+  }
+}

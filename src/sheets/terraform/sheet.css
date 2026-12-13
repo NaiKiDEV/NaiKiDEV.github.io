@@ -1,0 +1,287 @@
+.sheet[data-sheet="terraform"] {
+  --c-create: var(--ok);
+  --c-update: var(--accent);
+  --c-destroy: var(--error);
+  --c-replace: var(--violet);
+  --c-read: var(--blue);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: start;
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.sheet[data-sheet="terraform"] > .sheet-head {
+  grid-column: 1 / -1;
+}
+
+.tf-col {
+  display: grid;
+  align-content: start;
+  gap: clamp(2rem, 4vw, 3rem);
+}
+
+.tf-col > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.7rem;
+  align-content: start;
+}
+
+.tf-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+  font-size: 1.125rem;
+}
+
+.tf-symbols {
+  margin: 0;
+}
+
+.tf-symbols div {
+  --c: var(--c-create);
+  display: grid;
+  grid-template-columns: 2.6rem minmax(0, 1fr);
+  column-gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tf-symbols div[data-action="update"] {
+  --c: var(--c-update);
+}
+
+.tf-symbols div[data-action="destroy"] {
+  --c: var(--c-destroy);
+}
+
+.tf-symbols div[data-action="replace"] {
+  --c: var(--c-replace);
+}
+
+.tf-symbols div[data-action="read"] {
+  --c: var(--c-read);
+}
+
+.tf-symbols dt {
+  display: contents;
+}
+
+.tf-symbol {
+  grid-row: 1 / span 2;
+  color: var(--c);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tf-action {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.tf-symbols dd {
+  grid-column: 2;
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.tf-rows {
+  margin: 0;
+}
+
+.tf-rows div {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  column-gap: 0.9rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tf-rows-short div {
+  grid-template-columns: 7rem minmax(0, 1fr);
+}
+
+.tf-rows-stacked div,
+.tf-rows-flow div {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 0.15rem;
+}
+
+.tf-rows dt {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.tf-rows dt code {
+  color: var(--blue);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.tf-rows dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.tf-note {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tf-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tf-list li {
+  position: relative;
+  padding: 0.45rem 0 0.45rem 0.95rem;
+  border-bottom: 1px solid var(--hair);
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tf-list li::before {
+  content: "";
+  position: absolute;
+  top: 1.02rem;
+  left: 0.1rem;
+  width: 0.35rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.tf-blocks {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.tf-block {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.sheet[data-sheet="terraform"] .code-block > pre {
+  padding: 0.65rem 0.9rem;
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+@media screen and (max-width: 1080px) {
+  .sheet[data-sheet="terraform"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .tf-rows div {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.15rem;
+  }
+}
+
+@media print {
+  .sheet[data-sheet="terraform"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: 4mm 6mm;
+  }
+
+  .sheet[data-sheet="terraform"] .sheet-head p {
+    max-width: none;
+  }
+
+  .tf-col {
+    gap: 3mm;
+  }
+
+  .tf-col > section {
+    gap: 1.5mm;
+  }
+
+  .tf-title {
+    padding-bottom: 1mm;
+    font-size: 9pt;
+  }
+
+  .tf-symbols div,
+  .tf-rows div,
+  .tf-note,
+  .tf-list li {
+    font-size: 6.6pt;
+    line-height: 1.28;
+  }
+
+  .tf-symbols div,
+  .tf-rows div {
+    padding: 0.7mm 0;
+    column-gap: 2mm;
+  }
+
+  .tf-symbols div {
+    grid-template-columns: 7mm minmax(0, 1fr);
+  }
+
+  .tf-symbol {
+    font-size: 9pt;
+  }
+
+  .tf-rows div {
+    grid-template-columns: 24mm minmax(0, 1fr);
+  }
+
+  .tf-rows-short div {
+    grid-template-columns: 20mm minmax(0, 1fr);
+  }
+
+  .tf-rows-stacked div,
+  .tf-rows-flow div {
+    display: block;
+  }
+
+  .tf-rows-stacked dt,
+  .tf-rows-stacked dd,
+  .tf-rows-flow dt,
+  .tf-rows-flow dd {
+    display: inline;
+  }
+
+  .tf-rows-stacked dt,
+  .tf-rows-flow dt {
+    margin-right: 1.5mm;
+  }
+
+  .tf-rows dt code {
+    font-size: 6.2pt;
+  }
+
+  .tf-list li {
+    padding: 0.7mm 0 0.7mm 2.5mm;
+  }
+
+  .tf-list li::before {
+    top: 2.3mm;
+    width: 1.2mm;
+  }
+
+  .tf-blocks {
+    gap: 1.5mm;
+  }
+
+  .tf-block {
+    gap: 0.5mm;
+  }
+
+  .sheet[data-sheet="terraform"] .code-block > pre {
+    padding: 1.2mm 2mm;
+    font-size: 6pt;
+    line-height: 1.3;
+  }
+}

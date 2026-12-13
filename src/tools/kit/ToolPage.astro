@@ -1,0 +1,135 @@
+---
+import { Code } from "astro:components";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
+import CopyButton from "../../components/CopyButton.astro";
+import Prose from "./Prose.astro";
+import { url } from "../../lib/url";
+import { toolNav } from "../index";
+import type { Preset, Tool } from "./types";
+import "./tool.css";
+
+interface Props {
+  tool: Tool<Preset>;
+}
+
+const { tool } = Astro.props;
+const nav = toolNav(tool.slug);
+const first = tool.sections.find((s) => s.preset)?.preset;
+const files = tool.instrument.files;
+const panels = tool.instrument.panels ?? [];
+const data = JSON.stringify({
+  slug: tool.slug,
+  files: files.map((f) => f.id),
+  sections: tool.sections.map(({ id, preset, focus }) => ({ id, preset, focus })),
+});
+---
+
+<!doctype html>
+<html lang="en" class="tl-root">
+  <head>
+    <SceneHead title={tool.title} description={tool.summary} type="article" />
+  </head>
+  <body>
+    <Board />
+    <SceneHeader current="library" />
+
+    <div class="tl" data-tool>
+      <main class="tl-text">
+        <header class="tl-hero">
+          <h1>{tool.title}</h1>
+          <p class="tl-lede">{tool.summary}</p>
+          <Prose paragraphs={tool.intro} />
+        </header>
+
+        {
+          tool.sections.map((s, i) => (
+            <section class="tl-step" id={s.id} data-section={i} aria-labelledby={`${s.id}-title`}>
+              <h2 id={`${s.id}-title`}>{s.title}</h2>
+              <Prose paragraphs={s.body} />
+              {s.snippet && (
+                <div class="code-block tl-code-block">
+                  <Code code={s.snippet.code.trimEnd()} lang={s.snippet.lang as "ts"} theme="github-dark-dimmed" />
+                  <CopyButton />
+                </div>
+              )}
+            </section>
+          ))
+        }
+
+        <nav class="tl-end" aria-label="Previous and next">
+          {
+            nav.previous && (
+              <a rel="prev" href={nav.previous.href}>
+                <span>Previous</span> {nav.previous.title}
+              </a>
+            )
+          }
+          {
+            nav.next ? (
+              <a rel="next" href={nav.next.href}>
+                <span>Next</span> {nav.next.title}
+              </a>
+            ) : (
+              <a href={url("/library/#tools")}>All tools</a>
+            )
+          }
+          {tool.related?.map((r) => <a href={url(r.href)}>{r.label}</a>)}
+        </nav>
+      </main>
+
+      <aside class="tl-stage" data-stage aria-label={tool.instrument.label}>
+        <div class="tl-bar">
+          <div class="tl-tabs" role="tablist" aria-label="Files">
+            {
+              files.map((f, i) => (
+                <button type="button" role="tab" class="tl-tab" id={`tab-${f.id}`} data-tab={f.id} aria-selected={i === 0 ? "true" : "false"} aria-controls={`pane-${f.id}`}>
+                  {f.label}
+                </button>
+              ))
+            }
+            {
+              panels.map((p) => (
+                <button type="button" role="tab" class="tl-tab" id={`tab-${p.id}`} data-tab={p.id} aria-selected="false" aria-controls={`pane-${p.id}`}>
+                  {p.label}
+                </button>
+              ))
+            }
+          </div>
+          <button type="button" class="tl-reset" data-reset disabled>Reset</button>
+        </div>
+
+        <div class="tl-desk">
+          {
+            files.map((f, i) => (
+              <div class="tl-file" id={`pane-${f.id}`} role="tabpanel" aria-labelledby={`tab-${f.id}`} data-file={f.id} hidden={i !== 0}>
+                <div class="tl-gutter" aria-hidden="true">
+                  <div class="tl-gutter-lines" data-gutter />
+                </div>
+                <div class="tl-code">
+                  <pre class="tl-paint" aria-hidden="true"><code data-paint /></pre>
+                  <textarea class="tl-input" data-input spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-label={f.label}>{first?.files[f.id] ?? ""}</textarea>
+                </div>
+              </div>
+            ))
+          }
+          {
+            panels.map((p) => (
+              <div class="tl-panel" id={`pane-${p.id}`} role="tabpanel" aria-labelledby={`tab-${p.id}`} data-panel={p.id} hidden />
+            ))
+          }
+        </div>
+
+        <div class="tl-output" data-output></div>
+      </aside>
+    </div>
+
+    <p class="visually-hidden" data-live aria-live="polite"></p>
+
+    <script type="application/json" id="tl-data" set:html={data} />
+    <script>
+      import "./client.ts";
+    </script>
+  </body>
+</html>

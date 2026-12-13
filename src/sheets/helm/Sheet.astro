@@ -1,0 +1,159 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import { COMMANDS, FUNCTIONS, GLOBALS, HELM4, LAYERS, LAYOUT, MERGES, OCI, REUSE, SET_FORMS, TEMPLATE } from "./data";
+import "./sheet.css";
+
+const PANES = [
+  { key: "defaults", label: "Default" },
+  { key: "override", label: "Override" },
+  { key: "result", label: "Result" },
+] as const;
+---
+
+<div class="hm-col hm-col-1">
+  <section aria-labelledby="hm-prec-title">
+    <h2 id="hm-prec-title" class="hm-title">Values precedence</h2>
+    <ol class="hm-stack">
+      {
+        LAYERS.map((layer, i) => (
+          <li style={`--depth: ${i};`}>
+            <span class="hm-stack-source">{layer.source}</span>
+            <span class="hm-stack-rule">{layer.rule}</span>
+          </li>
+        ))
+      }
+    </ol>
+    <p class="hm-note">{GLOBALS}</p>
+  </section>
+
+  <section aria-labelledby="hm-merge-title">
+    <h2 id="hm-merge-title" class="hm-title">How values merge</h2>
+    <div class="hm-merges">
+      {
+        MERGES.map((m) => (
+          <div class="hm-merge">
+            <h3>{m.title}</h3>
+            <div class="hm-panes">
+              {PANES.map((p) => (
+                <figure class="hm-pane" data-pane={p.key}>
+                  <figcaption>{p.label}</figcaption>
+                  <pre><code>{m[p.key]}</code></pre>
+                </figure>
+              ))}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+  </section>
+
+  <section aria-labelledby="hm-set-title">
+    <h2 id="hm-set-title" class="hm-title">--set forms</h2>
+    <dl class="hm-rows hm-rows-set">
+      {
+        SET_FORMS.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="hm-reuse-title">
+    <h2 id="hm-reuse-title" class="hm-title">Values on upgrade</h2>
+    <dl class="hm-rows hm-rows-stacked">
+      {
+        REUSE.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="hm-col hm-col-2">
+  <section aria-labelledby="hm-tpl-title">
+    <h2 id="hm-tpl-title" class="hm-title">Template forms</h2>
+    <div class="code-block">
+      <Code code={TEMPLATE} lang="yaml" theme="github-dark-dimmed" />
+      <CopyButton />
+    </div>
+    <dl class="hm-rows hm-rows-fn">
+      {
+        FUNCTIONS.map((f) => (
+          <div>
+            <dt>
+              <code>{f.term}</code>
+            </dt>
+            <dd>{f.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="hm-layout-title">
+    <h2 id="hm-layout-title" class="hm-title">Chart layout</h2>
+    <dl class="hm-rows hm-rows-fn hm-rows-flow">
+      {
+        LAYOUT.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="hm-col hm-col-3">
+  <section aria-labelledby="hm-cmd-title">
+    <h2 id="hm-cmd-title" class="hm-title">Release commands</h2>
+    <dl class="hm-rows hm-rows-stacked">
+      {
+        COMMANDS.map((c) => (
+          <div>
+            <dt>
+              <code>{c.term}</code>
+            </dt>
+            <dd>{c.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="hm-oci-title">
+    <h2 id="hm-oci-title" class="hm-title">OCI registries</h2>
+    <dl class="hm-rows hm-rows-stacked">
+      {
+        OCI.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="hm-v4-title">
+    <h2 id="hm-v4-title" class="hm-title">Changed in Helm 4</h2>
+    <ul class="hm-list">{HELM4.map((h) => <li>{h}</li>)}</ul>
+  </section>
+</div>

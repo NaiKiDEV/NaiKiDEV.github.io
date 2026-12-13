@@ -98,6 +98,19 @@ const { format, size = "large" } = Astro.props;
     )
   }
   {
+    format === "tool" && (
+      <g>
+        <rect x="4.5" y="3.5" width="47" height="33" rx="1.5" class="mark-paper" />
+        <path d="M4.5 9.5h47" class="mark-rail" />
+        <path d="M9 15h14M9 19.5h10M9 24h16M9 28.5h8" />
+        <path d="M29.5 9.5v27" class="mark-rail" />
+        <rect x="33.5" y="14.5" width="13" height="3" class="mark-fill" />
+        <rect x="33.5" y="19.5" width="13" height="3" />
+        <rect x="33.5" y="24.5" width="13" height="3" class="mark-fill" />
+      </g>
+    )
+  }
+  {
     format === "reading" && (
       <g>
         <rect x="8.5" y="4.5" width="39" height="31" rx="1.5" class="mark-paper" />

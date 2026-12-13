@@ -1,0 +1,123 @@
+---
+import CopyButton from "../../components/CopyButton.astro";
+import { COMMANDS, DOCKERFILE, IGNORE, KEYS, MOUNTS, PROMOTE, REFS, RULES } from "./data";
+import "./sheet.css";
+
+const source = DOCKERFILE.flatMap((b) => b.lines).join("\n") + "\n";
+const KEYWORD = /^(FROM|WORKDIR|COPY|RUN|USER|ENTRYPOINT)\b/;
+const split = (line: string): { kw: string; rest: string; comment: boolean } => {
+  if (line.startsWith("#")) return { kw: "", rest: line, comment: true };
+  const m = KEYWORD.exec(line);
+  return m ? { kw: m[0], rest: line.slice(m[0].length), comment: false } : { kw: "", rest: line, comment: false };
+};
+---
+
+<div class="dk-col dk-col-1">
+  <section class="dk-file" aria-labelledby="dk-file-title">
+    <h2 id="dk-file-title" class="dk-title">A multi-stage Dockerfile</h2>
+    <div class="dk-listing" data-source={source}>
+      <ol class="dk-blocks">
+        {
+          DOCKERFILE.map((block) => (
+            <li class:list={["dk-block", { "has-note": block.note, "is-gap": block.lines.join("") === "" }]}>
+              <pre class="dk-code"><code>{block.lines.map((line) => {
+                const part = split(line);
+                return <span class="dk-line">{part.comment ? <span class="dk-comment">{part.rest}</span> : <><span class="dk-kw">{part.kw}</span>{part.rest}</>}</span>;
+              })}</code></pre>
+              {block.note && <p class="dk-note">{block.note}</p>}
+            </li>
+          ))
+        }
+      </ol>
+      <CopyButton class="dk-copy" label="Copy Dockerfile" />
+    </div>
+  </section>
+
+  <section class="dk-mounts" aria-labelledby="dk-mounts-title">
+    <h2 id="dk-mounts-title" class="dk-title">RUN --mount</h2>
+    <dl class="dk-rows dk-rows-code">
+      {
+        MOUNTS.map((m) => (
+          <div>
+            <dt>
+              <code>{m.term}</code>
+            </dt>
+            <dd>{m.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="dk-col dk-col-2">
+  <section class="dk-keys" aria-labelledby="dk-keys-title">
+    <h2 id="dk-keys-title" class="dk-title">What each step's cache depends on</h2>
+    <dl class="dk-rows">
+      {
+        KEYS.map((k) => (
+          <div>
+            <dt>{k.term}</dt>
+            <dd>{k.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="dk-rules" aria-labelledby="dk-rules-title">
+    <h2 id="dk-rules-title" class="dk-title">Ordering and invalidation</h2>
+    <ul class="dk-list">{RULES.map((r) => <li>{r}</li>)}</ul>
+  </section>
+
+  <section class="dk-ignore" aria-labelledby="dk-ignore-title">
+    <h2 id="dk-ignore-title" class="dk-title">.dockerignore</h2>
+    <ul class="dk-list">{IGNORE.map((i) => <li>{i}</li>)}</ul>
+  </section>
+</div>
+
+<div class="dk-col dk-col-3">
+  <section class="dk-refs" aria-labelledby="dk-refs-title">
+    <h2 id="dk-refs-title" class="dk-title">Tags and digests</h2>
+    <dl class="dk-rows dk-rows-code">
+      {
+        REFS.map((r) => (
+          <div>
+            <dt>
+              <code>{r.term}</code>
+            </dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section class="dk-promote" aria-labelledby="dk-promote-title">
+    <h2 id="dk-promote-title" class="dk-title">Promoting an image</h2>
+    <ul class="dk-list">{PROMOTE.map((p) => <li>{p}</li>)}</ul>
+  </section>
+
+  <section class="dk-commands" aria-labelledby="dk-commands-title">
+    <h2 id="dk-commands-title" class="dk-title">Build and inspect</h2>
+    <dl class="dk-cmds">
+      {
+        COMMANDS.map((c) => (
+          <div>
+            <dt>
+              <code>{c.term}</code>
+            </dt>
+            <dd>{c.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<script>
+  import { bindCopy } from "../../lib/copy";
+  const listing = document.querySelector<HTMLElement>('[data-sheet="docker-images"] .dk-listing');
+  const button = listing?.querySelector<HTMLButtonElement>("[data-copy]");
+  if (listing && button) bindCopy(button, () => listing.dataset.source ?? "");
+</script>

@@ -1,0 +1,300 @@
+.dk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+  padding: 0.55rem 0 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dk-targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.9rem;
+  min-width: 0;
+}
+
+.dk-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.dk-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.dk-rows {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.2rem 0 0.4rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.dk-stage {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  height: 1.75rem;
+  padding-top: 0.45rem;
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 560;
+}
+
+.dk-stage[data-needed="false"] {
+  color: var(--muted);
+}
+
+.dk-stage-note {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.dk-row {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1.25fr) minmax(0, 1fr) 2.8rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  height: 1.6rem;
+  border-bottom: 1px solid rgb(42 46 51 / 0.7);
+  font-size: 0.78rem;
+  line-height: 1.6rem;
+  transition:
+    background-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.dk-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-state {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.dk-text {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+}
+
+.dk-why {
+  color: var(--muted);
+}
+
+.dk-time {
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dk-row[data-state="run"] .dk-state,
+.dk-row[data-state="run"] .dk-time {
+  color: var(--tl-run);
+}
+
+.dk-row[data-state="run"] .dk-why {
+  color: var(--text-soft);
+}
+
+.dk-row[data-state="cached"] .dk-state,
+.dk-row[data-state="shared"] .dk-state {
+  color: var(--tl-hit);
+}
+
+.dk-row:is([data-state="config"], [data-state="stage"]) .dk-state {
+  color: var(--muted);
+}
+
+.dk-row:is([data-state="config"], [data-state="stage"]) .dk-text {
+  color: var(--text-soft);
+}
+
+.dk-row:is([data-state="skip"], [data-state="blocked"]) {
+  opacity: 0.45;
+}
+
+.dk-row[data-state="error"] .dk-state,
+.dk-row[data-state="error"] .dk-why {
+  color: var(--tl-error);
+}
+
+.dk-rows.has-focus .dk-row:not(.is-focus) {
+  opacity: 0.38;
+}
+
+.dk-row.is-focus {
+  background: rgb(216 195 160 / 0.08);
+}
+
+.dk-foot dd[data-error="true"] {
+  color: var(--tl-error);
+}
+
+.dk-files {
+  padding: 0.3rem 0.1rem 0.6rem;
+}
+
+.dk-sub {
+  margin: 0.6rem 0 0.2rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.dk-file {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.2rem 5.2rem 4rem 4.6rem;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 1.75rem;
+  border-bottom: 1px solid rgb(42 46 51 / 0.7);
+  font-size: 0.75rem;
+}
+
+.dk-file > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dk-path {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.dk-size {
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dk-base .dk-size {
+  text-align: left;
+}
+
+.dk-in {
+  color: var(--text-soft);
+}
+
+.dk-file[data-ignored="true"] :is(.dk-path, .dk-in) {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(157 161 166 / 0.5);
+}
+
+.dk-changed {
+  color: var(--tl-run);
+}
+
+.dk-file.is-focus {
+  background: rgb(216 195 160 / 0.08);
+}
+
+.dk-base {
+  grid-template-columns: minmax(0, 1fr) 9.5rem 5.2rem 4rem 4.6rem;
+}
+
+@media (max-width: 1000px) {
+  .dk-head {
+    flex-wrap: nowrap;
+    padding: 0.35rem 0 0.3rem;
+  }
+
+  .dk-targets {
+    flex: 1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .dk-targets::-webkit-scrollbar {
+    display: none;
+  }
+
+  .dk-targets > * {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .dk-actions .tl-btn {
+    min-width: 0;
+    padding: 0.22rem 0.55rem;
+    font-size: 0.72rem;
+  }
+
+  .dk-row {
+    grid-template-columns: 3.9rem minmax(0, 1fr) 2.6rem;
+    grid-template-rows: 1.2rem 1.05rem;
+    row-gap: 0;
+    height: 2.4rem;
+    line-height: 1.2rem;
+  }
+
+  .dk-why {
+    grid-column: 2 / 4;
+    grid-row: 2;
+    font-size: 0.7rem;
+    line-height: 1.05rem;
+  }
+
+  .dk-time {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .dk-stage {
+    height: 1.5rem;
+    padding-top: 0.3rem;
+  }
+
+  .dk-file {
+    grid-template-columns: minmax(0, 1fr) 4.2rem 4.6rem;
+    grid-template-rows: auto auto;
+    row-gap: 0;
+    padding: 0.2rem 0;
+  }
+
+  .dk-file .dk-size {
+    display: none;
+  }
+
+  .dk-file .dk-in {
+    grid-column: 1;
+    grid-row: 2;
+    font-size: 0.7rem;
+  }
+
+  .dk-file .dk-changed {
+    grid-column: 2;
+    grid-row: 1 / 3;
+  }
+
+  .dk-file > :last-child {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+
+  .dk-base .dk-size {
+    display: block;
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .dk-base .dk-in {
+    display: none;
+  }
+}

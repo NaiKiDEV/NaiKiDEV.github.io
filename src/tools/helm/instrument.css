@@ -1,0 +1,238 @@
+.hm-head {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.55rem 0 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.hm-cmd {
+  display: block;
+  width: 100%;
+  height: 3.05rem;
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: rgb(var(--scrim) / 0.6);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.6;
+  resize: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  transition: border-color 160ms ease;
+}
+
+.hm-cmd:hover {
+  border-color: var(--line-strong);
+}
+
+.hm-cmd:focus-visible {
+  outline: none;
+  border-color: rgb(216 195 160 / 0.6);
+}
+
+.hm-views {
+  display: flex;
+  gap: 0.15rem 1.1rem;
+}
+
+.hm-body {
+  position: relative;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.2rem 0 0.5rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.hm-notices:empty {
+  display: none;
+}
+
+.hm-notices {
+  padding: 0.35rem 0 0.25rem;
+}
+
+.hm-error,
+.hm-warn {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hm-error {
+  color: var(--tl-error);
+}
+
+.hm-warn {
+  color: var(--tl-warn);
+}
+
+.hm-warn + .hm-error,
+.hm-warn + .hm-warn {
+  margin-top: 0.3rem;
+}
+
+.hm-rows[hidden],
+.hm-manifest[hidden] {
+  display: none;
+}
+
+.hm-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10.5rem 9.5rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  height: 1.6rem;
+  border-bottom: 1px solid rgb(42 46 51 / 0.7);
+  font-size: 0.75rem;
+  line-height: 1.6rem;
+  transition:
+    background-color 160ms ease,
+    opacity 160ms ease;
+}
+
+.hm-row > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hm-row > .hm-text {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  white-space: pre;
+}
+
+.hm-src {
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+}
+
+.hm-note {
+  color: var(--muted);
+}
+
+.hm-row[data-state="branch"] .hm-text {
+  color: var(--text-soft);
+}
+
+.hm-row[data-state="default"] .hm-src {
+  color: var(--muted);
+}
+
+.hm-row[data-state="over"] .hm-note {
+  color: var(--tl-warn);
+}
+
+.hm-row:is([data-state="removed"], [data-state="replaced"]) .hm-text {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-color: rgb(157 161 166 / 0.6);
+}
+
+.hm-row:is([data-state="removed"], [data-state="replaced"]) .hm-src {
+  color: var(--muted);
+}
+
+.hm-rows.has-focus .hm-row:not(.is-focus) {
+  opacity: 0.38;
+}
+
+.hm-row.is-focus {
+  background: rgb(216 195 160 / 0.08);
+}
+
+.hm-manifest {
+  margin: 0;
+  padding: 0.3rem 0 0.4rem;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 2;
+}
+
+.hm-manifest code {
+  display: block;
+  min-width: max-content;
+  font: inherit;
+}
+
+.hm-line {
+  display: block;
+  padding: 0 0.4rem;
+}
+
+.hm-line.is-problem {
+  background: rgb(232 122 107 / 0.14);
+  box-shadow: inset 0 -1px 0 rgb(232 122 107 / 0.5);
+}
+
+.hm-foot dd[data-error="true"] {
+  color: var(--tl-error);
+}
+
+@media (max-width: 1000px) {
+  .hm-head {
+    gap: 0.3rem;
+    padding: 0.35rem 0 0.3rem;
+  }
+
+  .hm-cmd {
+    height: 2.75rem;
+    font-size: 0.7rem;
+    line-height: 1.5;
+  }
+
+  .hm-row {
+    grid-template-columns: minmax(0, 1fr) 7.5rem;
+    grid-template-rows: 1.45rem;
+    row-gap: 0;
+    column-gap: 0.6rem;
+    height: 1.5rem;
+    line-height: 1.45rem;
+  }
+
+  .hm-row[data-note="true"] {
+    grid-template-rows: 1.35rem 1.1rem;
+    height: 2.5rem;
+  }
+
+  .hm-src {
+    font-size: 0.66rem;
+    text-align: right;
+  }
+
+  .hm-note {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    font-size: 0.68rem;
+    line-height: 1.1rem;
+    text-align: right;
+  }
+
+  .hm-row:not([data-note="true"]) .hm-note {
+    display: none;
+  }
+
+  .hm-manifest {
+    font-size: 0.7rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .hm-cmd {
+    font-size: 16px;
+    height: 3.4rem;
+  }
+}

@@ -7,10 +7,11 @@ import { READINGS } from "../reading";
 import { BLUEPRINTS } from "../blueprints";
 import { GUIDES, guideHref, seriesPages } from "../guides";
 import { SERIES } from "../guides/kit/series";
+import { TOOLS, toolHref } from "../tools";
 import { formatDate, getPatterns, getPosts } from "./content";
 import { url } from "./url";
 
-export type FormatId = "post" | "lesson" | "blueprint" | "guide" | "grow" | "system" | "tradeoff" | "reading" | "sheet";
+export type FormatId = "post" | "lesson" | "blueprint" | "guide" | "grow" | "system" | "tradeoff" | "tool" | "reading" | "sheet";
 
 export type FormatGroupId = "read" | "explore" | "reference";
 
@@ -36,6 +37,7 @@ export const FORMATS: readonly Format[] = [
   { id: "system", label: "System", plural: "Systems", group: "explore" },
   { id: "tradeoff", label: "Trade-off", plural: "Trade-offs", group: "explore" },
   { id: "grow", label: "Grown app", plural: "Grown apps", group: "explore" },
+  { id: "tool", label: "Tool", plural: "Tools", group: "explore" },
   { id: "sheet", label: "Sheet", plural: "Sheets", group: "reference" },
 ];
 
@@ -125,6 +127,15 @@ export async function getEntries(): Promise<Entry[]> {
       href: url(`/tradeoffs/${t.slug}/`),
       topics: t.topics,
       meta: `${t.options} options`,
+    })),
+    ...TOOLS.map((t) => ({
+      key: `tool:${t.slug}`,
+      format: "tool" as const,
+      title: t.title,
+      summary: t.summary,
+      href: toolHref(t.slug),
+      topics: t.topics,
+      meta: `${t.sections.length} sections`,
     })),
     ...READINGS.map((r) => ({
       key: `reading:${r.slug}`,
