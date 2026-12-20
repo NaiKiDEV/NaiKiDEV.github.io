@@ -28,6 +28,7 @@ export class ScheduleView {
   private readonly list: HTMLElement;
   private rows: Row[] = [];
   private planned: unknown = null;
+  private reserved = 0;
   private readonly commands: boolean;
   onPick: (name: string) => void = () => {};
 
@@ -42,6 +43,12 @@ export class ScheduleView {
     this.list.setAttribute("role", "group");
     this.list.setAttribute("aria-label", "Systems in frame order");
     root.append(head, this.list);
+  }
+
+  private reserve(): void {
+    this.list.style.minHeight = "";
+    this.reserved = Math.max(this.reserved, this.list.offsetHeight);
+    if (this.reserved > 0) this.list.style.minHeight = `${this.reserved}px`;
   }
 
   private build(runner: Runner): void {
@@ -99,7 +106,10 @@ export class ScheduleView {
 
   update(p: SchedulePaint): void {
     const runner = p.runner;
-    if (runner.plan !== this.planned) this.build(runner);
+    if (runner.plan !== this.planned) {
+      this.build(runner);
+      this.reserve();
+    }
     const lastIndex = runner.cursor === 0 ? runner.plan.steps.length - 1 : runner.cursor - 1;
     const showCurrent = !p.playing && runner.last !== null;
     const focus = p.focus ? runner.all.find((s) => s.name === p.focus) ?? null : null;

@@ -305,6 +305,21 @@ export function createEcsVisual(options: EcsOptions = {}): Visual<EcsPreset> {
     hover = null;
     hoverEntity = null;
     setPlaying(Boolean(preset.play) && !reduced);
+    reveal();
+  }
+
+  function reveal(): void {
+    const view = scroll.clientHeight;
+    if (!view) return;
+    if (scroll.scrollHeight <= view) {
+      scroll.scrollTop = 0;
+      return;
+    }
+    const range = storageView.focusRange(focusSystem === null);
+    const pad = 6;
+    if (!range) scroll.scrollTop = 0;
+    else if (range.selected) scroll.scrollTop = Math.max(0, range.bottom + pad - view);
+    else scroll.scrollTop = Math.max(0, Math.min(range.bottom + pad - view, range.top - pad));
   }
 
   play.addEventListener("click", () => setPlaying(!playing));

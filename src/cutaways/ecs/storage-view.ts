@@ -59,6 +59,7 @@ export class StorageView {
   private perLine = 100;
   private labelW = 66;
   private laneH = 8;
+  private last: StoragePaint | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -117,7 +118,34 @@ export class StorageView {
     return Math.ceil(y);
   }
 
+  focusRange(preferSelected: boolean): { top: number; bottom: number; selected: boolean } | null {
+    const p = this.last;
+    if (!p) return null;
+    const touches = p.touches;
+    const touched = (b: Block): boolean =>
+      touches !== null &&
+      ((b.table !== null && touches.tables.has(b.table.id)) ||
+        (b.set !== null && (touches.drivers.has(b.set.type.id) || (touches.cells.get(b.set.type.id)?.size ?? 0) > 0)));
+    const holds = (b: Block): boolean => {
+      const e = p.selected;
+      if (e === null) return false;
+      if (b.set) return b.set.position(e) >= 0;
+      if (b.table) for (let row = 0; row < b.table.length; row++) if (b.table.entities[row] === e) return true;
+      return false;
+    };
+    const held = this.blocks.filter(holds);
+    let picked = preferSelected && held.length ? held : this.blocks.filter(touched);
+    if (!picked.length) picked = held;
+    if (!picked.length) return null;
+    const bottomOf = (b: Block): number => {
+      const lane = b.lanes[b.lanes.length - 1];
+      return lane ? (lane.ys[lane.ys.length - 1] ?? b.top) + this.laneH : b.top + HEADER;
+    };
+    return { top: Math.min(...picked.map((b) => b.top)), bottom: Math.max(...picked.map(bottomOf)), selected: picked === held };
+  }
+
   draw(p: StoragePaint): void {
+    this.last = p;
     const width = this.canvas.parentElement?.clientWidth ?? 300;
     const height = this.layout(p.world, width);
     const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
