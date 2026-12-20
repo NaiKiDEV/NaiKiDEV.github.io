@@ -1,0 +1,16 @@
+---
+import type { GetStaticPaths } from "astro";
+import CutawayPage from "../../../cutaways/kit/CutawayPage.astro";
+import { CUTAWAYS } from "../../../cutaways";
+import type { Cutaway } from "../../../cutaways/kit/types";
+
+export const getStaticPaths = (() => CUTAWAYS.map((cutaway) => ({ params: { slug: cutaway.slug }, props: { cutaway } }))) satisfies GetStaticPaths;
+
+interface Props {
+  cutaway: Cutaway;
+}
+
+const { cutaway } = Astro.props;
+---
+
+<CutawayPage cutaway={cutaway} />

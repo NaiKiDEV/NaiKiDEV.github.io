@@ -93,4 +93,11 @@ export const SHEETS: readonly SheetEntry[] = [
     lede: "How to read a plan, how to change state through the configuration, and where state lives and how it is locked.",
     topics: ["delivery"],
   },
+  {
+    id: "entity-component-systems",
+    title: "Entity component systems",
+    summary: "The terms of an entity component system, archetype tables against sparse sets, query forms, the rules for structural changes and parallel systems, and how Bevy, Flecs, EnTT and Unity Entities store components and defer structural changes.",
+    lede: "An entity component system (ECS) keeps a world's state as plain data grouped by component type, and runs behaviour as systems over every entity whose components match a query.",
+    topics: ["games"],
+  },
 ];

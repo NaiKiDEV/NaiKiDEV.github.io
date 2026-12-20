@@ -1,0 +1,102 @@
+import type { Term } from "../types.ts";
+
+const terms: readonly Term[] = [
+  {
+    id: "domain-driven-design",
+    term: "Domain-driven design",
+    aka: ["DDD"],
+    text: "An approach, introduced by Eric Evans in 2003, that builds software around a model of the business domain, worked out with domain experts and expressed in a [[ubiquitous-language|ubiquitous language]]. Strategic patterns divide a large system into [[bounded-context|bounded contexts]]; tactical patterns, such as [[aggregate|aggregates]] and value objects, structure the model inside each.",
+    see: ["entity", "value-object", "context-map"],
+    pages: ["sheet:ddd-building-blocks", "blueprint:bounded-contexts", "blueprint:aggregates"],
+  },
+  {
+    id: "ubiquitous-language",
+    term: "Ubiquitous language",
+    text: "The vocabulary that developers and domain experts share for a domain and use both in conversation and in the code, so each term has one agreed meaning. It holds within one [[bounded-context|bounded context]]; another context may use the same word for something else.",
+    see: ["domain-driven-design", "context-map"],
+    pages: ["blueprint:bounded-contexts"],
+  },
+  {
+    id: "bounded-context",
+    term: "Bounded context",
+    text: "A part of a system inside which one domain model applies and each term of the [[ubiquitous-language|ubiquitous language]] has one meaning. It is the central pattern of strategic [[domain-driven-design|domain-driven design]]: each context models only what it needs and translates at its boundary when it exchanges data with another.",
+    see: ["context-map", "anti-corruption-layer", "microservices"],
+    pages: ["blueprint:bounded-contexts", "blueprint:context-map"],
+  },
+  {
+    id: "context-map",
+    term: "Context map",
+    text: "A diagram or document of the [[bounded-context|bounded contexts]] in a system and the relationships between them: which side depends on which, and where their models are translated. [[domain-driven-design|Domain-driven design]] names the usual patterns: partnership, shared kernel, customer-supplier, conformist, [[anti-corruption-layer|anti-corruption layer]], open host service, published language and separate ways.",
+    see: ["ubiquitous-language"],
+    pages: ["blueprint:context-map"],
+  },
+  {
+    id: "anti-corruption-layer",
+    term: "Anti-corruption layer",
+    aka: ["ACL"],
+    text: "A translation layer at the edge of a [[bounded-context|bounded context]] that converts between its model and the model of a system it depends on, keeping that system's terms and formats out. It is common in front of legacy systems and vendor APIs, whose changes then touch only the layer.",
+    see: ["context-map", "domain-driven-design"],
+    pages: ["blueprint:context-map", "blueprint:bounded-contexts"],
+  },
+  {
+    id: "entity",
+    term: "Entity",
+    text: "A domain object defined by an identity that persists while its attributes change, so two entities with equal attributes are still distinct. A [[value-object|value object]] has no identity and equals any other with the same values; in an [[entity-component-system|entity component system]], an entity is only an id that components attach to.",
+    see: ["aggregate", "repository"],
+    pages: ["sheet:ddd-building-blocks", "blueprint:aggregates", "blueprint:persisting-aggregates"],
+  },
+  {
+    id: "value-object",
+    term: "Value object",
+    text: "A domain object with no identity, defined only by its values and equal to any other with the same values, such as an amount with its currency or a date range. It is [[immutability|immutable]], so a change replaces the whole value, and it is commonly validated on creation so an invalid one can't exist.",
+    see: ["entity", "aggregate"],
+    pages: ["sheet:ddd-building-blocks", "blueprint:aggregates", "blueprint:persisting-aggregates"],
+  },
+  {
+    id: "aggregate",
+    term: "Aggregate",
+    aka: ["aggregate root"],
+    text: "A cluster of domain objects that is loaded and saved as one unit and changed from outside only through one [[entity|entity]], its root, which enforces the cluster's [[invariant|invariants]]. It is the consistency boundary: the usual guideline is to change one aggregate per [[transaction|transaction]], and rules that span aggregates hold eventually, often through domain events.",
+    see: ["domain-event", "repository", "optimistic-locking"],
+    pages: ["blueprint:aggregates", "blueprint:persisting-aggregates", "sheet:ddd-building-blocks"],
+  },
+  {
+    id: "invariant",
+    term: "Invariant",
+    text: "A condition that must hold in every state the rest of the system can observe, for example that an order's total equals the sum of its lines. In domain modelling, an [[aggregate|aggregate]] is drawn around the data an invariant reads, so the invariant can be checked on every change and holds at every commit.",
+    see: ["value-object", "transaction"],
+    pages: ["blueprint:aggregates"],
+  },
+  {
+    id: "domain-event",
+    term: "Domain event",
+    text: "A record of a business fact that has happened, named in the past tense, such as order placed or payment failed, and usually raised by the [[aggregate|aggregate]] whose state changed. Unlike a command, which asks for a change and may be rejected, it can't be refused, only reacted to.",
+    see: ["event-sourcing", "transactional-outbox", "publish-subscribe"],
+    pages: ["sheet:ddd-building-blocks", "blueprint:context-map", "blueprint:aggregates"],
+  },
+  {
+    id: "domain-service",
+    term: "Domain service",
+    text: "A stateless operation in the domain model for a business rule that belongs to no single entity or value object, usually because it needs facts from several [[aggregate|aggregates]]. Eric Evans distinguishes it from an [[application-service|application service]], which runs a use case and makes no business decisions, and from infrastructure services, which provide technical capabilities.",
+    see: ["entity", "domain-driven-design"],
+    pages: ["blueprint:domain-services", "sheet:ddd-building-blocks"],
+  },
+  {
+    id: "application-service",
+    term: "Application service",
+    aka: ["use case", "interactor"],
+    text: "The code that runs one use case: it loads [[aggregate|aggregates]] through [[repository|repositories]], calls the domain model to make the decisions, saves the result, owns the [[transaction|transaction]] and talks to other systems. It makes no business decisions, so a rule written once in the domain serves every use case that needs it.",
+    see: ["domain-service", "hexagonal-architecture"],
+    pages: ["blueprint:domain-services", "sheet:ddd-building-blocks", "lesson:layered-frontend"],
+  },
+  {
+    id: "repository",
+    term: "Repository",
+    aka: ["repository pattern"],
+    text: "An interface that presents stored domain objects as if they were an in-memory collection, hiding how and where they are persisted. In [[domain-driven-design|domain-driven design]] there is one per [[aggregate|aggregate]] root, which loads and saves the whole aggregate, with the interface declared in the domain and the implementation in infrastructure.",
+    see: ["optimistic-locking", "dependency-inversion", "application-service"],
+    pages: ["sheet:ddd-building-blocks", "blueprint:aggregates", "blueprint:persisting-aggregates"],
+  },
+];
+
+export default terms;

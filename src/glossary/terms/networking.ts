@@ -1,0 +1,97 @@
+import type { Term } from "../types.ts";
+
+const terms: readonly Term[] = [
+  {
+    id: "rest",
+    term: "REST",
+    full: "Representational State Transfer",
+    aka: ["RESTful", "REST API"],
+    text: "An architectural style, defined by Roy Fielding in 2000, in which clients exchange representations of resources named by URLs through a uniform interface, with stateless requests and cacheable responses. Most APIs called REST use resources and HTTP methods but leave out hypermedia, links in responses that tell a client what it can do next.",
+    see: ["idempotency", "etag", "api-gateway"],
+  },
+  {
+    id: "websocket",
+    term: "WebSocket",
+    aka: ["WebSockets"],
+    text: "A protocol, standardised in RFC 6455, for a long-lived connection on which client and server can both send messages at any time. It opens as an HTTP upgrade request, so every proxy on the path has to support it, and the browser API leaves reconnecting and resuming to the application.",
+    see: ["server-sent-events", "long-polling", "load-balancer"],
+    pages: ["tradeoff:live-updates"],
+  },
+  {
+    id: "server-sent-events",
+    term: "Server-sent events",
+    aka: ["SSE", "EventSource"],
+    text: "A web standard for a one-way stream from server to client: the server keeps one HTTP response of type `text/event-stream` open and writes each event into it as text. The browser's EventSource reconnects on its own and sends the last event id it saw in `Last-Event-ID`, so the server can resume from there.",
+    see: ["websocket", "long-polling"],
+    pages: ["tradeoff:live-updates"],
+  },
+  {
+    id: "long-polling",
+    term: "Long polling",
+    aka: ["polling", "short polling"],
+    text: "A way to deliver server changes over plain HTTP: the client sends a request, the server holds it until there is something new or a time limit passes, and the client asks again as soon as the answer arrives. Short polling instead asks on a timer and gets an immediate answer, changed or not.",
+    see: ["server-sent-events", "websocket", "webhook"],
+    pages: ["tradeoff:live-updates"],
+  },
+  {
+    id: "webhook",
+    term: "Webhook",
+    aka: ["HTTP callback"],
+    text: "An HTTP request, usually a POST, that a system sends to a URL another system registered with it, to report an event when it happens instead of waiting to be polled. Many senders retry failed deliveries, so a receiver can get the same event more than once and has to [[idempotency|handle it idempotently]].",
+    see: ["at-least-once", "long-polling", "publish-subscribe"],
+  },
+  {
+    id: "cors",
+    term: "CORS",
+    full: "Cross-Origin Resource Sharing",
+    text: "A browser mechanism that lets a server relax the [[same-origin-policy|same-origin policy]]: headers such as `Access-Control-Allow-Origin` name the origins whose scripts may read its responses, and a request a plain form couldn't make is preceded by a preflight `OPTIONS` check. Browsers enforce it, so it doesn't restrict other clients and is no substitute for [[authorization|authorization]].",
+    see: ["csrf", "content-security-policy"],
+  },
+  {
+    id: "tls",
+    term: "TLS",
+    full: "Transport Layer Security",
+    aka: ["SSL", "HTTPS", "SSL/TLS"],
+    text: "A protocol that secures a connection: the server, and optionally the client, proves its identity with a certificate from an authority the other side trusts, then all data is encrypted and protected against tampering. HTTPS is HTTP over TLS, and SSL, the name of its retired predecessors, is still used loosely to mean TLS.",
+    see: ["authentication", "load-balancer"],
+  },
+  {
+    id: "cdn",
+    term: "CDN",
+    full: "content delivery network",
+    aka: ["content distribution network"],
+    text: "A network of servers in many locations that cache content from an origin server and answer each user from a location near them, which shortens round trips and keeps most requests away from the origin. What edge servers may store, and for how long, is usually set by the origin's [[cache-control|Cache-Control]] headers.",
+    see: ["cache", "latency", "cache-invalidation"],
+    pages: ["system:photo-uploads"],
+  },
+  {
+    id: "load-balancer",
+    term: "Load balancer",
+    aka: ["reverse proxy"],
+    text: "A component that spreads incoming traffic across several instances of a service, skipping any that fail health checks, so the service can scale out and survive losing one. At layer 7 it is a reverse proxy routing on each HTTP request's contents; at layer 4 it routes connections by address and port alone.",
+    see: ["api-gateway", "tls", "cdn"],
+  },
+  {
+    id: "api-gateway",
+    term: "API gateway",
+    text: "A server that is the single entry point to a set of backend services: it routes each request to the right service and handles concerns every service would otherwise repeat, such as authentication and [[rate-limiting|rate limiting]]. A [[backend-for-frontend|backend for frontend]] is the variant with one gateway per kind of client.",
+    see: ["load-balancer", "microservices", "authentication"],
+  },
+  {
+    id: "presigned-url",
+    term: "Presigned URL",
+    aka: ["signed URL", "pre-signed URL", "SAS URL"],
+    text: "A link to one object in [[object-storage|object storage]], signed with the application's credentials and valid until an expiry time, that lets whoever holds it perform the operation it was signed for, such as an upload or a download. Clients can then transfer files directly, without the bytes passing through the application's servers.",
+    see: ["cdn", "authorization"],
+    pages: ["system:photo-uploads"],
+  },
+  {
+    id: "latency",
+    term: "Latency",
+    aka: ["tail latency", "p99"],
+    text: "The time an operation takes as seen by its caller, such as the delay from sending a request to receiving the response. It is usually reported as percentiles, since an average hides the slow requests: p99 is the time 99 percent of requests finish within, and the slowest ones beyond it are the tail.",
+    see: ["slo", "timeout", "cdn"],
+  },
+];
+
+export default terms;

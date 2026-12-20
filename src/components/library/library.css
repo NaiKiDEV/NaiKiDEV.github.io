@@ -42,6 +42,14 @@
   --f: var(--sand);
 }
 
+[data-format="cutaway"] {
+  --f: var(--cyan);
+}
+
+[data-format="glossary"] {
+  --f: var(--orchid);
+}
+
 .library {
   display: grid;
   grid-template-columns: 14.5rem minmax(0, 1fr);

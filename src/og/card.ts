@@ -28,6 +28,8 @@ const C = {
   lime: "#d3df8d",
   coral: "#f5a088",
   sand: "#d8c3a0",
+  cyan: "#4fd0ea",
+  orchid: "#d59cf0",
 };
 
 const FORMAT_COLOR: Record<FormatId, string> = {
@@ -41,6 +43,8 @@ const FORMAT_COLOR: Record<FormatId, string> = {
   system: C.blue,
   tradeoff: C.violet,
   tool: C.sand,
+  cutaway: C.cyan,
+  glossary: C.orchid,
 };
 
 const BIO = "Senior software engineer in Kaunas, Lithuania. Most of my time goes into deciding where the boundaries in a system should go.";

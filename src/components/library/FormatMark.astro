@@ -111,6 +111,23 @@ const { format, size = "large" } = Astro.props;
     )
   }
   {
+    format === "cutaway" && (
+      <g>
+        <path d="M30.5 3.5h21v33h-27" class="mark-rail" />
+        <path d="M4.5 3.5h26l-6 33h-20z" class="mark-paper" />
+        <circle cx="11" cy="11.5" r="1.8" class="mark-fill" />
+        <circle cx="18.5" cy="19" r="1.8" />
+        <circle cx="10.5" cy="27.5" r="1.8" class="mark-fill" />
+        <path d="M29.5 11.5h18M28 19h19.5M26.5 26.5h21" class="mark-rail" />
+        <rect x="33.5" y="9.5" width="4" height="4" class="mark-fill" />
+        <rect x="39.5" y="9.5" width="4" height="4" />
+        <rect x="32.5" y="17" width="4" height="4" />
+        <rect x="38.5" y="17" width="4" height="4" class="mark-fill" />
+        <rect x="31" y="24.5" width="4" height="4" class="mark-fill" />
+      </g>
+    )
+  }
+  {
     format === "reading" && (
       <g>
         <rect x="8.5" y="4.5" width="39" height="31" rx="1.5" class="mark-paper" />
@@ -128,6 +145,18 @@ const { format, size = "large" } = Astro.props;
         <path d="M15 12h9M15 16h9M15 20h9M15 24h9M15 28h9M28.5 12v20" />
         <path d="M32 12h9M32 16h6M32 20h9" />
         <rect x="31.5" y="24.5" width="9" height="7" class="mark-fill" />
+      </g>
+    )
+  }
+  {
+    format === "glossary" && (
+      <g>
+        <rect x="8.5" y="3.5" width="34" height="33" rx="1.5" class="mark-paper" />
+        <path d="M42.5 6.5h4v5h-4M42.5 20.5h4v5h-4M42.5 27.5h4v5h-4" class="mark-rail" />
+        <rect x="42.5" y="13.5" width="4" height="5" class="mark-fill" />
+        <path d="M13 9.5h7M13 13h24" />
+        <rect x="12.5" y="17.5" width="10" height="3" class="mark-fill" />
+        <path d="M13 24h22M13 29.5h6M13 33h18" />
       </g>
     )
   }

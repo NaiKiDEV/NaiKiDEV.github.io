@@ -1,0 +1,141 @@
+---
+import Reading from "../../layouts/Reading.astro";
+import FormatMark from "../../components/library/FormatMark.astro";
+import Ramp from "../../components/library/Ramp.astro";
+import { CATEGORIES, GLOSSARY, TERMS, LETTERS, findTerm, glossaryProblems, pieces } from "../../glossary";
+import { getEntries } from "../../lib/library";
+import { url } from "../../lib/url";
+import "../../components/library/library.css";
+import "../../glossary/glossary.css";
+
+const entries = await getEntries();
+const byKey = new Map(entries.map((e) => [e.key, e]));
+const problems = glossaryProblems();
+for (const t of TERMS) for (const key of t.pages ?? []) if (!byKey.has(key)) problems.push(`"${t.id}" lists unknown page "${key}"`);
+if (problems.length > 0) {
+  if (!import.meta.env.DEV) throw new Error(`Glossary:\n${problems.join("\n")}`);
+  console.warn(`Glossary:\n${problems.join("\n")}`);
+}
+const pages = (t: (typeof TERMS)[number]) => (t.pages ?? []).flatMap((key) => byKey.get(key) ?? []);
+const see = (t: (typeof TERMS)[number]) => (t.see ?? []).flatMap((id) => findTerm(id) ?? []);
+
+const titles = new Map(CATEGORIES.map((c) => [c.id, c.title]));
+const categories = CATEGORIES.map((c) => ({ ...c, count: TERMS.filter((t) => t.category === c.id).length })).filter((c) => c.count > 0);
+const groups = [...LETTERS, "#"].map((letter) => ({ letter, terms: TERMS.filter((t) => t.letter === letter) }));
+const present = groups.filter((g) => g.terms.length > 0);
+const anchor = (letter: string): string => `letter-${letter === "#" ? "other" : letter.toLowerCase()}`;
+const names = (t: (typeof TERMS)[number]): string => [t.term, t.full, ...(t.aka ?? [])].filter(Boolean).join("\n");
+---
+
+<Reading title={GLOSSARY.title} description={GLOSSARY.summary} current="library" pageClass="glossary-page">
+  <div class="glossary" data-format="glossary" data-glossary>
+    <header class="gl-head">
+      <a class="back" href={url("/library/")}>Library</a>
+      <h1>{GLOSSARY.title}</h1>
+      <p>{GLOSSARY.summary}</p>
+    </header>
+
+    <aside class="gl-rail" aria-label="Find a term">
+      <div class="gl-search">
+        <label class="visually-hidden" for="gl-q">Search terms</label>
+        <input id="gl-q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" enterkeyhint="search" data-gl-q />
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <p class="gl-count" aria-live="polite" data-gl-count>{TERMS.length} terms</p>
+
+      <div class="gl-cats" role="group" aria-label="Categories" data-gl-cats>
+        <button type="button" class="rail-item rail-topic gl-cat" data-cat="" aria-pressed="true">
+          <Ramp from="left" step={4} start={0.4} end={0.1} height={40} />
+          <span class="rail-label">All</span>
+          <span class="rail-count">{TERMS.length}</span>
+        </button>
+        {
+          categories.map((c) => (
+            <button type="button" class="rail-item rail-topic gl-cat" data-cat={c.id} aria-pressed="false">
+              <Ramp from="left" step={4} start={0.4} end={0.1} height={40} />
+              <span class="rail-label">{c.title}</span>
+              <span class="rail-count">{c.count}</span>
+            </button>
+          ))
+        }
+      </div>
+      <label class="visually-hidden" for="gl-cat-select">Category</label>
+      <select id="gl-cat-select" class="gl-cat-select" data-gl-select>
+        <option value="">All categories</option>
+        {categories.map((c) => <option value={c.id}>{c.title}</option>)}
+      </select>
+
+      <nav class="gl-letters" aria-label="Letters">
+        {groups.filter((g) => g.letter !== "#" || g.terms.length > 0).map((g) => (g.terms.length > 0 ? <a href={`#${anchor(g.letter)}`} data-gl-letter={g.letter}>{g.letter}</a> : <span aria-hidden="true">{g.letter}</span>))}
+      </nav>
+    </aside>
+
+    <div class="gl-list" data-gl-list>
+      {
+        present.map((g) => (
+          <>
+            <h2 class="gl-letter" id={anchor(g.letter)} data-letter={g.letter}>
+              {g.letter}
+            </h2>
+            {g.terms.map((t) => (
+              <article class="gl-term" id={t.id} data-cat={t.category} data-letter={g.letter} data-names={names(t)} aria-labelledby={`${t.id}-word`}>
+                <div class="gl-word">
+                  <h3 id={`${t.id}-word`}>
+                    <a href={`#${t.id}`} data-gl-word>
+                      {t.term}
+                    </a>
+                  </h3>
+                  {t.full && <p class="gl-full">{t.full}</p>}
+                  {t.aka && t.aka.length > 0 && <p class="gl-aka">{t.aka.join(", ")}</p>}
+                  <button type="button" class="gl-in" data-cat-link={t.category}>
+                    {titles.get(t.category)}
+                  </button>
+                </div>
+                <div class="gl-body">
+                  <p class="gl-def" data-gl-def>
+                    {pieces(t.text).map((p) =>
+                      p.kind === "link" ? (
+                        findTerm(p.id) ? <a href={`#${p.id}`}>{p.value}</a> : p.value
+                      ) : p.kind === "code" ? (
+                        <code>{p.value}</code>
+                      ) : (
+                        p.value
+                      ),
+                    )}
+                  </p>
+                  {see(t).length > 0 && (
+                    <p class="gl-see">
+                      <span>See also</span>
+                      {see(t).map((s) => (
+                        <a href={`#${s.id}`}>{s.term}</a>
+                      ))}
+                    </p>
+                  )}
+                  {pages(t).length > 0 && (
+                    <ul class="gl-pages">
+                      {pages(t).map((e) => (
+                        <li data-format={e.format}>
+                          <a href={e.href}>
+                            <FormatMark format={e.format} size="small" />
+                            <span>{e.title}</span>
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </article>
+            ))}
+          </>
+        ))
+      }
+      <p class="gl-empty" data-gl-empty hidden>No terms match.</p>
+    </div>
+  </div>
+</Reading>
+
+<script>
+  import { initGlossary } from "../../glossary/client";
+
+  initGlossary();
+</script>

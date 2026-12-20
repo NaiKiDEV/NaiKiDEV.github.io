@@ -1,0 +1,409 @@
+.sheet[data-sheet="entity-component-systems"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.sheet[data-sheet="entity-component-systems"] > .sheet-head,
+.ecs-engines {
+  grid-column: 1 / -1;
+}
+
+.sheet[data-sheet="entity-component-systems"] > .sheet-head p {
+  max-width: 78ch;
+}
+
+.sheet[data-sheet="entity-component-systems"] h2 {
+  font-size: 1.125rem;
+}
+
+.ecs-stack {
+  display: grid;
+  align-content: start;
+  gap: clamp(1.75rem, 3.5vw, 2.5rem);
+}
+
+.ecs-stack > section,
+.ecs-engines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  align-content: start;
+}
+
+.ecs-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ecs-list,
+.ecs-runin {
+  margin: 0;
+}
+
+.ecs-list div {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.ecs-queries div {
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+}
+
+.ecs-list dt,
+.ecs-runin dt {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.ecs-list dd,
+.ecs-runin dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.ecs-runin div {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.ecs-runin dt,
+.ecs-runin dd {
+  display: inline;
+}
+
+.ecs-runin dt {
+  margin-right: 0.35em;
+}
+
+.ecs-note {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.sheet[data-sheet="entity-component-systems"] table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.sheet[data-sheet="entity-component-systems"] th,
+.sheet[data-sheet="entity-component-systems"] td {
+  padding: 0.4rem 0.75rem 0.45rem 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.sheet[data-sheet="entity-component-systems"] th:last-child,
+.sheet[data-sheet="entity-component-systems"] td:last-child {
+  padding-right: 0;
+}
+
+.sheet[data-sheet="entity-component-systems"] thead th {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+
+.sheet[data-sheet="entity-component-systems"] tbody th {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.sheet[data-sheet="entity-component-systems"] td {
+  color: var(--text-soft);
+}
+
+.ecs-storage thead th:first-child,
+.ecs-storage tbody th {
+  width: 24%;
+}
+
+.ecs-conflicts thead th:nth-child(1) {
+  width: 31%;
+}
+
+.ecs-conflicts thead th:nth-child(2) {
+  width: 27%;
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-conflicts td:first-child,
+.sheet[data-sheet="entity-component-systems"] .ecs-conflicts td:nth-child(2) {
+  color: var(--ink);
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-together {
+  color: var(--ok);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-together[data-together="no"] {
+  color: var(--error);
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-together[data-together="depends"] {
+  color: var(--accent);
+}
+
+.ecs-together .ecs-note {
+  font-family: var(--sans);
+}
+
+.ecs-notes {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ecs-notes li {
+  position: relative;
+  padding-left: 0.85rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.ecs-notes li::before {
+  position: absolute;
+  top: 0.68em;
+  left: 0;
+  width: 0.4rem;
+  border-top: 1px solid var(--line-strong);
+  content: "";
+}
+
+.ecs-fit-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.ecs-fit h3 {
+  margin: 0 0 0.35rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ecs-engines thead th:first-child,
+.ecs-engines tbody th {
+  width: 9rem;
+}
+
+.ecs-engines thead th[data-aspect="id"] {
+  width: 15%;
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-engines thead th {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sheet[data-sheet="entity-component-systems"] .ecs-engines tbody th {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.ecs-version {
+  display: block;
+  color: var(--ink-soft);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 400;
+}
+
+@media screen and (max-width: 900px) {
+  .sheet[data-sheet="entity-component-systems"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .ecs-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+
+  .ecs-fit-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ecs-storage table,
+  .ecs-storage tbody,
+  .ecs-storage tr,
+  .ecs-engines table,
+  .ecs-engines tbody,
+  .ecs-engines tr {
+    display: block;
+  }
+
+  .ecs-storage thead,
+  .ecs-engines thead {
+    display: none;
+  }
+
+  .ecs-storage tr,
+  .ecs-engines tr {
+    padding: 0.5rem 0 0.2rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .sheet[data-sheet="entity-component-systems"] .ecs-storage tbody th,
+  .sheet[data-sheet="entity-component-systems"] .ecs-storage td,
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines tbody th,
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines td {
+    display: block;
+    width: auto;
+    padding: 0.3rem 0;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] .ecs-storage tbody th,
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines tbody th {
+    border: 0;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] .ecs-storage td:last-child,
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines td:last-child {
+    border-bottom: 0;
+  }
+
+  .ecs-storage td::before,
+  .ecs-engines td::before {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    content: attr(data-label);
+  }
+
+  .ecs-version {
+    display: inline;
+    margin-left: 0.35rem;
+  }
+}
+
+@media print {
+  .sheet[data-sheet="entity-component-systems"] {
+    grid-template-columns: minmax(0, 0.98fr) minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1.12fr);
+    gap: 3mm 4.5mm;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] > .sheet-head {
+    padding-bottom: 2mm;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] > .sheet-head p {
+    max-width: none;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] h2 {
+    font-size: 8.5pt;
+  }
+
+  .ecs-stack {
+    gap: 3mm;
+  }
+
+  .ecs-stack > section,
+  .ecs-engines {
+    gap: 1mm;
+  }
+
+  .ecs-title {
+    padding-bottom: 0.9mm;
+  }
+
+  .ecs-list div,
+  .ecs-runin div,
+  .ecs-notes li,
+  .sheet[data-sheet="entity-component-systems"] th,
+  .sheet[data-sheet="entity-component-systems"] td,
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines tbody th {
+    font-size: 6.5pt;
+    line-height: 1.26;
+  }
+
+  .ecs-note,
+  .ecs-version,
+  .sheet[data-sheet="entity-component-systems"] thead th,
+  .sheet[data-sheet="entity-component-systems"] .ecs-together {
+    font-size: 6pt;
+    line-height: 1.26;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] .ecs-engines thead th {
+    font-size: 6.8pt;
+  }
+
+  .ecs-list div {
+    grid-template-columns: 15mm minmax(0, 1fr);
+    gap: 1.2mm;
+    padding: 0.45mm 0;
+  }
+
+  .ecs-queries div {
+    grid-template-columns: 10mm minmax(0, 1fr);
+  }
+
+  .ecs-runin div {
+    padding: 0.45mm 0;
+  }
+
+  .ecs-note {
+    margin-top: 0.2mm;
+  }
+
+  .sheet[data-sheet="entity-component-systems"] th,
+  .sheet[data-sheet="entity-component-systems"] td {
+    padding: 0.45mm 1.5mm 0.45mm 0;
+  }
+
+  .ecs-notes {
+    gap: 0.6mm;
+    margin-top: 0.4mm;
+  }
+
+  .ecs-notes li {
+    padding-left: 2.2mm;
+  }
+
+  .ecs-notes li::before {
+    width: 1.1mm;
+  }
+
+  .ecs-fit-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.2mm;
+  }
+
+  .ecs-fit h3 {
+    margin-bottom: 0.4mm;
+    font-size: 7pt;
+  }
+
+  .ecs-engines thead th:first-child,
+  .ecs-engines tbody th {
+    width: 19mm;
+  }
+
+  .ecs-engines thead th[data-aspect="id"] {
+    width: 13%;
+  }
+}

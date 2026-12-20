@@ -1,0 +1,109 @@
+---
+import { Code } from "astro:components";
+import SceneHead from "../../components/scene/SceneHead.astro";
+import SceneHeader from "../../components/scene/SceneHeader.astro";
+import Board from "../../components/Board.astro";
+import CopyButton from "../../components/CopyButton.astro";
+import Prose from "./Prose.astro";
+import { url } from "../../lib/url";
+import { cutawayNav } from "../index";
+import { CUTAWAY_FORMAT } from "./format";
+import type { Cutaway } from "./types";
+import "./cutaway.css";
+
+interface Props {
+  cutaway: Cutaway;
+}
+
+const { cutaway } = Astro.props;
+const nav = cutawayNav(cutaway);
+const listed = nav.series && nav.series.pages.length > 1 ? nav.series : null;
+const data = JSON.stringify({
+  slug: cutaway.slug,
+  sections: cutaway.sections.map(({ id, preset, focus }) => ({ id, preset, focus })),
+});
+---
+
+<!doctype html>
+<html lang="en" class="cw-root">
+  <head>
+    <SceneHead title={cutaway.title} description={cutaway.summary} type="article" />
+  </head>
+  <body>
+    <Board />
+    <SceneHeader current="library" />
+
+    <div class="cw" data-cutaway>
+      <main class="cw-text">
+        <header class="cw-hero">
+          <h1>{cutaway.title}</h1>
+          <p class="cw-lede">{cutaway.summary}</p>
+          <Prose paragraphs={cutaway.intro} />
+        </header>
+
+        {
+          cutaway.sections.map((s, i) => (
+            <section class="cw-step" id={s.id} data-section={i} aria-labelledby={`${s.id}-title`}>
+              <h2 id={`${s.id}-title`}>{s.title}</h2>
+              <Prose paragraphs={s.body} />
+              {s.snippet && (
+                <div class="code-block cw-code-block">
+                  <Code code={s.snippet.code.trimEnd()} lang={s.snippet.lang as "ts"} theme="github-dark-dimmed" />
+                  <CopyButton />
+                </div>
+              )}
+            </section>
+          ))
+        }
+
+        <nav class="cw-end" aria-label="Previous and next">
+          {
+            nav.previous && (
+              <a rel="prev" href={nav.previous.href}>
+                <span>Previous</span> {nav.previous.title}
+              </a>
+            )
+          }
+          {
+            nav.next ? (
+              <a rel="next" href={nav.next.href}>
+                <span>Next</span> {nav.next.title}
+              </a>
+            ) : (
+              <a href={url(`/library/#${CUTAWAY_FORMAT.path}`)}>All {CUTAWAY_FORMAT.plural.toLowerCase()}</a>
+            )
+          }
+          {cutaway.related?.map((r) => <a href={url(r.href)}>{r.label}</a>)}
+        </nav>
+
+        {
+          listed && (
+            <nav class="cw-series" aria-label={`${listed.title} series`}>
+              <p>{listed.title}</p>
+              <ol>
+                {listed.pages.map((p) => (
+                  <li>
+                    <a href={p.href} aria-current={p.current ? "page" : undefined}>
+                      {p.title}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </nav>
+          )
+        }
+      </main>
+
+      <aside class="cw-stage" data-stage aria-label={cutaway.visual.label}>
+        <div class="cw-visual" data-visual></div>
+      </aside>
+    </div>
+
+    <p class="visually-hidden" data-live aria-live="polite"></p>
+
+    <script type="application/json" id="cw-data" set:html={data} />
+    <script>
+      import "./client.ts";
+    </script>
+  </body>
+</html>

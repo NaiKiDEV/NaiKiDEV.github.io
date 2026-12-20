@@ -66,6 +66,9 @@ const KNOWN = new Set([
   "sheet:docker-images",
   "sheet:helm",
   "sheet:terraform",
+  "glossary:terms",
+  "cutaway:entities-components-systems",
+  "sheet:entity-component-systems",
 ]);
 const known = KNOWN.has(entry);
 ---
@@ -853,6 +856,65 @@ const known = KNOWN.has(entry);
                 <rect class="p-paper p-faint" x={x + 3} y="53.5" width="17" height="10" rx="1" />
               </>
             ))}
+          </g>
+        )}
+        {entry === "glossary:terms" && (
+          <g>
+            <rect class="p-paper p-f" x="8.5" y="6.5" width="46" height="10" rx="2" />
+            <path class="p-f" d="M13 11.5h11" />
+            <path class="p-line p-faint" d="M8 24.5h104M8 42.5h104M8 60.5h104" />
+            <path class="p-ink-line p-thick" d="M10 31h15M10 67h11" />
+            <path class="p-line" d="M42 31h64M42 36h46M42 67h58M42 72h34" />
+            <rect class="p-wash p-f" x="4.5" y="43.5" width="111" height="16" rx="1" />
+            <path class="p-f p-thick" d="M10 49h21" />
+            <path class="p-ink-line" d="M42 49h60M42 54h40" />
+          </g>
+        )}
+        {entry === "cutaway:entities-components-systems" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="44" height="59" rx="1.5" />
+            {[[18, 18], [42, 16], [20, 42], [44, 54], [16, 60], [36, 30]].map(([x, y]) => (
+              <circle class="p-line" cx={x} cy={y} r="2.5" />
+            ))}
+            <circle class="p-f" cx="31" cy="49" r="2.5" />
+            <circle class="p-f p-faint" cx="31" cy="49" r="5.5" />
+            {[[24, 23], [27, 26], [29, 21], [45, 38], [42, 41], [47, 43]].map(([x, y]) => (
+              <circle class="p-dot-amber" cx={x} cy={y} r="1" />
+            ))}
+            {[0, 1, 2].map((t) => (
+              <>
+                <path class="p-ink-line" d={`M61 ${11 + t * 21}h${[14, 24, 30][t]}`} />
+                {[0, 1, 2].map((r) => (
+                  <rect
+                    class={t === 1 && r === 1 ? "p-bar" : "p-paper p-faint"}
+                    x="61.5"
+                    y={15.5 + t * 21 + r * 4.5}
+                    width={[18, 12, 50][t]}
+                    height="2.5"
+                    rx="0.5"
+                  />
+                ))}
+              </>
+            ))}
+          </g>
+        )}
+        {entry === "sheet:entity-component-systems" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <>
+                <path class="p-f" d={`M9 ${13 + i * 9}h9`} />
+                <path class="p-line p-faint" d={`M22 ${13 + i * 9}h${[22, 16, 26, 12, 20, 18][i]}`} />
+              </>
+            ))}
+            <path class="p-line p-faint" d="M55 8v62" />
+            <path class="p-ink-line" d="M62 13h18M90 13h16" />
+            {[0, 1, 2, 3].map((r) => (
+              <>
+                <rect class="p-paper" x="62.5" y={20.5 + r * 6} width="20" height="3" rx="0.5" />
+                <rect class="p-paper p-faint" x={90.5 + (r % 2) * 6} y={20.5 + r * 6} width={[8, 12, 6, 14][r]} height="3" rx="0.5" />
+              </>
+            ))}
+            <path class="p-line p-faint" d="M62 50h44M62 56h36M62 62h40" />
           </g>
         )}
       </svg>

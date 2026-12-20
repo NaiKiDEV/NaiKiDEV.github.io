@@ -8,10 +8,13 @@ import { BLUEPRINTS } from "../blueprints";
 import { GUIDES, guideHref, seriesPages } from "../guides";
 import { SERIES } from "../guides/kit/series";
 import { TOOLS, toolHref } from "../tools";
+import { CUTAWAYS, cutawayHref, cutawayMeta } from "../cutaways";
+import { CUTAWAY_FORMAT } from "../cutaways/kit/format";
+import { GLOSSARY, TERMS } from "../glossary";
 import { formatDate, getPatterns, getPosts } from "./content";
 import { url } from "./url";
 
-export type FormatId = "post" | "lesson" | "blueprint" | "guide" | "grow" | "system" | "tradeoff" | "tool" | "reading" | "sheet";
+export type FormatId = "post" | "lesson" | "blueprint" | "guide" | "grow" | "system" | "tradeoff" | "tool" | "cutaway" | "reading" | "sheet" | "glossary";
 
 export type FormatGroupId = "read" | "explore" | "reference";
 
@@ -38,7 +41,9 @@ export const FORMATS: readonly Format[] = [
   { id: "tradeoff", label: "Trade-off", plural: "Trade-offs", group: "explore" },
   { id: "grow", label: "Grown app", plural: "Grown apps", group: "explore" },
   { id: "tool", label: "Tool", plural: "Tools", group: "explore" },
+  { id: "cutaway", label: CUTAWAY_FORMAT.label, plural: CUTAWAY_FORMAT.plural, group: "explore" },
   { id: "sheet", label: "Sheet", plural: "Sheets", group: "reference" },
+  { id: "glossary", label: "Glossary", plural: "Glossary", group: "reference" },
 ];
 
 export interface Entry {
@@ -137,6 +142,15 @@ export async function getEntries(): Promise<Entry[]> {
       topics: t.topics,
       meta: `${t.sections.length} sections`,
     })),
+    ...CUTAWAYS.map((c) => ({
+      key: `cutaway:${c.slug}`,
+      format: "cutaway" as const,
+      title: c.title,
+      summary: c.summary,
+      href: cutawayHref(c.slug),
+      topics: c.topics,
+      meta: cutawayMeta(c),
+    })),
     ...READINGS.map((r) => ({
       key: `reading:${r.slug}`,
       format: "reading" as const,
@@ -155,6 +169,15 @@ export async function getEntries(): Promise<Entry[]> {
       topics: s.topics,
       meta: "One page",
     })),
+    {
+      key: "glossary:terms",
+      format: "glossary" as const,
+      title: GLOSSARY.title,
+      summary: GLOSSARY.summary,
+      href: url("/glossary/"),
+      topics: [],
+      meta: `${TERMS.length} terms`,
+    },
   ];
 }
 

@@ -1,0 +1,173 @@
+---
+import { ASPECTS, CONFLICTS, COSTS, ENGINES, FITS, HYBRIDS, QUERY_FORMS, SCHEDULING, STORAGE, STRUCTURAL, TERMS, TOGETHER_LABEL } from "./data";
+import "./sheet.css";
+
+const pieces = (text: string) => text.split("`").map((t, i) => ({ text: t, code: i % 2 === 1 }));
+---
+
+<div class="ecs-stack">
+  <section aria-labelledby="ecs-terms-title">
+    <h2 id="ecs-terms-title" class="ecs-title">Terms</h2>
+    <dl class="ecs-list ecs-terms">
+      {
+        TERMS.map((t) => (
+          <div>
+            <dt>{t.name}</dt>
+            <dd>{t.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="ecs-stack">
+  <section class="ecs-storage" aria-labelledby="ecs-storage-title">
+    <h2 id="ecs-storage-title" class="ecs-title">Archetype tables and sparse sets</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col"><span class="visually-hidden">Aspect</span></th>
+          <th scope="col">Archetype tables</th>
+          <th scope="col">Sparse sets</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          STORAGE.map((r) => (
+            <tr>
+              <th scope="row">{r.aspect}</th>
+              <td data-label="Archetype tables">{r.tables}</td>
+              <td data-label="Sparse sets">{r.sets}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+
+  <section aria-labelledby="ecs-hybrids-title">
+    <h2 id="ecs-hybrids-title" class="ecs-title">Hybrid storage</h2>
+    <dl class="ecs-runin">
+      {
+        HYBRIDS.map((h) => (
+          <div>
+            <dt>{h.name}</dt>
+            <dd>{h.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="ecs-stack">
+  <section aria-labelledby="ecs-queries-title">
+    <h2 id="ecs-queries-title" class="ecs-title">Query forms</h2>
+    <dl class="ecs-list ecs-queries">
+      {
+        QUERY_FORMS.map((q) => (
+          <div>
+            <dt>{q.form}</dt>
+            <dd>
+              {q.matches}
+              {q.note && <span class="ecs-note">{q.note}</span>}
+            </dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="ecs-structural-title">
+    <h2 id="ecs-structural-title" class="ecs-title">Structural changes during iteration</h2>
+    <dl class="ecs-runin">
+      {
+        STRUCTURAL.map((r) => (
+          <div>
+            <dt>{r.rule}</dt>
+            <dd>{r.reason}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+</div>
+
+<div class="ecs-stack">
+  <section class="ecs-conflicts" aria-labelledby="ecs-conflicts-title">
+    <h2 id="ecs-conflicts-title" class="ecs-title">Conflicts between systems</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">One system</th>
+          <th scope="col">Other system</th>
+          <th scope="col">Same time</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          CONFLICTS.map((c) => (
+            <tr>
+              <td>{c.first}</td>
+              <td>{c.second}</td>
+              <td class="ecs-together" data-together={c.together}>
+                {TOGETHER_LABEL[c.together]}
+                {c.note && <span class="ecs-note">{c.note}</span>}
+              </td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <ul class="ecs-notes">
+      {SCHEDULING.map((s) => <li>{s}</li>)}
+    </ul>
+  </section>
+
+  <section class="ecs-fit" aria-labelledby="ecs-fit-title">
+    <h2 id="ecs-fit-title" class="ecs-title">When ECS fits and what it costs</h2>
+    <div class="ecs-fit-cols">
+      <div>
+        <h3>Fits</h3>
+        <ul class="ecs-notes">
+          {FITS.map((f) => <li>{f}</li>)}
+        </ul>
+      </div>
+      <div>
+        <h3>Costs</h3>
+        <ul class="ecs-notes">
+          {COSTS.map((c) => <li>{c}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+</div>
+
+<section class="ecs-engines" aria-labelledby="ecs-engines-title">
+  <h2 id="ecs-engines-title" class="ecs-title">Bevy, Flecs, EnTT and Unity Entities</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col"><span class="visually-hidden">Implementation</span></th>
+        {ASPECTS.map((a) => <th scope="col" data-aspect={a.id}>{a.label}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        ENGINES.map((e) => (
+          <tr>
+            <th scope="row">
+              {e.name} <span class="ecs-version">{e.version}</span>
+            </th>
+            {ASPECTS.map((a) => (
+              <td data-label={a.label}>
+                {pieces(e.cells[a.id]).map((p) => (p.code ? <code>{p.text}</code> : p.text))}
+              </td>
+            ))}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</section>

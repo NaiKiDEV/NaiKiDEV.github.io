@@ -1,0 +1,96 @@
+import type { Term } from "../types.ts";
+
+const terms: readonly Term[] = [
+  {
+    id: "spa",
+    term: "Single-page application",
+    aka: ["SPA"],
+    text: "A web application that loads one HTML document and then renders every view in the browser, fetching data with JavaScript and updating the URL through the History API instead of requesting a new page. Without [[ssr|server-side rendering]], the first view appears only after the script has downloaded and run.",
+    see: ["hydration", "bundler", "progressive-enhancement"],
+  },
+  {
+    id: "ssr",
+    term: "Server-side rendering",
+    aka: ["SSR", "static site generation", "SSG", "prerendering"],
+    text: "Rendering a page's HTML on the server for each request, so the browser shows content before any JavaScript runs; a page built with a client framework is then [[hydration|hydrated]] to become interactive. Static site generation renders the HTML once at build time instead, for pages that are the same for every visitor.",
+    see: ["spa", "progressive-enhancement", "cdn"],
+  },
+  {
+    id: "hydration",
+    term: "Hydration",
+    aka: ["rehydration"],
+    text: "The step in which client-side JavaScript takes over HTML [[ssr|rendered on the server]] or at build time: the framework runs the components again, matches their output to the existing markup and attaches event handlers. Until it finishes, the page is visible but its scripted controls don't respond.",
+    see: ["spa", "progressive-enhancement"],
+  },
+  {
+    id: "derived-state",
+    term: "Derived state",
+    aka: ["computed state"],
+    text: "A value that can be computed from other state, such as a total from a list of line items. Computing it on read, memoised when expensive, keeps it in step with its source; stored as separate state, it has to be updated by every write that changes the source.",
+    see: ["pure-function", "cache-invalidation", "immutability"],
+    pages: ["sheet:state-homes"],
+  },
+  {
+    id: "optimistic-update",
+    term: "Optimistic update",
+    aka: ["optimistic UI"],
+    text: "Showing the result of a change in the interface before the server has confirmed it, on the assumption that the request will succeed. The client keeps the previous state to roll back to if the request fails, and replaces its guess with the server's data once the response arrives.",
+    see: ["optimistic-locking", "idempotency"],
+  },
+  {
+    id: "design-token",
+    term: "Design token",
+    aka: ["semantic token", "primitive token"],
+    text: "A design decision such as a colour or a spacing step, stored as data with a name, a value and a type, then built into CSS, native resources and design tool variables. Semantic tokens name a role and point to primitive tokens holding raw values, so a theme changes what the roles point to.",
+    see: ["design-system"],
+    pages: ["guide:design-tokens", "guide:design-systems"],
+  },
+  {
+    id: "design-system",
+    term: "Design system",
+    aka: ["component library", "design kit"],
+    text: "The set of decisions an organisation's interfaces are built from: foundations such as colour and type, [[design-token|design tokens]], component specifications, patterns and content rules, with their documentation and a process for changing them. The name is also used for its implementations, a component library in code and a design kit in a design tool.",
+    see: ["accessibility"],
+    pages: ["guide:design-systems", "guide:running-a-design-system", "sheet:design-system-checklist"],
+  },
+  {
+    id: "accessibility",
+    term: "Accessibility",
+    aka: ["a11y", "WCAG"],
+    text: "The degree to which people with disabilities can use an interface, including people who rely on a screen reader, keyboard navigation, magnification or captions. On the web the usual standard is WCAG, which sets testable success criteria at levels A, AA and AAA; regulations usually require AA.",
+    see: ["design-system", "progressive-enhancement"],
+    pages: ["guide:components", "guide:foundations"],
+  },
+  {
+    id: "progressive-enhancement",
+    term: "Progressive enhancement",
+    aka: ["graceful degradation"],
+    text: "Building a page so its content and core actions, such as links and forms that submit to the server, work with HTML alone, then adding CSS and JavaScript as layers that improve it where they load. Graceful degradation works the other way, starting from the full experience and adding fallbacks.",
+    see: ["ssr", "accessibility", "spa"],
+  },
+  {
+    id: "bundler",
+    term: "Bundler",
+    aka: ["module bundler", "tree shaking", "code splitting"],
+    text: "A build tool that follows imports from an entry file and combines the modules it reaches into a few files for the browser, transforming TypeScript, JSX or CSS on the way. Tree shaking leaves out exports nothing imports, and code splitting puts modules loaded by a dynamic `import()` into separate files fetched when needed.",
+    see: ["module-federation", "import-map", "spa"],
+  },
+  {
+    id: "module-federation",
+    term: "Module Federation",
+    aka: ["federated modules"],
+    text: "A bundler feature that lets separately built and deployed applications load each other's modules at run time, introduced in webpack 5 and continued as Module Federation 2.0, which also supports Rspack and Vite. Shared libraries go through a share scope, so builds whose version ranges are compatible share a single copy.",
+    see: ["microfrontends", "import-map", "semantic-versioning"],
+    pages: ["blueprint:microfrontend-dependencies", "blueprint:microfrontend-composition"],
+  },
+  {
+    id: "import-map",
+    term: "Import map",
+    aka: ["importmap"],
+    text: "A JSON block in a page that tells the browser which URL a bare module specifier such as `react` resolves to, so ES modules can import packages by name without a bundler. Every module importing that name gets the same URL, and the browser evaluates each URL once, so all of them share one instance.",
+    see: ["module-federation", "bundler", "microfrontends"],
+    pages: ["blueprint:microfrontend-dependencies"],
+  },
+];
+
+export default terms;
