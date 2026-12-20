@@ -13,6 +13,7 @@ const PAGE_PATHS: Record<string, (slug: string) => string[]> = {
   blueprint: (s) => [`src/blueprints/${s}/blueprint.ts`],
   guide: (s) => [`src/guides/${s}/guide.ts`],
   tool: (s) => [`src/tools/${s}/tool.ts`],
+  cutaway: (s) => [`src/cutaways/${s}/cutaway.ts`],
   system: (s) => [`src/systems/${s}/index.ts`],
   tradeoff: (s) => [`src/tradeoffs/${s}`],
   reading: (s) => [`src/reading/${s}`],
