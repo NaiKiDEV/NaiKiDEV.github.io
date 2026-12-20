@@ -69,6 +69,9 @@ const KNOWN = new Set([
   "glossary:terms",
   "cutaway:entities-components-systems",
   "sheet:entity-component-systems",
+  "cutaway:ecs-storage",
+  "cutaway:ecs-queries-and-command-buffers",
+  "cutaway:scheduling-ecs-systems",
 ]);
 const known = KNOWN.has(entry);
 ---
@@ -896,6 +899,65 @@ const known = KNOWN.has(entry);
                 ))}
               </>
             ))}
+          </g>
+        )}
+        {entry === "cutaway:ecs-storage" && (
+          <g>
+            <path class="p-ink-line" d="M9 10h18M9 41h24" />
+            {[0, 1, 2].map((r) => (
+              <rect class="p-paper p-faint" x="9.5" y={14.5 + r * 5} width="38" height="3" rx="0.5" />
+            ))}
+            <rect class="p-bar" x="41.5" y="13.5" width="4" height="15" rx="0.5" />
+            {[0, 1, 2, 3].map((r) => (
+              <rect class="p-paper p-faint" x="9.5" y={45.5 + r * 5} width="24" height="3" rx="0.5" />
+            ))}
+            <rect class="p-bar" x="33.5" y="44.5" width="4" height="20" rx="0.5" />
+            <path class="p-f p-dash" d="M45.5 29c0 8-6 9-8 15" />
+            <path class="p-line p-faint" d="M58 8v62" />
+            {[0, 1, 2].map((s) => (
+              <>
+                <path class="p-line p-faint" d={`M66 ${12 + s * 21}h46`} />
+                <path class="p-line" d={[`M70 10v4M79 10v4M94 10v4M103 10v4`, `M73 31v4M88 31v4M97 31v4`, `M68 52v4M76 52v4M84 52v4M100 52v4M108 52v4`][s]} />
+                <rect class={s === 1 ? "p-bar" : "p-paper p-faint"} x="66.5" y={17.5 + s * 21} width={[24, 15, 32][s]} height="3" rx="0.5" />
+              </>
+            ))}
+            <path class="p-f" d="M88 35c0 2-8 2-12 3.5" />
+          </g>
+        )}
+        {entry === "cutaway:ecs-queries-and-command-buffers" && (
+          <g>
+            {[0, 1, 2].map((t) => (
+              <>
+                <rect class={t === 1 ? "p-paper p-faint" : "p-paper p-f"} x="8.5" y={8.5 + t * 21} width="32" height="14" rx="1" />
+                <path class="p-line p-faint" d={`M13 ${13.5 + t * 21}h${[20, 14, 24][t]}M13 ${17.5 + t * 21}h${[16, 22, 12][t]}`} />
+              </>
+            ))}
+            <path class="p-ok" d="M52 14h6M55 11v6" />
+            <path class="p-err" d="M52 25h6" />
+            <path class="p-ok" d="M52 36h6M55 33v6" />
+            <path class="p-err" d="M52 47h6" />
+            <path class="p-ok" d="M52 58h6M55 55v6" />
+            {[14, 25, 36, 47, 58].map((y, i) => (
+              <path class="p-line p-faint" d={`M62 ${y}h${[22, 16, 26, 12, 20][i]}`} />
+            ))}
+            <path class="p-f p-thick" d="M95 8v60" />
+            <rect class="p-paper" x="101.5" y="22.5" width="11" height="31" rx="1" />
+            <path class="p-line p-faint" d="M104 28h6M104 33h6M104 38h6M104 43h6M104 48h6" />
+          </g>
+        )}
+        {entry === "cutaway:scheduling-ecs-systems" && (
+          <g>
+            {[0, 1, 2, 3].map((r) => (
+              <rect class="p-paper p-faint" x="8.5" y={10.5 + r * 8} width={[16, 13, 10, 7][r]} height="5" rx="0.5" />
+            ))}
+            <rect class="p-paper p-faint" x="29.5" y="10.5" width="14" height="5" rx="0.5" />
+            <rect class="p-paper p-faint" x="47.5" y="10.5" width="10" height="5" rx="0.5" />
+            <path class="p-f p-dash" d="M63 7v52" />
+            <rect class="p-bar" x="68.5" y="10.5" width="16" height="5" rx="0.5" />
+            <rect class="p-paper p-faint" x="88.5" y="10.5" width="12" height="5" rx="0.5" />
+            <path class="p-line p-dash" d="M106 7v52" />
+            <path class="p-line p-faint" d="M8 66h104" />
+            <path class="p-line p-faint" d="M8 64v4M27 64v4M45 64v4M63 64v4M86 64v4M106 64v4" />
           </g>
         )}
         {entry === "sheet:entity-component-systems" && (

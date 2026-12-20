@@ -91,7 +91,13 @@
 }
 
 .has-commands .ecs-srow {
-  grid-template-columns: 2.3rem 3.6rem minmax(0, 0.8fr) minmax(0, 1.2fr) 4rem;
+  grid-template-columns: 1.9rem 3.6rem minmax(0, 0.8fr) minmax(0, 1.2fr) 3.7rem;
+}
+
+@container ecs (width >= 40rem) {
+  .ecs:has(.has-commands) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 
 .ecs-shead {
@@ -199,7 +205,11 @@
 }
 
 .has-commands .ecs-sync {
-  grid-template-columns: 2.3rem minmax(0, 1fr) 4rem;
+  grid-template-columns: 1.9rem minmax(0, 1fr) 3.7rem;
+}
+
+.has-commands :is(.ecs-reads, .ecs-writes) {
+  white-space: normal;
 }
 
 .ecs-sync .ecs-name {
