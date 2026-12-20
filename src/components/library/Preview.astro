@@ -72,6 +72,12 @@ const KNOWN = new Set([
   "cutaway:ecs-storage",
   "cutaway:ecs-queries-and-command-buffers",
   "cutaway:scheduling-ecs-systems",
+  "sheet:retrieval-augmented-generation",
+  "post:thunk-middleware",
+  "cutaway:retrieval-augmented-generation",
+  "cutaway:chunking-for-retrieval",
+  "cutaway:hybrid-search-and-reranking",
+  "cutaway:building-a-rag-prompt",
   "cutaway:fixed-timestep-game-loops",
   "cutaway:shaders-and-the-gpu-pipeline",
   "cutaway:vertex-shaders",
@@ -1085,6 +1091,110 @@ const known = KNOWN.has(entry);
               </>
             ))}
             <path class="p-line p-faint" d="M62 50h44M62 56h36M62 62h40" />
+          </g>
+        )}
+        {entry === "sheet:retrieval-augmented-generation" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <>
+                <path class="p-f" d={`M9 ${13 + i * 9}h9`} />
+                <path class="p-line p-faint" d={`M22 ${13 + i * 9}h${[18, 24, 14, 22, 16, 20][i]}`} />
+              </>
+            ))}
+            <path class="p-line p-faint" d="M55 8v62" />
+            <rect class="p-paper" x="62.5" y="8.5" width="20" height="44" rx="1" />
+            <rect class="p-bar" x="63" y="20" width="19" height="10.5" />
+            <path class="p-line p-faint" d="M62.5 19.5h20M62.5 30.5h20M62.5 41.5h20" />
+            <path class="p-f" d="M83 25.5c4 0 3-13.5 7-13.5" />
+            {[0, 1, 2, 3].map((r) => (
+              <rect class={r === 0 ? "p-bar" : "p-paper p-faint"} x="90.5" y={10.5 + r * 7} width={[20, 16, 13, 10][r]} height="3" rx="0.5" />
+            ))}
+            <path class="p-line p-faint" d="M62 60h44M62 66h34" />
+          </g>
+        )}
+        {entry === "cutaway:retrieval-augmented-generation" && (
+          <g>
+            <rect class="p-paper" x="8.5" y="8.5" width="16" height="27" rx="1" />
+            <rect class="p-paper" x="8.5" y="40.5" width="16" height="27" rx="1" />
+            <rect class="p-bar" x="9" y="18" width="15" height="8" />
+            <path class="p-line p-faint" d="M8.5 17.5h16M8.5 26.5h16M8.5 49.5h16M8.5 58.5h16" />
+            <path class="p-f p-faint" d="M57 40l5-6M57 40l-7 6M57 40l7 6" />
+            {[[36, 16], [41, 24], [34, 33], [44, 14], [49, 20], [38, 46], [45, 55], [36, 60], [52, 62], [60, 58], [66, 52], [63, 16], [69, 26], [58, 12], [47, 34], [70, 40], [41, 40], [54, 28]].map(([x, y]) => (
+              <circle class="p-dot-muted" cx={x} cy={y} r="1" />
+            ))}
+            {[[62, 34], [50, 46], [64, 46]].map(([x, y]) => (
+              <circle class="p-dot-f" cx={x} cy={y} r="1.4" />
+            ))}
+            <circle class="p-f" cx="57" cy="40" r="2.5" />
+            <path class="p-f" d="M57 35v10M52 40h10" />
+            {[0, 1, 2, 3, 4].map((r) => (
+              <rect class={r < 3 ? "p-bar" : "p-paper p-faint"} x="80.5" y={10.5 + r * 6} width={[30, 27, 24, 20, 17][r]} height="3" rx="0.5" />
+            ))}
+            <path class="p-line p-dash" d="M79 32h34" />
+            <rect class="p-paper" x="80.5" y="46.5" width="32" height="21" rx="1" />
+            <path class="p-line p-faint" d="M84 52h22M84 57h25M84 62h18" />
+          </g>
+        )}
+        {entry === "cutaway:chunking-for-retrieval" && (
+          <g>
+            {[8.5, 46.5, 84.5].map((x) => (
+              <>
+                <rect class="p-paper" x={x} y="9.5" width="27" height="57" rx="1" />
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((r) => (
+                  <path class="p-line p-faint" d={`M${x + 3.5} ${14 + r * 4.4}h${[19, 15, 20, 12, 18, 20, 14, 19, 11, 17, 20, 13][r]}`} />
+                ))}
+              </>
+            ))}
+            <path class="p-f" d="M6 23.5h32M6 37.5h32M6 51.5h32" />
+            <rect class="p-bar" x="47" y="10" width="26" height="17" />
+            <rect class="p-bar" x="47" y="23" width="26" height="17" />
+            <rect class="p-bar" x="47" y="36" width="26" height="17" />
+            <rect class="p-bar" x="47" y="49" width="26" height="17" />
+            <path class="p-ink-line" d="M88 14h14M88 32h12M88 50h16" />
+            <path class="p-f" d="M82 29.5h32M82 47.5h32" />
+          </g>
+        )}
+        {entry === "cutaway:hybrid-search-and-reranking" && (
+          <g>
+            <path class="p-f p-faint" d="M28 13.5L36 25.5M28 19.5L36 13.5M28 31.5L36 19.5M56 13.5L64 19.5M56 25.5L64 13.5M56 19.5L64 31.5M84 13.5L92 19.5M84 19.5L92 13.5M84 31.5L92 25.5" />
+            {[8.5, 36.5, 64.5, 92.5].map((x, c) => (
+              <>
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((r) => (
+                  <rect class={c === 3 && r < 3 ? "p-bar" : "p-paper p-faint"} x={x} y={12 + r * 6} width="19" height="3" rx="0.5" />
+                ))}
+              </>
+            ))}
+            <path class="p-f p-dash" d="M91 34h23" />
+            <path class="p-line p-faint" d="M8 66h104" />
+          </g>
+        )}
+        {entry === "cutaway:building-a-rag-prompt" && (
+          <g>
+            {Array.from({ length: 26 }, (_, i) => (
+              <circle class={i < 17 ? "p-dot-f" : "p-dot-muted"} cx={10 + i * 3.9} cy="11" r="1" />
+            ))}
+            <path class="p-line p-faint" d="M10 20h44" />
+            {[0, 1, 2, 3].map((r) => (
+              <>
+                <path class="p-f" d={`M10 ${28 + r * 8}h5`} />
+                <path class="p-line" d={`M20 ${28 + r * 8}h${[70, 58, 76, 50][r]}`} />
+              </>
+            ))}
+            <path class="p-line p-faint p-dash" d="M20 60h62" />
+            <path class="p-ink-line" d="M10 68h40" />
+          </g>
+        )}
+        {entry === "post:thunk-middleware" && (
+          <g>
+            <path class="p-line" d="M22 38h11" />
+            <path class="p-line" d="M57 30h31M57 38h31" />
+            <path class="p-err p-dash" d="M57 46h31" />
+            <rect class="p-paper p-amber p-wash-amber" x="6.5" y="31.5" width="15" height="13" rx="1.5" />
+            <rect class="p-paper p-f p-wash" x="33.5" y="24.5" width="23" height="27" rx="1.5" />
+            <rect class="p-paper" x="88.5" y="20.5" width="25" height="35" rx="1.5" />
+            <rect class="p-paper p-f" x="68.5" y="27.5" width="7" height="5" rx="1" />
+            <rect class="p-paper" x="68.5" y="35.5" width="7" height="5" rx="1" />
+            <rect class="p-paper p-err" x="68.5" y="43.5" width="7" height="5" rx="1" />
           </g>
         )}
       </svg>

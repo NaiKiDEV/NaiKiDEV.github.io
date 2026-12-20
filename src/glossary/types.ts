@@ -12,7 +12,8 @@ export type CategoryId =
   | "frontend"
   | "testing"
   | "delivery"
-  | "games";
+  | "games"
+  | "llm";
 
 export interface Category {
   id: CategoryId;

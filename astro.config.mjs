@@ -3,6 +3,7 @@ import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import mdx from "@astrojs/mdx";
 import react from "@astrojs/react";
+import { satteri } from "@astrojs/markdown-satteri";
 import { figureLinks } from "./src/lib/shiki-figure-links.ts";
 import { codeCopy } from "./src/lib/shiki-copy.ts";
 
@@ -20,6 +21,7 @@ export default defineConfig({
   },
   integrations: [mdx(), react(), sitemap()],
   markdown: {
+    processor: satteri({ features: { smartPunctuation: false } }),
     shikiConfig: { theme: "github-dark-dimmed", transformers: [figureLinks(), codeCopy()] },
   },
 });

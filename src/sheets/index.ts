@@ -100,4 +100,11 @@ export const SHEETS: readonly SheetEntry[] = [
     lede: "An entity component system (ECS) keeps a world's state as plain data grouped by component type, and runs behaviour as systems over every entity whose components match a query.",
     topics: ["games"],
   },
+  {
+    id: "retrieval-augmented-generation",
+    title: "Retrieval augmented generation",
+    summary: "The indexing and query pipelines, chunking options and when each fits, vector, keyword and hybrid search with reciprocal rank fusion and reranking, nearest neighbour indexes, prompt assembly, retrieval and answer metrics, and common failures with their fixes.",
+    lede: "Retrieval augmented generation (RAG) puts the corpus chunks most relevant to a question into a model's prompt as numbered sources, so the answer can come from text the model wasn't trained on.",
+    topics: ["llm"],
+  },
 ];

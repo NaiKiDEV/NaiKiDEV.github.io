@@ -1,0 +1,10 @@
+---
+interface Props {
+  text: string;
+}
+
+const { text } = Astro.props;
+const parts = text.split("`").map((t, i) => ({ t, code: i % 2 === 1 }));
+---
+
+{parts.map((p) => (p.code ? <code>{p.t}</code> : p.t))}

@@ -1,0 +1,627 @@
+---
+title: "Thunk middleware and async thunks"
+short: "Thunks"
+date: 2026-12-20
+summary: "How a middleware lets a store dispatch functions for async work, and how a helper turns a request into pending, fulfilled and rejected actions."
+tags: [typescript, state-management, async]
+topics: [state, async]
+draft: false
+---
+
+import DispatchFigure from "../../figures/thunk-middleware/DispatchFigure.tsx";
+import RequestsFigure from "../../figures/thunk-middleware/RequestsFigure.tsx";
+import Pitfalls from "../../components/post/Pitfalls.astro";
+import Pitfall from "../../components/post/Pitfall.astro";
+
+A reducer computes the next state from the current state and an action,
+synchronously, so it can't wait for a request. Loading products for a category
+needs code that marks the list as loading, waits for the server and then stores
+the products or the error, and that code has to live somewhere other than the
+reducer or the component that asked for it.
+
+A thunk middleware gives it a place. The store's dispatch accepts a function as
+well as an action, and calls the function with dispatch and a way to read the
+state. On top of that, an async-thunk helper builds those functions from a
+request: each one dispatches a pending action and then a fulfilled or a rejected
+one, all tagged with a request id. The example is a product list filtered by
+category.
+
+## A store and a reducer
+
+```ts
+export interface Action {
+  readonly type: string;
+}
+
+export type Listener = () => void;
+
+export interface Store<S, A extends Action> {
+  getState(): S;
+  dispatch(action: A): A;
+  subscribe(listener: Listener): () => void;
+}
+
+export function createStore<S, A extends Action>(reducer: (state: S, action: A) => S, initial: S): Store<S, A> {
+  let state = initial;
+  const listeners = new Set<Listener>();
+
+  return {
+    getState: () => state,
+    dispatch(action) {
+      state = reducer(state, action);
+      listeners.forEach((listener) => listener());
+      return action;
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+```
+
+`dispatch` passes the action to the reducer, keeps what it returns as the new
+state and calls every listener. By the time it returns, the new state is in
+place.
+
+The reducer has to be a pure function of the state and the action: the same
+pair always gives the same next state, with no requests or timers on the side.
+That's what lets devtools replay a list of actions and lets a test check a
+reducer with plain values. A reducer that awaited a request would return a
+promise, and the store would keep the promise as its state. The waiting has to
+happen before `dispatch`, in code that dispatches an action once it has
+something to report.
+
+## Middleware around dispatch
+
+Middleware wraps `dispatch`, so it sees every dispatched value before the
+reducer does and decides whether to pass it on.
+
+```ts fig=thunk-dispatch
+export type Next = (value: unknown) => unknown;
+
+export interface MiddlewareApi<S> {
+  getState(): S;
+  dispatch: Next;
+}
+
+export type Middleware<S> = (api: MiddlewareApi<S>) => (next: Next) => Next;
+
+export function applyMiddleware<S, A extends Action>(store: Store<S, A>, ...middlewares: Middleware<S>[]): Next {
+  let dispatch: Next = () => {
+    throw new Error("Can't dispatch while the middleware is being set up");
+  };
+  const api: MiddlewareApi<S> = {
+    getState: store.getState,
+    dispatch: (value) => dispatch(value), // [!fig top]
+  };
+  const last: Next = (value) => store.dispatch(value as A); // [!fig reducer]
+  dispatch = middlewares.map((middleware) => middleware(api)).reduceRight((next, wrap) => wrap(next), last);
+  return dispatch;
+}
+```
+
+A middleware is curried. It receives the store's API once, then `next`, the
+function that hands a value to the next middleware in the chain, and returns the
+function that handles each dispatched value. `applyMiddleware` builds the chain
+from the right, so the first middleware in the list is the outermost and sees a
+value first. After the last one comes the store's own `dispatch`, which sends
+whatever reaches it to the reducer.
+
+The `dispatch` in the API is different from `next`. It starts at the top of the
+chain again, so a value dispatched from inside a middleware passes through every
+middleware, including the one that dispatched it. Until `applyMiddleware` has
+built the chain, calling it throws, because there is no chain to run yet.
+
+A logger is a middleware that calls `next` before logging, so the state it logs
+is the one after the reducer:
+
+```ts
+export const logger =
+  (log: (value: unknown, state: unknown) => void): Middleware<unknown> =>
+  ({ getState }) =>
+  (next) =>
+  (value) => {
+    const result = next(value);
+    log(value, getState());
+    return result;
+  };
+```
+
+## The thunk middleware
+
+A thunk is a function that holds a piece of work so it can run later. The word
+comes from ALGOL 60 compilers. In 1961 Peter Ingerman described thunks as the
+routines a compiler generates for an argument passed by name, which compute the
+argument's expression when the called procedure uses it. In a store, a thunk is
+a function dispatched in place of an action, and the thunk middleware runs it:
+
+```ts fig=thunk-dispatch
+export type Thunk<S, E, R> = (dispatch: Dispatch<S, E>, getState: () => S, extra: E) => R;
+
+export interface Dispatch<S, E> {
+  <R>(thunk: Thunk<S, E, R>): R;
+  <T extends Action>(action: T): T;
+}
+
+export function thunkMiddleware<S, E>(extra: E): Middleware<S> {
+  return ({ dispatch, getState }) =>
+    (next) =>
+    (value) => {
+      if (typeof value === "function") return value(dispatch, getState, extra); // [!fig call]
+      return next(value); // [!fig pass]
+    };
+}
+```
+
+When the dispatched value is a function, the middleware calls it with
+`dispatch`, `getState` and an extra argument, and returns whatever the function
+returns. The function never reaches `next`, so the middleware after it and the
+reducer only see actions. Anything else is passed on unchanged.
+
+The `dispatch` a thunk receives is the API's, so the actions it dispatches go
+through the whole chain from the top, and a thunk can dispatch another thunk.
+The two call signatures in the `Dispatch` type carry the return value through:
+dispatching a thunk returns what the thunk returns, often a promise, and
+dispatching an action returns the action.
+
+Without this middleware, a function would reach the reducer, which doesn't
+recognise it and returns the state unchanged, so the work never runs and nothing
+reports it. Redux's own store throws instead, with "Actions must be plain
+objects". redux-thunk, the middleware Dan Abramov wrote for Redux, makes the
+same check, and its `withExtraArgument` builds the middleware with an extra
+value the way `thunkMiddleware` takes one here.
+
+A store with thunks puts the thunk middleware first, so a function never reaches
+a middleware that expects an action:
+
+```ts
+export interface ThunkStore<S, E> {
+  getState(): S;
+  dispatch: Dispatch<S, E>;
+  subscribe(listener: Listener): () => void;
+}
+
+export function createThunkStore<S, A extends Action, E>(
+  reducer: (state: S, action: A) => S,
+  initial: S,
+  extra: E,
+  ...middlewares: Middleware<S>[]
+): ThunkStore<S, E> {
+  const store = createStore(reducer, initial);
+  const chain = applyMiddleware(store, thunkMiddleware<S, E>(extra), ...middlewares);
+
+  function dispatch<R>(thunk: Thunk<S, E, R>): R;
+  function dispatch<T extends Action>(action: T): T;
+  function dispatch(value: unknown): unknown {
+    return chain(value);
+  }
+
+  return { getState: store.getState, subscribe: store.subscribe, dispatch };
+}
+```
+
+The extra argument is fixed when the store is created. Services such as an API
+client go there, so a thunk receives them instead of importing them. The
+overloaded `dispatch` gives callers the typed signatures, while the chain
+underneath works on unknown values.
+
+## A thunk that loads products
+
+```ts
+export interface ProductApi {
+  products(category: string, signal?: AbortSignal): Promise<Product[]>;
+}
+
+export interface Extra {
+  readonly api: ProductApi;
+}
+
+export const loadProducts =
+  (category: string): Thunk<State, Extra, Promise<void>> =>
+  async (dispatch, getState, { api }) => {
+    dispatch({ type: "products/loading" });
+    let items: Product[];
+    try {
+      items = await api.products(category);
+    } catch (error) {
+      dispatch({ type: "products/failed", message: String(error) });
+      return;
+    }
+    if (getState().filter.category !== category) return;
+    dispatch({ type: "products/loaded", items });
+  };
+```
+
+A component that needs products dispatches the thunk and never touches the
+request. The thunk dispatches one action before the request and one after it,
+and the reducer only ever handles plain actions. `getState` returns the state at the
+moment it's called. By the time the request returns, the user may have picked
+another category, so the thunk reads the state after the `await` and drops a
+response that no longer matches. A value read before the `await` describes the
+state when the thunk started, and checking that one would let a late response
+through.
+
+The result is dispatched after the `try`, not inside it. Inside, an exception
+thrown by a reducer or a listener while handling the loaded action would land in
+the `catch` and be reported as a failed request.
+
+A test passes a fake client and needs no module mocking:
+
+```ts
+const api: ProductApi = {
+  products: async (category) => [{ id: 1, name: "Test product", category }],
+};
+const store = createThunkStore(reducer, initialState, { api });
+
+store.dispatch({ type: "filter/set", category: "shoes" });
+await store.dispatch(loadProducts("shoes"));
+assert.equal(store.getState().products.items.length, 1);
+```
+
+<DispatchFigure client:visible />
+
+## What thunks cost
+
+A thunk is a plain function, and nothing gives the async logic inside it a
+shape. Each thunk decides how it reports progress, handles errors and guards
+against late responses, and every new one can do it differently. Devtools that record actions show what a thunk
+dispatched, but not the thunk itself, the requests it made or how long it
+waited.
+
+Nothing coordinates thunks with each other either. Two that load the same data
+both run, one can't wait for an action that another part of the app dispatches,
+and stopping one needs an abort signal passed in by whoever started it. For
+requests, a helper gives the logic a shape: every request reports its progress
+with the same actions, and the checks it needs are written once.
+
+## An async-thunk helper
+
+A request thunk follows the same steps every time: dispatch a pending action,
+run the request, then dispatch a fulfilled action with the result or a rejected
+action with the error. The helper writes those steps once. Its actions share a
+type prefix and carry the request's argument and id in `meta`:
+
+```ts
+export interface SerializedError {
+  readonly name?: string;
+  readonly message?: string;
+  readonly stack?: string;
+  readonly code?: string;
+}
+
+export interface Meta<Arg> {
+  readonly arg: Arg;
+  readonly requestId: string;
+}
+
+export interface Pending<P extends string, Arg> {
+  readonly type: `${P}/pending`;
+  readonly meta: Meta<Arg>;
+}
+
+export interface Fulfilled<P extends string, Arg, R> {
+  readonly type: `${P}/fulfilled`;
+  readonly payload: R;
+  readonly meta: Meta<Arg>;
+}
+
+export interface Rejected<P extends string, Arg> {
+  readonly type: `${P}/rejected`;
+  readonly error: SerializedError;
+  readonly meta: Meta<Arg> & { readonly aborted: boolean; readonly condition: boolean };
+}
+
+export type Settled<P extends string, Arg, R> = Fulfilled<P, Arg, R> | Rejected<P, Arg>;
+
+export type AsyncAction<P extends string, Arg, R> = Pending<P, Arg> | Settled<P, Arg, R>;
+```
+
+The id tells two requests apart when their argument is the same. A rejected
+action also says whether the request was aborted and whether a condition skipped
+it.
+
+The request function gets a way to read the state, the extra argument, an abort
+signal and its request id. Dispatching the thunk returns a promise of the final
+action, with the id, an `abort` function and `unwrap` attached:
+
+```ts
+export interface ThunkApi<S, E> {
+  readonly getState: () => S;
+  readonly extra: E;
+  readonly signal: AbortSignal;
+  readonly requestId: string;
+}
+
+export interface AsyncThunkOptions<Arg, S, E> {
+  readonly condition?: (arg: Arg, api: { readonly getState: () => S; readonly extra: E }) => boolean;
+}
+
+export interface Request<P extends string, Arg, R> extends Promise<Settled<P, Arg, R>> {
+  readonly requestId: string;
+  abort(reason?: unknown): void;
+  unwrap(): Promise<R>;
+}
+```
+
+```ts fig=thunk-requests
+export function createAsyncThunk<P extends string, Arg, R, S, E>(
+  prefix: P,
+  run: (arg: Arg, api: ThunkApi<S, E>) => Promise<R>,
+  options: AsyncThunkOptions<Arg, S, E> = {},
+) {
+  const types = {
+    pending: `${prefix}/pending`,
+    fulfilled: `${prefix}/fulfilled`,
+    rejected: `${prefix}/rejected`,
+  } as const;
+
+  const start =
+    (arg: Arg, signal?: AbortSignal): Thunk<S, E, Request<P, Arg, R>> =>
+    (dispatch, getState, extra) => {
+      const requestId = crypto.randomUUID();
+      const controller = new AbortController();
+      const abort = (reason?: unknown) => controller.abort(reason);
+      const forward = () => abort(signal?.reason);
+
+      const rejected = (error: unknown, condition = false): Rejected<P, Arg> => ({
+        type: types.rejected,
+        error: serializeError(error),
+        meta: { arg, requestId, aborted: controller.signal.aborted, condition },
+      });
+
+      const settle = async (): Promise<Settled<P, Arg, R>> => {
+        if (options.condition?.(arg, { getState, extra }) === false) { // [!fig condition]
+          return rejected({ name: "ConditionError", message: "Skipped by condition" }, true); // [!fig condition]
+        }
+        if (signal?.aborted) forward();
+        signal?.addEventListener("abort", forward, { once: true });
+        dispatch({ type: types.pending, meta: { arg, requestId } });
+        let result: Settled<P, Arg, R>;
+        try {
+          const payload = await Promise.race([
+            run(arg, { getState, extra, signal: controller.signal, requestId }),
+            whenAborted(controller.signal), // [!fig race]
+          ]);
+          result = { type: types.fulfilled, payload, meta: { arg, requestId } };
+        } catch (error) {
+          result = rejected(error); // [!fig failed]
+        } finally {
+          signal?.removeEventListener("abort", forward);
+        }
+        dispatch(result);
+        return result;
+      };
+
+      const promise = settle();
+      return Object.assign(promise, { requestId, abort, unwrap: () => promise.then(unwrap) });
+    };
+
+  return Object.assign(start, types);
+}
+
+function whenAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason); // [!fig race]
+    else signal.addEventListener("abort", () => reject(signal.reason), { once: true }); // [!fig race]
+  });
+}
+
+function unwrap<R>(action: Settled<string, unknown, R>): R {
+  if ("error" in action) throw action.error;
+  return action.payload;
+}
+```
+
+The request id is a random UUID, so it differs from every other request's
+without a shared counter.
+
+The condition runs before anything is dispatched. When it returns false, the
+thunk dispatches nothing and resolves with a rejected action marked as skipped,
+so a caller that checks can tell. Everything before the first `await` runs
+synchronously inside `dispatch`, so the pending action of one call is in the
+state before the next call checks its condition.
+
+Each call gets its own `AbortController`. Its signal goes to the request
+function, and two things abort it: `abort` on the returned promise, or the
+signal the caller passed in. The request is raced against the abort, so the
+rejected action goes out the moment the signal fires, whether or not the request
+function listens to it, and whatever the request returns later is ignored.
+
+The final action is dispatched after the `try`, for the same reason as in the
+hand-written thunk. The promise resolves with that action whether the request
+worked or not, so dispatching and ignoring the result never leaves an unhandled
+rejection. `unwrap` turns it back into the payload, or throws the error, for a
+caller that wants `try` and `catch`.
+
+## Errors as plain data
+
+```ts
+export function serializeError(error: unknown): SerializedError {
+  if (typeof error !== "object" || error === null) return { message: String(error) };
+  const source = error as Partial<Record<keyof SerializedError, unknown>>;
+  const plain: { -readonly [K in keyof SerializedError]: string } = {};
+  for (const key of ["name", "message", "stack", "code"] as const) {
+    const value = source[key];
+    if (typeof value === "string") plain[key] = value;
+  }
+  return plain;
+}
+```
+
+Actions and state should be plain data: devtools record them, and state may be
+stored or sent from the server to the browser as JSON. An `Error` doesn't
+survive that. Its message and stack aren't enumerable, so it turns into an empty
+JSON object. The helper copies the string fields into a plain object, and a
+thrown value that isn't an object becomes the message.
+
+## State for a request
+
+The state for a request holds its status, the data, the error, and which request
+it's waiting for:
+
+```ts fig=thunk-requests
+export interface ProductsState {
+  readonly status: "idle" | "loading" | "succeeded" | "failed";
+  readonly category: string | null;
+  readonly items: readonly Product[];
+  readonly error: SerializedError | null;
+  readonly requestId: string | null;
+}
+
+export const loadProducts = createAsyncThunk(
+  "products/load",
+  (category: string, { extra, signal }: ThunkApi<State, Extra>) => extra.api.products(category, signal),
+  {
+    condition: (category, { getState }) => { // [!fig condition]
+      const { status, category: current } = getState().products; // [!fig condition]
+      return !(status === "loading" && current === category); // [!fig condition]
+    },
+  },
+);
+
+export type AppAction =
+  | { readonly type: "filter/set"; readonly category: string }
+  | AsyncAction<"products/load", string, Product[]>;
+
+export function products(state: ProductsState, action: AppAction): ProductsState {
+  switch (action.type) {
+    case loadProducts.pending:
+      return { ...state, status: "loading", category: action.meta.arg, error: null, requestId: action.meta.requestId };
+    case loadProducts.fulfilled:
+      if (action.meta.requestId !== state.requestId) return state; // [!fig guard]
+      return { ...state, status: "succeeded", items: action.payload, requestId: null };
+    case loadProducts.rejected:
+      if (action.meta.requestId !== state.requestId) return state; // [!fig guard]
+      return { ...state, status: "failed", error: action.error, requestId: null };
+    default:
+      return state;
+  }
+}
+```
+
+Pending records the request's id and argument. A fulfilled or rejected action
+only counts when its id is the one the state is waiting for, so the response of
+a request that has since been replaced is ignored. Comparing arguments instead
+fails when the user goes back to a category whose first request is still
+running, because both requests carry the same argument.
+
+The status starts as idle, becomes loading on pending and ends as succeeded or
+failed. The data stays while a new request loads, so the list can keep showing
+the previous result. The condition reads the same state and skips a call while
+the same category is already loading.
+
+<RequestsFigure client:visible />
+
+## Things that go wrong in a first version
+
+<Pitfalls>
+  <RequestsFigure client:visible compact flags slot="figure" />
+
+  <Pitfall title="An older response overwrites a newer one" figure="thunk-requests" flag="no-request-id">
+    Responses arrive in the order the server finishes them. If the reducer
+    accepts every fulfilled action, a slow request started earlier lands after a
+    quick one started later and replaces its result, and the list shows products
+    for a category the user has already left. Store the request id on pending
+    and ignore any result whose id isn't the one the state is waiting for.
+  </Pitfall>
+
+  <Pitfall title="The same request goes out twice" figure="thunk-requests" flag="no-condition">
+    Two parts of the screen that need the same data each dispatch the thunk when
+    the category changes. Both requests go out, the second one's pending
+    replaces the first one's id, and the first response is thrown away when it
+    arrives. A condition that skips the call while the same category is loading
+    means the second dispatch sends nothing. It relies on the first call's
+    pending action being in the state already, which holds because the helper
+    dispatches it before its first `await`.
+  </Pitfall>
+
+  <Pitfall title="An aborted request still dispatches its result" figure="thunk-requests" flag="no-race">
+    Aborting a controller only fires an event. A request function that ignores
+    the signal, such as a client that doesn't accept one, keeps going, and a
+    helper that waits for it dispatches fulfilled when it returns. Until then
+    the state says loading, so a timeout changes nothing on screen, and when the
+    response arrives, the caller's `unwrap` returns it as if nothing had been
+    aborted. Race the request against the abort, so the rejected action goes out
+    the moment the signal fires.
+  </Pitfall>
+
+  <Pitfall title="The caller can't tell that the request failed" figure="thunk-requests" flag="swallowed">
+    A first version of the helper catches the error, dispatches rejected and
+    returns nothing, so the promise from `dispatch` resolves whether the request
+    worked or not. A component that awaits it and then shows a confirmation
+    shows one for a failure too. Rethrowing goes wrong the other way: every
+    dispatch that nobody awaits becomes an unhandled rejection, which ends a Node
+    process by default since version 15. Resolve with the final action, and let
+    a caller that cares call `unwrap`:
+
+    ```ts
+    async function showProducts(category: string): Promise<string> {
+      try {
+        const items = await store.dispatch(loadProducts(category)).unwrap();
+        return `${items.length} products`;
+      } catch (error) {
+        return `Couldn't load products: ${(error as SerializedError).message}`;
+      }
+    }
+    ```
+  </Pitfall>
+</Pitfalls>
+
+## Redux Toolkit's createAsyncThunk
+
+Redux Toolkit's `createAsyncThunk` is the production version of this helper.
+Its action types are the prefix followed by `/pending`, `/fulfilled` and
+`/rejected`, and `meta` holds the argument, a `requestId` (a nanoid by default)
+and a `requestStatus`. A `condition` that returns false dispatches nothing
+unless `dispatchConditionRejection` is set, and the promise still resolves with
+a rejected action whose `meta.condition` is true. Calling `abort` on the
+returned promise, or aborting a signal passed in when dispatching, settles the
+thunk at once: it races the request against the abort as the helper here does,
+and dispatches a rejected action with an error named `AbortError` and
+`meta.aborted` set.
+
+The promise always resolves with the final action, and `unwrap` returns the
+payload or throws. The default serializer, `miniSerializeError`, keeps `name`,
+`message`, `stack` and `code` when they are strings, and a `serializeError`
+option replaces it. `rejectWithValue` puts a chosen value, such as the
+validation errors from a response body, in the rejected action's payload, and
+`unwrap` then throws that value instead of the error. RTK Query, the toolkit's
+data-fetching layer, is built on `createAsyncThunk`.
+
+## Where thunks fit
+
+**Sagas**, from Redux-Saga, are generator functions run by a middleware. A saga
+yields effects, plain objects that describe a call or a dispatch, and the
+middleware performs each one and resumes the generator with the result. A saga
+can wait for an action and cancel its own tasks, and a test can step through the
+generator and compare the effects without performing them. The cost is
+generators and the effects API, and the Redux maintainers recommend against
+sagas for data fetching, where the caching and loading state would still be
+written by hand.
+
+**Epics**, from redux-observable, are functions that take the stream of actions
+and return a stream of actions, built with RxJS. Operators express debouncing,
+switching to the latest request and combining streams, and an epic receives
+each action after the reducers have handled it. The cost is RxJS: its API is
+large, and a pipeline is harder to step through in a debugger than an async
+function.
+
+**The listener middleware** in Redux Toolkit runs an effect when a matching
+action is dispatched or the state changes. The effect gets `dispatch` and
+`getState` like a thunk, plus helpers to wait for another action or a condition,
+cancel earlier runs of itself and start child tasks, all inside an async
+function. It covers logic that reacts to actions, which a thunk can't do, and
+the Redux documentation describes it as a lighter alternative to sagas and
+observables that is less flexible than either.
+
+**Query caches** such as TanStack Query and RTK Query treat server data as a
+cache keyed by the request. They track the status per key, share one request
+among the components that ask for the same key, refetch data that has gone stale
+and drop entries nobody uses. A late response lands in the entry for its own
+key, so it can't overwrite another one, and the duplicate check comes with the
+cache. The cost is a second model to learn: server data lives in the cache under
+its keys, and a write has to say which keys it makes stale.
+
+I'd put data read from a server in a query cache, and keep thunks for writes and
+for multi-step logic that reads local state before deciding what to do.

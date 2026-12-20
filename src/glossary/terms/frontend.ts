@@ -91,6 +91,27 @@ const terms: readonly Term[] = [
     see: ["module-federation", "bundler", "microfrontends"],
     pages: ["blueprint:microfrontend-dependencies"],
   },
+  {
+    id: "reducer",
+    term: "Reducer",
+    text: "A pure function that takes the current state and an action and returns the next state, without side effects and without changing its inputs. Because the same inputs always give the same result, a store can replay recorded actions, and a test can check a reducer with plain values.",
+    see: ["thunk", "derived-state"],
+    pages: ["post:thunk-middleware"],
+  },
+  {
+    id: "middleware",
+    term: "Middleware",
+    text: "Code that wraps a handler, such as a server's request handler or a store's dispatch, so it runs on every call and can change, reject or pass on what it receives. Middleware functions compose into a chain, and their order decides which one sees a call first.",
+    see: ["thunk"],
+    pages: ["post:thunk-middleware"],
+  },
+  {
+    id: "thunk",
+    term: "Thunk",
+    text: "A function that wraps a computation so it can run later; the name comes from ALGOL 60 compilers. In a store with thunk [[middleware|middleware]], a thunk is dispatched in place of an action and called with dispatch and a way to read the state, so async logic lives outside [[reducer|reducers]] and components.",
+    see: ["promise", "optimistic-update"],
+    pages: ["post:thunk-middleware"],
+  },
 ];
 
 export default terms;

@@ -1,0 +1,272 @@
+---
+import { Code } from "astro:components";
+import CopyButton from "../../components/CopyButton.astro";
+import Inline from "./Inline.astro";
+import {
+  ANSWER_METRICS,
+  BM25_FORM,
+  BM25_PARAMS,
+  BM25_SYMBOLS,
+  CHUNK_SIZE,
+  CHUNKING,
+  COSINE_FORM,
+  COSINE_NOTES,
+  ENCODER_NOTES,
+  EVAL_NOTES,
+  FAILURES,
+  INDEX_NOTE,
+  INDEXES,
+  METHODS,
+  PIPELINE_NOTES,
+  PIPELINES,
+  PROMPT_FORM,
+  PROMPT_RULES,
+  RETRIEVAL_METRICS,
+  RRF_FORM,
+  RRF_NOTES,
+  TERMS,
+} from "./data";
+import "./sheet.css";
+---
+
+<div class="rag-stack">
+  <section aria-labelledby="rag-terms-title">
+    <h2 id="rag-terms-title" class="rag-title">Terms</h2>
+    <dl class="rag-list">
+      {
+        TERMS.map((t) => (
+          <div>
+            <dt>{t.name}</dt>
+            <dd>{t.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="rag-pipelines-title">
+    <h2 id="rag-pipelines-title" class="rag-title">Indexing and query pipelines</h2>
+    <dl class="rag-runin">
+      {
+        PIPELINES.map((p) => (
+          <div>
+            <dt>
+              {p.name}, <span class="rag-when">{p.when}.</span>
+            </dt>
+            <dd>{p.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <ul class="rag-notes">
+      {PIPELINE_NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+
+  <section class="rag-chunking" aria-labelledby="rag-chunking-title">
+    <h2 id="rag-chunking-title" class="rag-title">Chunking options</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Option</th>
+          <th scope="col">Fits</th>
+          <th scope="col">Costs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          CHUNKING.map((c) => (
+            <tr>
+              <th scope="row">
+                {c.name}
+                <span class="rag-note">{c.how}</span>
+              </th>
+              <td data-label="Fits">{c.fits}</td>
+              <td data-label="Costs">{c.costs}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <ul class="rag-notes">
+      {CHUNK_SIZE.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+</div>
+
+<div class="rag-stack">
+  <section class="rag-methods" aria-labelledby="rag-methods-title">
+    <h2 id="rag-methods-title" class="rag-title">Retrieval methods</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Method</th>
+          <th scope="col">Finds</th>
+          <th scope="col">Misses or costs</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          METHODS.map((m) => (
+            <tr>
+              <th scope="row">
+                {m.name}
+                {m.also && <span class="rag-note">{m.also}</span>}
+              </th>
+              <td data-label="Finds">{m.finds}</td>
+              <td data-label="Misses or costs">{m.misses}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <ul class="rag-notes">
+      {ENCODER_NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+
+  <section aria-labelledby="rag-cosine-title">
+    <h2 id="rag-cosine-title" class="rag-title">Cosine similarity, dot product and distance</h2>
+    <pre class="rag-form"><code>{COSINE_FORM}</code></pre>
+    <ul class="rag-notes">
+      {COSINE_NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+
+  <section aria-labelledby="rag-bm25-title">
+    <h2 id="rag-bm25-title" class="rag-title">BM25 scoring</h2>
+    <pre class="rag-form"><code>{BM25_FORM}</code></pre>
+    <dl class="rag-symbols">
+      {
+        BM25_SYMBOLS.map((s) => (
+          <div>
+            <dt>
+              <code>{s.name}</code>
+            </dt>
+            <dd>{s.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <dl class="rag-list rag-params">
+      {
+        BM25_PARAMS.map((p) => (
+          <div>
+            <dt>
+              <code>{p.name}</code>
+            </dt>
+            <dd>{p.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </section>
+
+  <section aria-labelledby="rag-rrf-title">
+    <h2 id="rag-rrf-title" class="rag-title">Reciprocal rank fusion</h2>
+    <pre class="rag-form"><code>{RRF_FORM}</code></pre>
+    <ul class="rag-notes">
+      {RRF_NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+</div>
+
+<div class="rag-stack">
+  <section class="rag-indexes" aria-labelledby="rag-indexes-title">
+    <h2 id="rag-indexes-title" class="rag-title">Nearest neighbour indexes</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Index</th>
+          <th scope="col">Search</th>
+          <th scope="col">Trades</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          INDEXES.map((i) => (
+            <tr>
+              <th scope="row">{i.name}</th>
+              <td data-label="Search">
+                <Inline text={i.search} />
+              </td>
+              <td data-label="Trades">{i.trades}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+    <p class="rag-after">{INDEX_NOTE}</p>
+  </section>
+
+  <section aria-labelledby="rag-prompt-title">
+    <h2 id="rag-prompt-title" class="rag-title">Prompt assembly</h2>
+    <dl class="rag-runin">
+      {
+        PROMPT_RULES.map((r) => (
+          <div>
+            <dt>{r.name}</dt>
+            <dd>{r.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <div class="code-block">
+      <Code code={PROMPT_FORM} lang="text" theme="github-dark-dimmed" />
+      <CopyButton />
+    </div>
+  </section>
+</div>
+
+<div class="rag-stack">
+  <section class="rag-metrics" aria-labelledby="rag-eval-title">
+    <h2 id="rag-eval-title" class="rag-title">Evaluating retrieval and answers</h2>
+    <h3>Retrieval</h3>
+    <dl class="rag-list">
+      {
+        RETRIEVAL_METRICS.map((m) => (
+          <div>
+            <dt>{m.name}</dt>
+            <dd>{m.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <h3>Answers</h3>
+    <dl class="rag-list">
+      {
+        ANSWER_METRICS.map((m) => (
+          <div>
+            <dt>{m.name}</dt>
+            <dd>{m.text}</dd>
+          </div>
+        ))
+      }
+    </dl>
+    <ul class="rag-notes">
+      {EVAL_NOTES.map((n) => <li>{n}</li>)}
+    </ul>
+  </section>
+
+  <section class="rag-failures" aria-labelledby="rag-failures-title">
+    <h2 id="rag-failures-title" class="rag-title">Common failures and fixes</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Failure</th>
+          <th scope="col">Usual fix</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          FAILURES.map((f) => (
+            <tr>
+              <td>{f.failure}</td>
+              <td>{f.fix}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </section>
+</div>

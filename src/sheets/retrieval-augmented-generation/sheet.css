@@ -1,0 +1,416 @@
+.sheet[data-sheet="retrieval-augmented-generation"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  column-gap: clamp(1.5rem, 3.5vw, 3rem);
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] > .sheet-head {
+  grid-column: 1 / -1;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] > .sheet-head p {
+  max-width: 78ch;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] h2 {
+  font-size: 1.125rem;
+}
+
+.rag-stack {
+  display: grid;
+  align-content: start;
+  gap: clamp(1.75rem, 3.5vw, 2.5rem);
+}
+
+.rag-stack > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  align-content: start;
+}
+
+.rag-title {
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] h3 {
+  margin: 0.35rem 0 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.rag-list,
+.rag-runin,
+.rag-symbols {
+  margin: 0;
+}
+
+.rag-list div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.rag-params div {
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+}
+
+.rag-list dt,
+.rag-runin dt {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.rag-list dd,
+.rag-runin dd,
+.rag-symbols dd {
+  margin: 0;
+  color: var(--text-soft);
+}
+
+.rag-runin div {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--hair);
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.rag-runin dt,
+.rag-runin dd {
+  display: inline;
+}
+
+.rag-runin dt {
+  margin-right: 0.35em;
+}
+
+.rag-note {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.rag-when {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.rag-notes {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rag-notes li,
+.rag-after {
+  position: relative;
+  padding-left: 0.85rem;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.rag-after {
+  margin: 0.2rem 0 0;
+}
+
+.rag-notes li::before,
+.rag-after::before {
+  position: absolute;
+  top: 0.68em;
+  left: 0;
+  width: 0.4rem;
+  border-top: 1px solid var(--line-strong);
+  content: "";
+}
+
+.rag-form {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-radius: 3px;
+  background: rgb(var(--scrim) / 0.72);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rag-form code {
+  font-size: inherit;
+}
+
+.rag-symbols {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.rag-symbols div {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.rag-symbols dt code {
+  color: var(--ink);
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] th,
+.sheet[data-sheet="retrieval-augmented-generation"] td {
+  padding: 0.4rem 0.75rem 0.45rem 0;
+  border-bottom: 1px solid var(--hair);
+  text-align: left;
+  vertical-align: top;
+  font-size: 0.8125rem;
+  line-height: 1.42;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] th:last-child,
+.sheet[data-sheet="retrieval-augmented-generation"] td:last-child {
+  padding-right: 0;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] thead th {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 400;
+  vertical-align: bottom;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] tbody th {
+  color: var(--ink);
+  font-weight: 560;
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] td {
+  color: var(--text-soft);
+}
+
+.sheet[data-sheet="retrieval-augmented-generation"] .rag-failures td:first-child {
+  color: var(--ink);
+}
+
+.rag-chunking thead th:first-child {
+  width: 38%;
+}
+
+.rag-methods thead th:first-child {
+  width: 30%;
+}
+
+.rag-indexes thead th:first-child {
+  width: 3.75rem;
+}
+
+.rag-indexes thead th:nth-child(2) {
+  width: 52%;
+}
+
+.rag-failures thead th:first-child {
+  width: 56%;
+}
+
+@media screen and (max-width: 900px) {
+  .sheet[data-sheet="retrieval-augmented-generation"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 720px) {
+  .rag-list div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.15rem;
+  }
+
+  .rag-params div {
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  :is(.rag-chunking, .rag-methods, .rag-indexes) :is(table, tbody, tr) {
+    display: block;
+  }
+
+  :is(.rag-chunking, .rag-methods, .rag-indexes) thead {
+    display: none;
+  }
+
+  :is(.rag-chunking, .rag-methods, .rag-indexes) tr {
+    padding: 0.5rem 0 0.2rem;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] :is(.rag-chunking, .rag-methods, .rag-indexes) :is(tbody th, td) {
+    display: block;
+    width: auto;
+    padding: 0.3rem 0;
+    border: 0;
+  }
+
+  :is(.rag-chunking, .rag-methods, .rag-indexes) td::before {
+    display: block;
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    content: attr(data-label);
+  }
+}
+
+@media print {
+  .sheet[data-sheet="retrieval-augmented-generation"] {
+    display: block;
+    column-count: 4;
+    column-gap: 4.5mm;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] > .sheet-head {
+    column-span: all;
+    margin-bottom: 3mm;
+    padding-bottom: 2mm;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] > .sheet-head p {
+    max-width: none;
+  }
+
+  .rag-stack {
+    display: contents;
+  }
+
+  .rag-stack > section {
+    display: block;
+    margin-bottom: 3mm;
+    break-inside: avoid;
+  }
+
+  .rag-stack > section > * + * {
+    margin-top: 1mm;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] :is(h2, h3) {
+    break-after: avoid;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] :is(table, pre, .code-block, dl > div, li, .rag-after) {
+    break-inside: avoid;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] h2 {
+    font-size: 8.5pt;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] h3 {
+    margin-top: 1.2mm;
+    font-size: 7pt;
+  }
+
+  .rag-title {
+    padding-bottom: 0.9mm;
+  }
+
+  .rag-list div,
+  .rag-runin div,
+  .rag-notes li,
+  .rag-after,
+  .sheet[data-sheet="retrieval-augmented-generation"] th,
+  .sheet[data-sheet="retrieval-augmented-generation"] td {
+    font-size: 6.5pt;
+    line-height: 1.26;
+  }
+
+  .rag-note,
+  .rag-symbols div,
+  .sheet[data-sheet="retrieval-augmented-generation"] thead th {
+    font-size: 6pt;
+    line-height: 1.26;
+  }
+
+  .rag-list div {
+    grid-template-columns: 15mm minmax(0, 1fr);
+    gap: 1.2mm;
+    padding: 0.45mm 0;
+  }
+
+  .rag-params div {
+    grid-template-columns: 4mm minmax(0, 1fr);
+  }
+
+  .rag-metrics .rag-list div {
+    grid-template-columns: 17mm minmax(0, 1fr);
+  }
+
+  .rag-runin div {
+    padding: 0.45mm 0;
+  }
+
+  .rag-note {
+    margin-top: 0.2mm;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] th,
+  .sheet[data-sheet="retrieval-augmented-generation"] td {
+    padding: 0.45mm 1.5mm 0.45mm 0;
+  }
+
+  .rag-notes {
+    gap: 0.6mm;
+  }
+
+  .rag-notes li,
+  .rag-after {
+    padding-left: 2.2mm;
+  }
+
+  .rag-notes li::before,
+  .rag-after::before {
+    width: 1.1mm;
+  }
+
+  .rag-form {
+    padding: 1.2mm 1.6mm;
+    background: #f6f6f4;
+    outline-color: #d6d6d6;
+    font-size: 6pt;
+    line-height: 1.35;
+  }
+
+  .rag-symbols {
+    gap: 0.2mm;
+  }
+
+  .rag-symbols div {
+    grid-template-columns: 11mm minmax(0, 1fr);
+    gap: 1.2mm;
+  }
+
+  .sheet[data-sheet="retrieval-augmented-generation"] .code-block > pre {
+    padding: 1.2mm 1.6mm;
+    font-size: 6pt;
+    line-height: 1.35;
+  }
+
+  .rag-indexes thead th:first-child {
+    width: 9mm;
+  }
+}

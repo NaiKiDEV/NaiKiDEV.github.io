@@ -10,6 +10,7 @@ export const TOPICS = {
   delivery: { title: "Build and delivery", blurb: "Container images, Kubernetes charts and infrastructure code, and how a change reaches an environment." },
   "design-systems": { title: "Design systems", blurb: "The decisions behind an interface, and the component libraries and design kits built from them." },
   games: { title: "Games and simulation", blurb: "Software that runs a world in real time: how its entities are stored, and how the work of each frame is ordered." },
+  llm: { title: "LLM applications", blurb: "Software built around a language model: finding the text it needs, and building the prompt it reads." },
 } as const;
 
 export type TopicId = keyof typeof TOPICS;

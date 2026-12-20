@@ -13,6 +13,7 @@ import frontend from "./terms/frontend.ts";
 import testing from "./terms/testing.ts";
 import delivery from "./terms/delivery.ts";
 import games from "./terms/games.ts";
+import llm from "./terms/llm.ts";
 
 export type { Category, CategoryId, Term };
 
@@ -36,6 +37,7 @@ export const CATEGORIES: readonly Category[] = [
   { id: "testing", title: "Testing" },
   { id: "delivery", title: "Delivery and operations" },
   { id: "games", title: "Games and graphics" },
+  { id: "llm", title: "LLM applications" },
 ];
 
 const SOURCES: Record<CategoryId, readonly Term[]> = {
@@ -53,6 +55,7 @@ const SOURCES: Record<CategoryId, readonly Term[]> = {
   testing,
   delivery,
   games,
+  llm,
 };
 
 export interface GlossaryTerm extends Term {
