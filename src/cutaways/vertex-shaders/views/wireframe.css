@@ -1,0 +1,51 @@
+.vw {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.vw-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.vw-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.vw-note {
+  position: absolute;
+  top: 50%;
+  right: 1rem;
+  left: 1rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+  transform: translateY(-50%);
+}
+
+.vw-foot > div:nth-child(2) dd {
+  width: 7.4rem;
+}
+
+.vw-foot > div:nth-child(3) dd {
+  width: 6.4rem;
+}
+
+@container shd (width < 40rem) {
+  .vw {
+    flex: none;
+  }
+
+  .vw-box {
+    flex: none;
+    height: 13rem;
+  }
+}

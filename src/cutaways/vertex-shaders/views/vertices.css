@@ -1,0 +1,181 @@
+.shd:has(.vx) {
+  --shd-inspect-h: 26.5rem;
+}
+
+.vx {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.vx-table {
+  display: grid;
+  grid-template-columns: 9.6rem repeat(3, minmax(0, 1fr));
+  gap: 0 0.8rem;
+  min-height: 0;
+}
+
+.vx-names,
+.vx-col {
+  min-width: 0;
+}
+
+.vx-row {
+  display: flex;
+  gap: 0.5rem;
+  height: 1.3rem;
+  margin: 0;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  border-top: 1px solid var(--line);
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3rem;
+  white-space: nowrap;
+  transition: background-color 160ms ease;
+}
+
+.vx-row.is-first {
+  border-top-color: var(--line-strong);
+}
+
+.vx-head {
+  border-top: 0;
+  color: var(--text);
+}
+
+.vx-row.is-hinted {
+  background: rgb(var(--cw-rgb) / 0.16);
+}
+
+.vx-names .vx-row {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.7rem;
+}
+
+.vx-grp {
+  flex: none;
+  width: 4.7rem;
+  overflow: hidden;
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+}
+
+.vx-name.is-code {
+  font-family: var(--mono);
+}
+
+.vx-group {
+  display: none;
+}
+
+.vx-col .vx-name {
+  display: none;
+}
+
+.vx-val {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-note {
+  flex: none;
+  height: 1.2rem;
+  margin: 0.35rem 0 0;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.2rem;
+  white-space: nowrap;
+}
+
+.vx-foot {
+  display: flex;
+  flex: none;
+  gap: 0.4rem 1.8rem;
+  margin: auto 0 0;
+  padding: 0.45rem 0.3rem 0.1rem;
+  border-top: 1px solid var(--line);
+}
+
+.vx-foot > div {
+  display: flex;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.vx-foot dt {
+  flex: none;
+  color: var(--muted);
+}
+
+.vx-foot dd {
+  width: 3.6rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container shd (width < 40rem) {
+  .vx,
+  .vx-table {
+    flex: none;
+  }
+
+  .vx-table {
+    display: block;
+  }
+
+  .vx-names {
+    display: none;
+  }
+
+  .vx-col {
+    margin-bottom: 0.7rem;
+  }
+
+  .vx-group {
+    display: block;
+    height: 1.25rem;
+    margin: 0;
+    padding: 0.4rem 0.3rem 0;
+    color: var(--muted);
+    font-size: 0.66rem;
+    line-height: 0.85rem;
+  }
+
+  .vx-col .vx-name {
+    display: block;
+    flex: none;
+    width: 5.6rem;
+    overflow: hidden;
+    color: var(--muted);
+  }
+
+  .vx-col .vx-name:not(.is-code) {
+    font-family: var(--sans);
+  }
+
+  .vx-row {
+    font-size: 0.66rem;
+  }
+
+  .vx-foot {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vx-row {
+    transition-duration: 0s !important;
+  }
+}

@@ -1,0 +1,197 @@
+.ft {
+  container: ft / inline-size;
+  height: 100%;
+  min-height: 0;
+}
+
+.ft-grid {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  gap: 0.7rem;
+  height: 100%;
+  min-height: 0;
+  font-size: 0.78rem;
+}
+
+.ft-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.ft-clock {
+  width: 10rem;
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ft-controls {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.ft-row {
+  display: grid;
+  grid-template-columns: 5.4rem minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.ft-row-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.ft-tabs {
+  display: flex;
+  gap: 1.05rem;
+  min-width: 0;
+}
+
+.ft-world {
+  position: relative;
+  min-height: 7rem;
+}
+
+.ft-world-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ft-legend {
+  display: flex;
+  gap: 0.2rem 1.1rem;
+  margin-top: -0.3rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
+.ft-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.55rem;
+  margin-right: 0.35rem;
+  vertical-align: -0.05rem;
+}
+
+.ft-key-trail::before {
+  background: radial-gradient(circle, rgb(236 232 223 / 0.75) 0 1.2px, transparent 1.6px) 0 50% / 0.27rem 100% repeat-x;
+}
+
+.ft-key-prev::before {
+  border: 1px dashed var(--cyan);
+  border-radius: 50%;
+  width: 0.55rem;
+}
+
+.ft-key-cur::before {
+  border: 1px solid var(--cyan);
+  border-radius: 50%;
+  width: 0.55rem;
+}
+
+.ft:not(.is-states) :is(.ft-key-prev, .ft-key-cur) {
+  visibility: hidden;
+}
+
+.ft.is-trail .ft-key-trail {
+  color: var(--cyan);
+}
+
+.ft-timeline-canvas {
+  display: block;
+  width: 100%;
+  height: 158px;
+}
+
+.ft-readout {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 1rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.ft-cell {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+
+.ft-cell-label {
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+@container ft (width < 40rem) {
+  .ft-grid {
+    gap: 0.45rem;
+  }
+
+  .ft-bar {
+    gap: 0.35rem;
+    padding-bottom: 0.45rem;
+  }
+
+  .ft-bar .cw-btn {
+    width: 5.3rem;
+    font-size: 0.72rem;
+  }
+
+  .ft-clock {
+    width: 8.6rem;
+    font-size: 0.68rem;
+  }
+
+  .ft-controls {
+    gap: 0.1rem;
+  }
+
+  .ft-row {
+    grid-template-columns: 4.3rem minmax(0, 1fr);
+  }
+
+  .ft-row-label {
+    font-size: 0.68rem;
+  }
+
+  .ft-tabs {
+    gap: 0.62rem;
+  }
+
+  .ft-tabs .cw-tab {
+    font-size: 0.7rem;
+  }
+
+  .ft-legend {
+    margin-top: -0.2rem;
+    font-size: 0.64rem;
+  }
+
+  .ft-readout {
+    gap: 0 0.6rem;
+    padding-top: 0.35rem;
+  }
+
+  .ft-cell {
+    font-size: 0.64rem;
+    line-height: 1rem;
+  }
+}

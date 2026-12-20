@@ -6,12 +6,14 @@ const terms: readonly Term[] = [
     term: "Game loop",
     text: "The loop that runs a game or real-time simulation: on each pass it handles pending input without blocking, updates the state and renders a frame. How far each update advances the state, by the measured [[delta-time|delta time]] or by a [[fixed-timestep|fixed timestep]], decides whether the results depend on the frame rate.",
     see: ["event-loop", "entity-component-system"],
+    pages: ["cutaway:fixed-timestep-game-loops"],
   },
   {
     id: "delta-time",
     term: "Delta time",
     aka: ["dt", "frame time"],
     text: "The time elapsed since the previous frame, by which a [[game-loop|game loop]] scales each update so that movement and other rates are per second instead of per frame. Stepping physics by a varying delta time makes its results depend on the frame rate, so physics is often run on a [[fixed-timestep|fixed timestep]] instead.",
+    pages: ["cutaway:fixed-timestep-game-loops"],
   },
   {
     id: "fixed-timestep",
@@ -19,6 +21,7 @@ const terms: readonly Term[] = [
     aka: ["fixed time step", "fixed update"],
     text: "Advancing a simulation in steps of constant length: the [[game-loop|game loop]] adds each frame's elapsed time to an accumulator and runs as many whole steps as fit in it. Results then don't depend on the frame rate, and rendering interpolates between the last two states to stay smooth.",
     see: ["delta-time"],
+    pages: ["cutaway:fixed-timestep-game-loops"],
   },
   {
     id: "entity-component-system",
@@ -68,6 +71,7 @@ const terms: readonly Term[] = [
     term: "Shader",
     aka: ["vertex shader", "fragment shader", "pixel shader", "compute shader"],
     text: "A program the GPU runs at one stage of rendering, once per vertex, pixel or other element and many in parallel: a vertex shader positions each vertex, and a fragment shader (pixel shader in Direct3D) computes the colour of each pixel a triangle covers. Compute shaders run general-purpose work on the GPU outside the rendering pipeline.",
+    pages: ["cutaway:shaders-and-the-gpu-pipeline"],
   },
   {
     id: "spatial-partitioning",

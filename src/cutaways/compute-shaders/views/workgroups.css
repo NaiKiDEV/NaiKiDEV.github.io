@@ -1,0 +1,262 @@
+.shd:has(.cmp) {
+  --shd-inspect-h: 25rem;
+}
+
+.cmp {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+  font-size: 0.72rem;
+}
+
+.cmp-head {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 0.3rem 1.3rem;
+  height: 1.35rem;
+  padding: 0 0.3rem 0.35rem;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+}
+
+.cmp-pair {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.cmp-k {
+  flex: none;
+  color: var(--muted);
+}
+
+.cmp-v {
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+
+.cmp-pair.is-dispatch .cmp-v,
+.cmp-pair.is-size .cmp-v {
+  width: 5.6rem;
+}
+
+.cmp-pair.is-total .cmp-v {
+  width: 3.6rem;
+}
+
+.cmp-pair.is-time {
+  margin-left: auto;
+}
+
+.cmp-pair.is-time .cmp-v {
+  width: 5.2rem;
+  text-align: right;
+}
+
+.cmp-pair.is-off {
+  visibility: hidden;
+}
+
+.cmp-grids {
+  display: grid;
+  flex: none;
+  grid-template-columns: 8.6rem 8.6rem minmax(0, 1fr);
+  gap: 0 1.4rem;
+  padding: 0 0.3rem;
+}
+
+.cmp-fig {
+  display: grid;
+  grid-template-rows: 1.1rem 7.6rem;
+  gap: 0.3rem;
+  min-width: 0;
+  transition: background-color 160ms ease;
+}
+
+.cmp-cap {
+  height: 1.1rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmp-split {
+  display: flex;
+  gap: 1rem;
+  justify-content: space-between;
+}
+
+.cmp-var {
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+}
+
+.cmp-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+  touch-action: manipulation;
+}
+
+.cmp-fig .cmp-canvas {
+  cursor: pointer;
+}
+
+.cmp-fig .cmp-canvas:focus-visible {
+  outline: 1px solid rgb(var(--cw-rgb) / 0.6);
+  outline-offset: 2px;
+}
+
+.cmp-ids {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-content: start;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding-top: 1.4rem;
+  transition: background-color 160ms ease;
+}
+
+.cmp-ids dt {
+  color: var(--muted);
+}
+
+.cmp-ids dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cmp-block {
+  display: grid;
+  flex: none;
+  gap: 0.25rem;
+  padding: 0.4rem 0.3rem 0;
+  border-top: 1px solid var(--line);
+  transition: background-color 160ms ease;
+}
+
+.cmp-mem {
+  grid-template-rows: 1.1rem 5.5rem 1.15rem;
+}
+
+.cmp-mem-canvas {
+  cursor: crosshair;
+}
+
+.cmp-store {
+  grid-template-rows: 1.1rem 1.15rem 1.15rem;
+}
+
+.cmp-line {
+  display: flex;
+  gap: 1.1rem;
+  height: 1.15rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15rem;
+  white-space: nowrap;
+}
+
+.cmp-line > span:first-child {
+  color: var(--text);
+}
+
+.cmp-line > span {
+  flex: none;
+}
+
+.cmp-line > span:last-child {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmp-line .shd-swatch {
+  align-self: center;
+  margin: 0;
+}
+
+.cmp .is-hinted {
+  background: rgb(var(--cw-rgb) / 0.1);
+}
+
+@container shd (width < 40rem) {
+  .cmp {
+    flex: none;
+    gap: 0.45rem;
+    padding-bottom: 0.4rem;
+  }
+
+  .cmp-head {
+    flex-wrap: wrap;
+    height: 2.8rem;
+    padding: 0.1rem 0.2rem 0.35rem;
+  }
+
+  .cmp-pair.is-time {
+    margin-left: 0;
+  }
+
+  .cmp-pair.is-time .cmp-v {
+    text-align: left;
+  }
+
+  .cmp-grids {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.5rem 1rem;
+    padding: 0 0.2rem;
+  }
+
+  .cmp-fig {
+    grid-template-rows: 1.1rem 6.4rem;
+  }
+
+  .cmp-ids {
+    grid-column: 1 / -1;
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    gap: 0.3rem 0.8rem;
+    padding-top: 0.2rem;
+  }
+
+  .cmp-mem {
+    grid-template-rows: 1.1rem 5rem 2.3rem;
+  }
+
+  .cmp-store {
+    grid-template-rows: 1.1rem 2.3rem 2.3rem;
+  }
+
+  .cmp-line {
+    display: block;
+    height: 2.3rem;
+    font-size: 0.66rem;
+    white-space: normal;
+  }
+
+  .cmp-line > span + span {
+    margin-left: 0.8rem;
+  }
+}

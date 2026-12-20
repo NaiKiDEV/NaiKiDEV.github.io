@@ -72,6 +72,12 @@ const KNOWN = new Set([
   "cutaway:ecs-storage",
   "cutaway:ecs-queries-and-command-buffers",
   "cutaway:scheduling-ecs-systems",
+  "cutaway:fixed-timestep-game-loops",
+  "cutaway:shaders-and-the-gpu-pipeline",
+  "cutaway:vertex-shaders",
+  "cutaway:fragment-shaders",
+  "cutaway:compute-shaders",
+  "cutaway:ray-tracing-shaders",
 ]);
 const known = KNOWN.has(entry);
 ---
@@ -943,6 +949,108 @@ const known = KNOWN.has(entry);
             <path class="p-f p-thick" d="M95 8v60" />
             <rect class="p-paper" x="101.5" y="22.5" width="11" height="31" rx="1" />
             <path class="p-line p-faint" d="M104 28h6M104 33h6M104 38h6M104 43h6M104 48h6" />
+          </g>
+        )}
+        {entry === "cutaway:vertex-shaders" && (
+          <g>
+            {(() => {
+              const pts = [0, 1, 2, 3].map((j) => [0, 1, 2, 3, 4, 5, 6].map((i) => [10 + i * 10, 15 + j * 14 + 3 * Math.sin(i * 0.9 + j * 0.6)]));
+              const p = ([x, y]: number[]) => `${x!.toFixed(1)} ${y!.toFixed(1)}`;
+              const rows = pts.map((r) => "M" + r.map(p).join("L")).join("");
+              const cols = [0, 1, 2, 3, 4, 5, 6].map((i) => "M" + pts.map((r) => p(r[i]!)).join("L")).join("");
+              const diags = [0, 1, 2].flatMap((j) => [0, 1, 2, 3, 4, 5].map((i) => `M${p(pts[j]![i]!)}L${p(pts[j + 1]![i + 1]!)}`)).join("");
+              const hot = pts[1]![3]!;
+              return (
+                <>
+                  <path class="p-line p-faint" d={diags} />
+                  <path class="p-line" d={rows + cols} />
+                  {pts.flat().map(([x, y]) => (
+                    <circle class="p-paper" cx={x} cy={y} r="1.3" />
+                  ))}
+                  <circle class="p-dot-f" cx={hot[0]} cy={hot[1]} r="2.3" />
+                </>
+              );
+            })()}
+            {[0, 1, 2, 3].map((r) => (
+              <>
+                <path class="p-ink-line" d={`M86 ${16 + r * 12}h8`} />
+                <path class="p-line p-faint" d={`M98 ${16 + r * 12}h${[14, 10, 12, 8][r]}`} />
+              </>
+            ))}
+          </g>
+        )}
+        {entry === "cutaway:fragment-shaders" && (
+          <g>
+            {[0, 1, 2, 3, 4, 5, 6].map((r) =>
+              [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => {
+                const covered = 11.5 + r * 7 > 8 + 0.743 * (11.5 + c * 7 - 8);
+                return <rect class={covered ? "p-bar" : "p-paper p-faint"} x={8.5 + c * 7} y={8.5 + r * 7} width="6" height="6" rx="0.4" />;
+              }),
+            )}
+            <path class="p-line" d="M8 8v49M22 8v49M36 8v49M50 8v49M64 8v49M78 8v49M8 8h70M8 22h70M8 36h70M8 50h70" />
+            <path class="p-ink-line" d="M8 8L78 60" />
+            <rect class="p-bar" x="88.5" y="18.5" width="10" height="10" rx="0.6" />
+            <rect class="p-bar" x="100.5" y="30.5" width="10" height="10" rx="0.6" />
+            <rect class="p-bar" x="88.5" y="30.5" width="10" height="10" rx="0.6" />
+            <rect class="p-paper p-dash" x="100.5" y="18.5" width="10" height="10" rx="0.6" />
+            <path class="p-f" d="M91 48h16M104 45l3 3l-3 3" />
+          </g>
+        )}
+        {entry === "cutaway:compute-shaders" && (
+          <g>
+            {[0, 1, 2].map((gy) =>
+              [0, 1, 2, 3].map((gx) => (
+                <>
+                  <rect class={gx === 1 && gy === 1 ? "p-paper p-f" : "p-paper p-faint"} x={8.5 + gx * 19} y={8.5 + gy * 15} width="16" height="12" rx="1" />
+                  {[0, 1].map((iy) =>
+                    [0, 1, 2].map((ix) => <circle class={gx === 1 && gy === 1 ? "p-dot-f" : "p-dot-amber"} cx={12.5 + gx * 19 + ix * 4} cy={12.5 + gy * 15 + iy * 4} r="0.9" />),
+                  )}
+                </>
+              )),
+            )}
+            <path class="p-line p-faint" d="M36 35.5v20M44 35.5v20" />
+            <rect class="p-bar" x="27.5" y="56.5" width="26" height="5" rx="0.6" />
+            <path class="p-line" d="M92 8v60M98 8v60M104 8v60M110 8v60" />
+            <path class="p-f p-dash" d="M88 38h26" />
+          </g>
+        )}
+        {entry === "cutaway:ray-tracing-shaders" && (
+          <g>
+            <rect class="p-paper p-faint" x="40.5" y="10.5" width="72" height="58" rx="1" />
+            <rect class="p-paper" x="46.5" y="14.5" width="30" height="26" rx="1" />
+            <rect class="p-paper p-faint" x="80.5" y="30.5" width="28" height="32" rx="1" />
+            <rect class="p-paper p-faint" x="50.5" y="44.5" width="22" height="20" rx="1" />
+            <path class="p-line" d="M54 34L64 20L72 34Z" />
+            <path class="p-f" d="M8 50L62 29" />
+            <path class="p-amber p-dash" d="M62 29L95 9" />
+            <circle class="p-dot-amber" cx="97" cy="8" r="2" />
+            <circle class="p-dot-f" cx="8" cy="50" r="2" />
+            <circle class="p-dot-f" cx="62" cy="29" r="1.6" />
+          </g>
+        )}
+        {entry === "cutaway:fixed-timestep-game-loops" && (
+          <g>
+            <path class="p-line" d="M10 8v10M19 8v10M26 8v10M38 8v10M45 8v10M53 8v10M66 8v10M72 8v10M81 8v10M95 8v10M101 8v10M110 8v10" />
+            <path class="p-f" d="M12 28v10M22 28v10M32 28v10M42 28v10M52 28v10M62 28v10M72 28v10M82 28v10M92 28v10M102 28v10" />
+            <path class="p-line p-faint" d="M19 18l3 10M38 18l4 10M53 18l-1 10M72 18l0 10M95 18l-3 10" />
+            <path class="p-amber" d="M8 62l10-7v7l10-7v7l10-7v7l10-7v7l10-7v7l10-7v7l10-7v7l10-7v7l10-7v7l10-7" />
+            <path class="p-line p-faint" d="M8 68h104" />
+          </g>
+        )}
+        {entry === "cutaway:shaders-and-the-gpu-pipeline" && (
+          <g>
+            <path class="p-line" d="M12 22L24 8L36 22Z" />
+            {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+              <rect class={i === 1 || i === 4 ? "p-paper p-f" : "p-paper p-faint"} x={8.5 + i * 15} y="30.5" width="11" height="13" rx="1" />
+            ))}
+            <path class="p-line p-faint" d="M19.5 37h4M34.5 37h4M49.5 37h4M64.5 37h4M79.5 37h4M94.5 37h4" />
+            {[0, 1, 2, 3, 4, 5].map((r) => (
+              <>
+                {[0, 1, 2, 3, 4, 5, 6, 7].map((c) => (
+                  <rect class={r >= 2 && r <= 4 && c >= 2 && c <= 5 - (r - 2) ? "p-bar" : "p-paper p-faint"} x={74.5 + c * 4.5} y={50.5 + r * 3.5} width="3" height="2.5" rx="0.3" />
+                ))}
+              </>
+            ))}
           </g>
         )}
         {entry === "cutaway:scheduling-ecs-systems" && (

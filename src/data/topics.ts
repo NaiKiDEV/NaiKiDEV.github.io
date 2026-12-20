@@ -6,7 +6,7 @@ export const TOPICS = {
   structure: { title: "Structure", blurb: "Splitting code and systems so each part has one job." },
   domain: { title: "Domain modelling", blurb: "Where the business rules live, and where one part of a business ends and the next begins." },
   caching: { title: "Caching and storage", blurb: "Keeping data close, and knowing when it has gone stale." },
-  graphics: { title: "Graphics and maps", blurb: "Halftone ink, and distances on a sphere." },
+  graphics: { title: "Graphics and maps", blurb: "Shaders and the GPU pipeline that runs them, halftone ink, and distances on a sphere." },
   delivery: { title: "Build and delivery", blurb: "Container images, Kubernetes charts and infrastructure code, and how a change reaches an environment." },
   "design-systems": { title: "Design systems", blurb: "The decisions behind an interface, and the component libraries and design kits built from them." },
   games: { title: "Games and simulation", blurb: "Software that runs a world in real time: how its entities are stored, and how the work of each frame is ordered." },
