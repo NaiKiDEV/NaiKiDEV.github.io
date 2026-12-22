@@ -1,5 +1,6 @@
 
 import { Box3, LineSegments, Mesh, Plane, Raycaster, Vector2, Vector3, type Material, type Object3D } from "three";
+import { reveal, takeArrival } from "./arrival";
 import { createDimensionLines } from "./dimensions";
 import { createDirector } from "./director";
 import { createFlows } from "./flows";
@@ -16,6 +17,7 @@ const CLICK_SLOP = 6;
 const MAX_DT = 1 / 20;
 const LIVE_AFTER_FRAMES = 2;
 const RELEASE_ZOOM = 1.25;
+const ARRIVAL_SECONDS = 1.25;
 const INSPECT_FILL = 0.6;
 const PREVIEW_FILL = 0.86;
 
@@ -436,6 +438,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     { signal },
   );
 
+  let arrival = reducedMotion ? null : takeArrival(spec.slug);
   let width = 1;
   let height = 1;
   function resize(): void {
@@ -445,6 +448,19 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     currentDpr = dpr;
     director.resize(width, height, overlay.insets());
     flowSystem.setPixelScale(height * dpr * 0.62, dpr);
+    if (arrival) {
+      const box = boundsOf([arrival.piece]);
+      if (!box.isEmpty()) director.match(box, overviewDirection, arrival.spot);
+    }
+  }
+
+  function goLive(): void {
+    root.classList.toggle("has-arrived", arrival !== null);
+    root.classList.add("is-live");
+    reveal();
+    if (!arrival) return;
+    arrival = null;
+    director.glideTo(spec.overview, ARRIVAL_SECONDS);
   }
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
@@ -515,7 +531,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     preview?.update(dt);
     if (!focus.shots && preview && !preview.isOpen() && !preview.group.visible) restoreAfterShots();
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
-    if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
+    if (++rendered === LIVE_AFTER_FRAMES) goLive();
     overlay.place(director.camera, width, height, emphasis, hiddenLabels);
   }
 

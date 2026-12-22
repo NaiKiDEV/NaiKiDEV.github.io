@@ -37,8 +37,26 @@ ul {
   opacity: 1;
 }
 
+.arriving #scene {
+  opacity: 1;
+  transition: none;
+}
+
+.arriving .scene::after {
+  display: none;
+}
+
+.arriving::view-transition-old(root),
+.arriving::view-transition-new(root) {
+  animation-play-state: paused;
+}
+
 .scene :is(.lede, .labels, .rail, .details, .leaders, .note) {
   transition: opacity 520ms ease 120ms;
+}
+
+.scene.has-arrived :is(.lede, .labels, .rail, .details, .leaders, .note) {
+  transition-delay: 420ms;
 }
 
 .js .scene:not(.is-live):not(.no-gl) :is(.lede, .labels, .rail, .details, .leaders, .note) {

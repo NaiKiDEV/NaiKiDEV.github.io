@@ -100,3 +100,9 @@
     font-size: 0.8125rem;
   }
 }
+
+.hub.is-leaving :is(.lede, .labels) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}

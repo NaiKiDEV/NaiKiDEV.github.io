@@ -69,7 +69,12 @@ export interface Assembly {
   tick(dt: number): void;
   arrive(flowId: string): void;
   depart(flowId: string): void;
-  bounds(target: Box3): Box3;
+  bounds(target: Box3, within?: Object3D): Box3;
+}
+
+function inside(object: Object3D, root: Object3D): boolean {
+  for (let o: Object3D | null = object; o; o = o.parent) if (o === root) return true;
+  return false;
 }
 
 export function lineGeometry(points: readonly number[]): BufferGeometry {
@@ -315,11 +320,11 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
   const depart = (flowId: string): void => notify(departures, flowId, "a departure");
 
   const partBox = new Box3();
-  function bounds(target: Box3): Box3 {
+  function bounds(target: Box3, within?: Object3D): Box3 {
     target.makeEmpty();
     group.updateWorldMatrix(true, true);
     for (const p of parts) {
-      if (p.inner || !shown(p.mesh, group)) continue;
+      if (p.inner || !shown(p.mesh, group) || (within && !inside(p.mesh, within))) continue;
       const g = p.mesh.geometry;
       if (!g.boundingBox) g.computeBoundingBox();
       if (g.boundingBox) target.union(partBox.copy(g.boundingBox).applyMatrix4(p.mesh.matrixWorld));

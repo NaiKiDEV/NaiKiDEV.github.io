@@ -27,12 +27,13 @@ const BOARD = { x0: -30, x1: 32, z0: -24, z1: 22 } as const;
 const MARK_STEP = 2;
 const MARK_SIZE = 0.07;
 const MARK_RADIUS = 9;
-const LAMP_POWER = 3.8;
+export const LAMP_POWER = 3.8;
 
 export interface World {
   scene: Scene;
   root: Group;
   cursorLight: PointLight;
+  lamp: SpotLight;
   chambers: { spec: ChamberSpec; anchor: Vector3 }[];
 }
 
@@ -151,5 +152,5 @@ export function createWorld(spec: SceneSpec): World {
 
   board(root, spec.trays);
   const chambers = spec.chambers.map((c) => ({ spec: c, anchor: chamber(root, c) }));
-  return { scene, root, cursorLight, chambers };
+  return { scene, root, cursorLight, lamp: key, chambers };
 }

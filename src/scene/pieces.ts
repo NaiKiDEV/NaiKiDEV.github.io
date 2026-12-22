@@ -11,6 +11,7 @@ import {
   type Box3,
   type BufferGeometry,
   type Mesh,
+  type Object3D,
 } from "three";
 import { createAssembly, paneTiles, rectOutline, ring, TILE_DEPTH, type PieceLook } from "./kit";
 import type { ClusterPart, CustomBuild, Kit, PieceSpec, Rect, Vec3 } from "./types";
@@ -33,7 +34,7 @@ export interface PieceHandle {
   update(dt: number, motion: number): void;
   arrive(flowId: string): void;
   depart(flowId: string): void;
-  bounds(target: Box3): Box3;
+  bounds(target: Box3, within?: Object3D): Box3;
   setTiles?(tiles: readonly Rect[], fade?: readonly number[]): void;
   tileFrame?(index: number): { center: [number, number, number]; w: number; h: number };
 }
@@ -64,12 +65,12 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
   const presence = { now: 1, target: 1 };
   const shownLook: PieceLook = { ...look };
 
-  function bounds(box: Box3): Box3 {
-    if (presence.now >= 1) return assembly.bounds(box);
+  function bounds(box: Box3, within?: Object3D): Box3 {
+    if (presence.now >= 1) return assembly.bounds(box, within);
     const { visible } = group;
     group.visible = true;
     group.position.y = baseY;
-    assembly.bounds(box);
+    assembly.bounds(box, within);
     group.visible = visible;
     group.position.y = baseY + (1 - presence.now) * ARRIVAL_DROP;
     return box;

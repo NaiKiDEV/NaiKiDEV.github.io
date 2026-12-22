@@ -5,9 +5,10 @@ import { createPiece, type PieceHandle } from "../pieces";
 import { createPipeline } from "../pipeline";
 import { createQualityGovernor } from "../quality";
 import type { ScreenInsets } from "../types";
-import { createWorld } from "../world";
+import { createWorld, LAMP_POWER } from "../world";
 import type { HomeScene } from "../../scenes/home";
 import { NOTE_KINDS, type Destination } from "../../scenes/home/types";
+import { createEntry } from "./entry";
 import { readHash, sameDocumentHash, writeHash, type Drawer } from "./drawer";
 import type { HubUi } from "./ui";
 
@@ -24,11 +25,14 @@ const INSET_RATE = 9;
 const ROOMY = 1280;
 const DOT_SCALE = 0.76;
 const FOCUS = 0.5;
+const LAMP_RATE = 6;
 const CLARITY = 0.4;
 const CLARITY_RATE = 5;
 
 export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeScene, destinations: readonly Destination[], ui: HubUi, drawer: Drawer): () => void {
   const { spec } = home;
+  const listeners = new AbortController();
+  const { signal } = listeners;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pipeline = createPipeline(canvas, { dotScale: DOT_SCALE });
   const world = createWorld(spec);
@@ -50,6 +54,24 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   flowSystem.onArrive((flowId, to) => pieces.get(to)?.arrive(flowId));
   flowSystem.onDepart((flowId, from) => pieces.get(from)?.depart(flowId));
   const pickables = [...pieces.values()].flatMap((p) => p.pickables);
+  const entry = createEntry({
+    director,
+    pieces,
+    reducedMotion,
+    signal: listeners.signal,
+    onLeave() {
+      root.classList.add("is-leaving");
+      apply();
+    },
+    onReturn() {
+      root.classList.remove("is-leaving");
+      last = performance.now();
+      state.hover = null;
+      state.labelHover = null;
+      overview();
+      apply();
+    },
+  });
   const veils = pickables.filter((m) => m.userData.veil === true).map((m) => ({ id: m.userData.piece as string, now: 0, veil: pipeline.addVeil(m) }));
   const anchors = new Map([...pieces.values()].map((p) => [p.id, p.anchor]));
 
@@ -67,6 +89,12 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   const labelFor = (id: string | null): HTMLAnchorElement | undefined => ui.labels.find((l) => l.dataset.dest === id);
 
   function apply(): void {
+    const opening = entry.active();
+    if (opening !== null) {
+      for (const p of pieces.values()) p.setLook({ hover: 0, focus: 0, ghost: p.id === opening ? 0 : 1 });
+      for (const f of flowSystem.flows.values()) f.setLook({ emphasis: 0, ghost: f.spec.to === opening ? 0 : 1 });
+      return;
+    }
     const active = hot();
     const note = drawer.current();
     const on = lit();
@@ -80,6 +108,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       f.setRate(isOn ? HOT_RATE : 1);
     }
     if (active !== null) state.current = active;
+    const destination = active === null ? undefined : byId.get(active);
+    if (destination?.kind === "project") entry.warm(destination.id, destination.href);
     ui.showLayer(state.current !== null && !isNote(state.current) ? state.current : null);
   }
 
@@ -89,7 +119,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   }
 
   function openDrawer(id: string): void {
-    if (!drawer.open(id)) return;
+    if (entry.active() !== null || !drawer.open(id)) return;
     state.current = id;
     writeHash(id);
     apply();
@@ -107,9 +137,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   function activate(id: string, newTab: boolean): void {
     const destination = byId.get(id);
-    if (!destination) return;
+    if (!destination || entry.active() !== null) return;
     if (isNote(id)) openDrawer(id);
     else if (newTab) window.open(destination.href, "_blank", "noopener");
+    else if (destination.kind === "project") entry.open(id, destination.href);
     else window.location.assign(destination.href);
   }
 
@@ -137,8 +168,6 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     return (hit?.object.userData.piece as string | undefined) ?? null;
   }
 
-  const listeners = new AbortController();
-  const { signal } = listeners;
   canvas.addEventListener(
     "pointermove",
     (e) => {
@@ -224,7 +253,11 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
         if ((pointer === "touch" || pointer === "pen") && state.current !== id) {
           e.preventDefault();
           select(id);
+          return;
         }
+        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || byId.get(id)?.kind !== "project") return;
+        e.preventDefault();
+        activate(id, false);
       },
       { signal },
     );
@@ -274,6 +307,9 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     const left = width < ROOMY ? base.left * (1 - open) : base.left;
     return { ...base, left, right: base.right + drawerInset };
   };
+  function overview(): void {
+    director.frame(allBounds, overviewDirection, width < height ? PORTRAIT_FILL : OVERVIEW_FILL, true);
+  }
   function resize(): void {
     width = canvas.clientWidth || window.innerWidth;
     height = canvas.clientHeight || window.innerHeight;
@@ -284,7 +320,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     flowSystem.setPixelScale(height * dpr * 0.62, dpr);
     if (framed) return;
     framed = true;
-    director.frame(allBounds, overviewDirection, width < height ? PORTRAIT_FILL : OVERVIEW_FILL, true);
+    overview();
     const azimuth = Math.atan2(-overviewDirection.x, -overviewDirection.z);
     director.controls.minAzimuthAngle = azimuth - SWING;
     director.controls.maxAzimuthAngle = azimuth + SWING;
@@ -334,7 +370,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     time += dt;
     if (time > 3) quality.measure(rawDt);
 
-    if (pendingPick || pointerIn) {
+    entry.update();
+    if (entry.active() === null && (pendingPick || pointerIn)) {
       pendingPick = false;
       const id = pointerIn ? pickAt(lastPointer.x, lastPointer.y) : null;
       canvas.style.cursor = id ? "pointer" : "";
@@ -343,12 +380,14 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
         apply();
       }
     }
+    const leaving = entry.active() !== null;
     cursor.lerp(cursorTarget, 1 - Math.exp(-dt * 8));
     world.cursorLight.position.copy(cursor);
-    world.cursorLight.intensity += ((pointerIn ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
+    world.cursorLight.intensity += ((pointerIn && !leaving ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * (leaving ? LAMP_RATE : 4)));
+    world.lamp.intensity += ((leaving ? LAMP_POWER : (spec.lamp?.power ?? LAMP_POWER)) - world.lamp.intensity) * (1 - Math.exp(-dt * LAMP_RATE));
 
     followDrawer(dt);
-    director.setIdle(hot() === null && drawer.current() === null && !reducedMotion);
+    director.setIdle(entry.active() === null && hot() === null && drawer.current() === null && !reducedMotion);
     director.update(dt);
     for (const p of pieces.values()) p.update(dt, motion);
     flowSystem.update(dt, motion);

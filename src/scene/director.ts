@@ -1,6 +1,7 @@
 
 import { PerspectiveCamera, Vector3, type Box3 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { Spot } from "./arrival";
 import type { ScreenInsets, Shot } from "./types";
 
 const FOV = 30;
@@ -17,8 +18,11 @@ const MAX_DISTANCE = 48;
 export interface Director {
   camera: PerspectiveCamera;
   controls: OrbitControls;
-  glideTo(shot: Shot): void;
-  frame(box: Box3, direction?: Vector3, fill?: number, perspective?: boolean): void;
+  glideTo(shot: Shot, seconds?: number): void;
+  frame(box: Box3, direction?: Vector3, fill?: number, perspective?: boolean, seconds?: number): void;
+  gliding(): boolean;
+  measure(box: Box3): Spot;
+  match(box: Box3, direction: Vector3, spot: Spot): void;
   viewDirection(target: Vector3): Vector3;
   setIdle(idle: boolean): void;
   zoomOutRatio(): number;
@@ -46,13 +50,14 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   controls.screenSpacePanning = true;
   controls.update();
 
-  let glide: { from: Shot; to: Shot; t: number } | null = null;
+  let glide: { from: Shot; to: Shot; t: number; seconds: number } | null = null;
   const fromPos = new Vector3();
   const fromTarget = new Vector3();
   const toPos = new Vector3();
   const toTarget = new Vector3();
 
   const free = { width: 1, height: 1, aspect: 1, pullback: 1 };
+  const axis = { x: 0, y: 0, height: 1 };
 
   const pulledBack = (shot: Shot): Shot => {
     const t = new Vector3(...shot.target);
@@ -82,7 +87,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     controls.autoRotate = false;
   });
 
-  function glideExact(shot: Shot): void {
+  function glideExact(shot: Shot, seconds = GLIDE_SECONDS): void {
     if (reducedMotion) {
       camera.position.set(...shot.position);
       controls.target.set(...shot.target);
@@ -90,7 +95,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
       settle();
       return;
     }
-    glide = { from: { position: camera.position.toArray(), target: controls.target.toArray() }, to: shot, t: 0 };
+    glide = { from: { position: camera.position.toArray(), target: controls.target.toArray() }, to: shot, t: 0, seconds };
     still = 0;
   }
 
@@ -98,7 +103,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   const centre = new Vector3();
   const right = new Vector3();
   const up = new Vector3();
-  function frame(box: Box3, direction?: Vector3, fill = 1, perspective = false): void {
+  function frame(box: Box3, direction?: Vector3, fill = 1, perspective = false, seconds?: number): void {
     if (box.isEmpty()) return;
     touched = false;
     lastRequest = { kind: "frame", box: box.clone(), direction: direction?.clone(), fill, perspective };
@@ -116,7 +121,33 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     }
     distance = Math.min(distance, MAX_DISTANCE);
     const position = centre.clone().addScaledVector(dir, -distance);
-    glideExact({ position: position.toArray(), target: centre.toArray() });
+    glideExact({ position: position.toArray(), target: centre.toArray() }, seconds);
+  }
+
+  const diagonal = new Vector3();
+  const unitsPerPixel = (distance: number): number => (2 * distance * Math.tan((camera.fov * Math.PI) / 360)) / axis.height;
+
+  function measure(box: Box3): Spot {
+    const dir = viewDirection(new Vector3());
+    right.crossVectors(dir, camera.up).normalize();
+    up.crossVectors(right, dir).normalize();
+    const offset = box.getCenter(centre).sub(camera.position);
+    const scale = unitsPerPixel(offset.dot(dir));
+    return { x: axis.x + offset.dot(right) / scale, y: axis.y - offset.dot(up) / scale, span: box.getSize(diagonal).length() / scale };
+  }
+
+  function match(box: Box3, direction: Vector3, spot: Spot): void {
+    const dir = direction.clone().normalize();
+    right.crossVectors(dir, camera.up).normalize();
+    up.crossVectors(right, dir).normalize();
+    const scale = box.getSize(diagonal).length() / spot.span;
+    const distance = scale / unitsPerPixel(1);
+    box.getCenter(centre).addScaledVector(right, (axis.x - spot.x) * scale).addScaledVector(up, (spot.y - axis.y) * scale);
+    glide = null;
+    controls.target.copy(centre);
+    camera.position.copy(centre).addScaledVector(dir, -distance);
+    controls.update();
+    settle();
   }
 
   function viewDirection(target: Vector3): Vector3 {
@@ -149,7 +180,7 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     }
     sway(dt);
     if (glide) {
-      glide.t = Math.min(glide.t + dt / GLIDE_SECONDS, 1);
+      glide.t = Math.min(glide.t + dt / glide.seconds, 1);
       const e = easeInOut(glide.t);
       fromPos.set(...glide.from.position);
       fromTarget.set(...glide.from.target);
@@ -179,6 +210,9 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     camera.aspect = fullW / fullH;
     camera.setViewOffset(fullW, fullH, Math.abs(dx) - dx, Math.abs(dy) - dy, width, height);
     camera.updateProjectionMatrix();
+    axis.x = width / 2 + dx;
+    axis.y = height / 2 + dy;
+    axis.height = fullH;
 
     free.width = freeW / fullW;
     free.height = freeH / fullH;
@@ -209,12 +243,15 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   return {
     camera,
     controls,
-    glideTo: (shot) => {
+    glideTo: (shot, seconds) => {
       lastRequest = { kind: "shot", shot };
       touched = false;
-      glideExact(pulledBack(shot));
+      glideExact(pulledBack(shot), seconds);
     },
     frame,
+    gliding: () => glide !== null,
+    measure,
+    match,
     viewDirection,
     setIdle: (idle) => {
       idleAllowed = idle;

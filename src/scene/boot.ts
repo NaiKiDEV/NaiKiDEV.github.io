@@ -4,6 +4,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./scene.css";
 import "../components/scene/scene-labels.css";
 import { SCENES } from "../scenes";
+import { reveal } from "./arrival";
 import { createOverlay } from "./overlay";
 import { canRunScene } from "./quality";
 import type { PageData } from "./types";
@@ -28,6 +29,7 @@ function highlightDrawing(root: HTMLElement, touches: readonly string[] | null):
 }
 
 function fallBack(root: HTMLElement): void {
+  reveal();
   root.classList.add("no-gl");
   const overlay = createOverlay(root);
   const decisions = readData()?.decisions ?? [];

@@ -22,7 +22,7 @@ const MAX_DPR = 2;
 const MIN_RESOLUTION_SCALE = 0.5;
 const MAX_RESOLUTION_SCALE = 1;
 const GLOW_DIVISOR = 4;
-const FROST = { perWidth: 1 / 1120, min: 0.65, max: 1.8 } as const;
+const FROST = { perWidth: 1 / 1120, min: 0.65, max: 1.8, passes: 2, reach: 3 } as const;
 const SCREEN = 0.38;
 const OCCLUSION_MIN_SCALE = 0.8;
 const OCCLUSION = { divisor: 2, reach: 1.1, strength: 5.5 } as const;
@@ -70,6 +70,8 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
   const frostA = glowA.clone();
   const frostB = glowA.clone();
   const veilScene = new Scene();
+  const veilAt = new Vector3();
+  let veilDistance = 0;
   const veils: { source: Mesh; mesh: Mesh; material: ShaderMaterial }[] = [];
   const quadCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -193,10 +195,15 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     renderer.clear();
     renderer.render(veilScene, camera);
     const step = sceneTarget.width / frostA.width;
+    const distance = Math.min(...veils.map((v) => veilAt.setFromMatrixPosition(v.source.matrixWorld).distanceTo(camera.position)));
+    veilDistance = Math.max(veilDistance, distance);
+    const spread = 0.8 * Math.min(veilDistance / distance, FROST.reach);
     blurInto(sceneTarget, frostB, step * 0.35, 0);
-    blurInto(frostB, frostA, 0, 0.8);
-    blurInto(frostA, frostB, 0.8, 0);
-    blurInto(frostB, frostA, 0, 0.8);
+    blurInto(frostB, frostA, 0, spread);
+    for (let i = 1; i < FROST.passes; i++) {
+      blurInto(frostA, frostB, spread, 0);
+      blurInto(frostB, frostA, 0, spread);
+    }
   }
 
   function render(scene: Scene, camera: PerspectiveCamera, time: number): void {
