@@ -43,7 +43,7 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 }
 
-export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean } = {}): PieceHandle {
+export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean; seatLamps?: boolean } = {}): PieceHandle {
   const group = new Group();
   group.position.set(...spec.position);
   group.scale.setScalar(spec.scale ?? 1);
@@ -52,6 +52,7 @@ export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean 
     dash: spec.external ? EXTERNAL_DASH : 0,
     reducedMotion: options.reducedMotion ?? prefersReducedMotion(),
     tint: spec.tint,
+    seatLamps: options.seatLamps,
   });
   const built = buildShape(spec, assembly.kit);
   assembly.finish();

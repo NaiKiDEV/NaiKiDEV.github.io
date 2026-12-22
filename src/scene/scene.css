@@ -442,8 +442,10 @@ h1 {
 }
 
 .inspector::before {
-  inset: -2.5rem -3rem;
-  background: radial-gradient(closest-side, rgb(var(--scrim) / 0.88), rgb(var(--scrim) / 0.66) 55%, rgb(var(--scrim) / 0));
+  inset: -2.25rem -2.75rem;
+  border-radius: 2.5rem;
+  background: rgb(var(--scrim) / 0.88);
+  filter: blur(1.25rem);
 }
 
 .inspector h2 {

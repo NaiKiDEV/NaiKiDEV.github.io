@@ -6,6 +6,7 @@ import { createDeparture } from "./departure";
 import { createDimensionLines } from "./dimensions";
 import { createDirector } from "./director";
 import { createFlows } from "./flows";
+import { createLamp, subjectOf, type Subject } from "./lamp";
 import { INK, lineMaterial } from "./materials";
 import { createOverlay } from "./overlay";
 import { createPiece, type PieceHandle } from "./pieces";
@@ -22,6 +23,10 @@ const RELEASE_ZOOM = 1.25;
 const ARRIVAL_SECONDS = 1.25;
 const INSPECT_FILL = 0.6;
 const PREVIEW_FILL = 0.86;
+const HOVER_LEAN = 0.5;
+const CLOSE_POWER = 4.8;
+const TINT = 0.38;
+const GHOST = { inspect: 0.75, chapter: 1 } as const;
 
 interface HistoryTrail {
   currentEntry: { index: number } | null;
@@ -54,7 +59,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
 
   const pieces = new Map<string, PieceHandle>();
   for (const p of spec.pieces) {
-    const handle = createPiece(p, { reducedMotion });
+    const handle = createPiece({ tint: TINT, ...p }, { reducedMotion, seatLamps: true });
     world.root.add(handle.group);
     pieces.set(p.id, handle);
   }
@@ -124,7 +129,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       if (shotsHidden && hiddenPieces.has(p.id)) hiddenLabels.add(p.id);
       const isInspected = focus.inspect === p.id;
       const isTouched = touched?.has(p.id) ?? false;
-      const ghost = focus.inspect ? (isInspected ? 0 : 0.75) : touched ? (isTouched ? 0 : 1) : 0;
+      const ghost = focus.inspect ? (isInspected ? 0 : GHOST.inspect) : touched ? (isTouched ? 0 : GHOST.chapter) : 0;
       p.setLook({ focus: isTouched ? 1 : 0, ghost, hover: hover === p.id ? 1 : 0, xray: isInspected ? 1 : 0 });
       if (focus.inspect) emphasis.set(p.id, isInspected ? 1 : 0.2);
       else if (touched) emphasis.set(p.id, isTouched ? 1 : 0.15);
@@ -158,6 +163,29 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       for (const point of flow?.path ?? []) target.expandByPoint(new Vector3(...point));
     }
     return target;
+  }
+
+  const lamp = createLamp(world.lamp, CLOSE_POWER, reducedMotion);
+  let lit: { key: string; subject: Subject | null; strength: number } = { key: "", subject: null, strength: 1 };
+
+  function light(key: string, strength: number, box: () => Box3): void {
+    if (lit.key === key) return;
+    lit = { key, strength, subject: subjectOf(box()) };
+  }
+
+  const openingPiece = OPENINGS[spec.slug];
+  const opening = openingPiece ? subjectOf(boundsOf([openingPiece])) : null;
+
+  function aimLamp(): void {
+    const { shots, inspect: inspected, chapter, preview: glimpsed } = focus;
+    const hover = focus.labelHover ?? focus.hover;
+    const ofChapter = (index: number) => (): Box3 => boundsOf(touchedBy(index) ?? [], spec.chapters[index].flows);
+    if (shots) lit = { key: "", subject: null, strength: 1 };
+    else if (inspected !== null) light(`piece:${inspected}`, 1, () => boundsOf([inspected]));
+    else if (glimpsed !== null) light(`glimpse:${glimpsed}`, HOVER_LEAN, ofChapter(glimpsed));
+    else if (chapter !== null) light(`chapter:${chapter}`, 1, ofChapter(chapter));
+    else if (hover !== null) light(`hover:${hover}`, HOVER_LEAN, () => boundsOf([hover]));
+    else lit = { key: "", subject: null, strength: 1 };
   }
 
   function shotFor(chapter: number): void {
@@ -413,6 +441,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   const cursor = new Vector3();
   const cursorTarget = new Vector3();
   let pointerIn = false;
+  let dragging = false;
   let down: { x: number; y: number } | null = null;
   let pendingPick = false;
   const lastPointer = { x: 0, y: 0 };
@@ -454,7 +483,10 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
       lastPointer.y = e.clientY;
       pointerIn = e.pointerType === "mouse";
       pendingPick = true;
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) down = null;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) {
+        down = null;
+        dragging = true;
+      }
     },
     { signal },
   );
@@ -469,6 +501,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     },
     { signal },
   );
+  for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => (dragging = false), { signal });
   canvas.addEventListener(
     "pointerdown",
     (e) => {
@@ -575,6 +608,9 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     world.cursorLight.position.copy(cursor);
     world.cursorLight.intensity += ((pointerIn && !focus.shots && !leaving ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
 
+    if (!dragging) aimLamp();
+    if (leaving && opening) lamp.handOver(dt, opening);
+    else lamp.update(dt, lit.subject, lit.strength);
     director.setIdle(!leaving && focus.chapter === null && focus.inspect === null && !focus.shots && !reducedMotion);
     director.update(dt);
     if (isFocused() && director.zoomOutRatio() > RELEASE_ZOOM) {
@@ -602,6 +638,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   applyFocus();
   for (const p of pieces.values()) p.settle();
   for (const f of flowSystem.flows.values()) f.settle();
+  if (arrival && opening) lamp.snap(opening);
   frame = requestAnimationFrame(tick);
 
   function stop(): void {

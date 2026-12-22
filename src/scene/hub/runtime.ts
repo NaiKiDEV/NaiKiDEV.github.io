@@ -3,10 +3,11 @@ import { reveal, takeArrival } from "../arrival";
 import { createDirector } from "../director";
 import { createFlows } from "../flows";
 import { createPiece, type PieceHandle } from "../pieces";
+import { createLamp, subjectOf, type Subject } from "../lamp";
 import { createPipeline } from "../pipeline";
 import { createQualityGovernor } from "../quality";
 import type { ScreenInsets } from "../types";
-import { createWorld, LAMP_POWER } from "../world";
+import { createWorld } from "../world";
 import type { HomeScene } from "../../scenes/home";
 import { NOTE_KINDS, type Destination } from "../../scenes/home/types";
 import { createEntry } from "./entry";
@@ -20,7 +21,7 @@ const OVERVIEW_FILL = 1.15;
 const PORTRAIT_FILL = 1;
 const SWING = 0.55;
 const HOT_RATE = 3;
-const GHOST = 0.55;
+const GHOST = 0.2;
 const CURSOR_HEIGHT = 0.8;
 const INSET_RATE = 9;
 const ROOMY = 1280;
@@ -28,6 +29,7 @@ const DOT_SCALE = 0.76;
 const FOCUS = 0.5;
 const LAMP_RATE = 6;
 const RETURN_SECONDS = 1.25;
+const CLOSE_POWER = 6.4;
 const CLARITY = 0.4;
 const CLARITY_RATE = 5;
 
@@ -48,7 +50,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   const pieces = new Map<string, PieceHandle>();
   for (const p of spec.pieces) {
-    const handle = createPiece(p, { reducedMotion });
+    const handle = createPiece(p, { reducedMotion, seatLamps: true });
     content.add(handle.group);
     pieces.set(p.id, handle);
   }
@@ -71,6 +73,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       last = performance.now();
       state.hover = null;
       state.labelHover = null;
+      state.picked = null;
       overview(RETURN_SECONDS);
       apply();
     },
@@ -81,15 +84,19 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   const allBounds = new Box3();
   const scratch = new Box3();
+  const subjects = new Map<string, Subject | null>();
   for (const p of pieces.values()) {
     p.bounds(scratch);
     allBounds.union(scratch);
+    subjects.set(p.id, subjectOf(scratch));
   }
+  const lamp = createLamp(world.lamp, CLOSE_POWER, reducedMotion);
   const overviewDirection = new Vector3(...spec.overview.target).sub(new Vector3(...spec.overview.position)).normalize();
 
-  const state = { hover: null as string | null, labelHover: null as string | null, current: null as string | null };
+  const state = { hover: null as string | null, labelHover: null as string | null, current: null as string | null, picked: null as string | null };
   const hot = (): string | null => state.labelHover ?? state.hover;
   const lit = (): string | null => hot() ?? drawer.current() ?? (entry.returning() ? null : state.current);
+  const watched = (): string | null => entry.active() ?? hot() ?? drawer.current() ?? state.picked;
   const labelFor = (id: string | null): HTMLAnchorElement | undefined => ui.labels.find((l) => l.dataset.dest === id);
 
   function apply(): void {
@@ -111,7 +118,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       f.setLook({ emphasis: isOn ? 1 : 0, ghost: active !== null && !isOn ? 1 : 0 });
       f.setRate(isOn ? HOT_RATE : 1);
     }
-    if (active !== null) state.current = active;
+    if (active !== null) {
+      state.current = active;
+      state.picked = null;
+    }
     const destination = active === null ? undefined : byId.get(active);
     if (destination?.kind === "project") entry.warm(destination.id, destination.href);
     ui.showLayer(state.current !== null && !isNote(state.current) ? state.current : null);
@@ -119,6 +129,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   function select(id: string | null): void {
     state.current = id;
+    state.picked = id;
     apply();
   }
 
@@ -155,6 +166,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   const cursorTarget = new Vector3();
   let pointerIn = false;
   let pendingPick = false;
+  let dragging = false;
+  let lampOn: string | null = null;
   let down: { x: number; y: number; touch: boolean } | null = null;
   const lastPointer = { x: 0, y: 0 };
 
@@ -179,7 +192,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       lastPointer.y = e.clientY;
       pointerIn = e.pointerType === "mouse";
       pendingPick = true;
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) down = null;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > CLICK_SLOP) {
+        down = null;
+        dragging = true;
+      }
     },
     { signal },
   );
@@ -193,6 +209,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     },
     { signal },
   );
+  for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, () => (dragging = false), { signal });
   canvas.addEventListener(
     "pointerdown",
     (e) => {
@@ -395,7 +412,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     cursor.lerp(cursorTarget, 1 - Math.exp(-dt * 8));
     world.cursorLight.position.copy(cursor);
     world.cursorLight.intensity += ((pointerIn && !leaving ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * (leaving ? LAMP_RATE : 4)));
-    world.lamp.intensity += ((leaving ? LAMP_POWER : (spec.lamp?.power ?? LAMP_POWER)) - world.lamp.intensity) * (1 - Math.exp(-dt * LAMP_RATE));
+    if (!dragging) lampOn = watched();
+    const subject = subjects.get(lampOn ?? "") ?? null;
+    if (leaving && subject) lamp.handOver(dt, subject);
+    else lamp.update(dt, subject);
 
     followDrawer(dt);
     director.setIdle(entry.active() === null && hot() === null && drawer.current() === null && !reducedMotion);
@@ -423,7 +443,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   apply();
   if (landing) {
-    world.lamp.intensity = LAMP_POWER;
+    const subject = subjects.get(landing.slug);
+    if (subject) lamp.snap(subject);
     for (const p of pieces.values()) p.settle();
   }
   fromHash();

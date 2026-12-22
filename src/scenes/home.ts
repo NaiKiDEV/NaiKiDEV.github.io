@@ -14,6 +14,7 @@ const FOOTPRINT = { w: 5.4, d: 4.4 };
 const TARGET_SIZE = 12;
 const POOL = 1.75;
 const POWER = 6;
+const TINT = 0.25;
 
 export interface HomeScene {
   spec: SceneSpec;
@@ -23,18 +24,18 @@ export interface HomeScene {
 function piece(d: Destination, position: Vec3, data: HubData): PieceSpec | null {
   switch (d.kind) {
     case "library":
-      return { id: d.id, position, shape: stackShape(data.entries), labelAt: STACK_LABEL };
+      return { id: d.id, position, shape: stackShape(data.entries), labelAt: STACK_LABEL, tint: TINT };
     case "contact":
-      return { id: d.id, position, shape: cardShape, labelAt: CARD_LABEL };
+      return { id: d.id, position, shape: cardShape, labelAt: CARD_LABEL, tint: TINT };
     case "private":
       return { id: d.id, position, ...sealed[d.model ?? "case"] };
     case "project": {
       const exhibit = exhibits[d.id];
       if (exhibit) {
         const { shape, scale, labelAt } = exhibit;
-        return { id: d.id, position, shape, scale, labelAt };
+        return { id: d.id, position, shape, scale, labelAt, tint: TINT };
       }
-      return d.diagram ? { id: d.id, position, shape: modelShape(d.diagram), labelAt: layoutModel(d.diagram).label } : null;
+      return d.diagram ? { id: d.id, position, shape: modelShape(d.diagram), labelAt: layoutModel(d.diagram).label, tint: TINT } : null;
     }
   }
 }

@@ -17,6 +17,7 @@ import {
   type Object3D,
 } from "three";
 import { ACCENT, INK, indicatorMaterial, lineMaterial, surfaceMaterial, type IndicatorMaterial, type LineMaterial } from "./materials";
+import { signalMaterial, signalMesh } from "./signals";
 import type { Kit, KitSolidOptions, Rect, TileControl, Vec3 } from "./types";
 
 const EDGE_ANGLE = 28;
@@ -143,7 +144,7 @@ function lampMesh(lamps: readonly Lamp[], material: IndicatorMaterial): { mesh: 
   return { mesh, levels };
 }
 
-export function createAssembly(pieceId: string, group: Group, options: { dash: number; reducedMotion: boolean; tint?: number }): Assembly {
+export function createAssembly(pieceId: string, group: Group, options: { dash: number; reducedMotion: boolean; tint?: number; seatLamps?: boolean }): Assembly {
   const tintStrength = options.tint ?? 1;
   const parts: Part[] = [];
   const details: Detail[] = [];
@@ -239,8 +240,9 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
   function finish(): void {
     for (const p of parts) p.baseScale.copy(p.mesh.scale);
     if (lamps.length === 0) return;
-    const material = indicatorMaterial();
-    const made = lampMesh(lamps, material);
+    const material = options.seatLamps ? signalMaterial() : indicatorMaterial();
+    const surfaces = parts.filter((p) => !p.inner && !p.glass).map((p) => p.mesh);
+    const made = options.seatLamps ? signalMesh(lamps, surfaces, group, material) : lampMesh(lamps, material);
     group.add(made.mesh);
     lamp = { material, levels: made.levels };
   }
