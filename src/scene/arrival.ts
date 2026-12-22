@@ -8,6 +8,7 @@ export interface Arrival {
   slug: string;
   piece: string;
   spot: Spot;
+  direction?: [number, number, number];
 }
 
 const KEY = "scene:arrival";
@@ -28,12 +29,22 @@ export function forgetArrival(): void {
   }
 }
 
-export function takeArrival(slug: string): Arrival | null {
-  const { arrival } = document.documentElement.dataset;
-  if (!arrival) return null;
+function parse(text: string | null | undefined): Arrival | null {
+  if (!text) return null;
   try {
-    const found = JSON.parse(arrival) as Arrival;
-    return found.slug === slug ? found : null;
+    return JSON.parse(text) as Arrival;
+  } catch {
+    return null;
+  }
+}
+
+export function takeArrival(): Arrival | null {
+  return parse(document.documentElement.dataset.arrival);
+}
+
+export function storedArrival(): Arrival | null {
+  try {
+    return parse(sessionStorage.getItem(KEY));
   } catch {
     return null;
   }
@@ -41,4 +52,5 @@ export function takeArrival(slug: string): Arrival | null {
 
 export function reveal(): void {
   document.documentElement.classList.remove("arriving");
+  delete document.documentElement.dataset.arrival;
 }

@@ -226,11 +226,13 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
     }
     if (lastRequest && !touched) {
       const request = lastRequest;
-      const wasGliding = glide !== null;
+      const before = glide;
       if (request.kind === "shot") glideExact(pulledBack(request.shot));
       else frame(request.box, request.direction, request.fill, request.perspective);
-      if (!wasGliding && glide) {
-        const to: Shot = glide.to;
+      const after = glide;
+      if (before && after) glide = { ...before, to: after.to };
+      else if (after) {
+        const { to } = after;
         glide = null;
         camera.position.set(...to.position);
         controls.target.set(...to.target);

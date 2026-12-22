@@ -1,4 +1,5 @@
 import { Box3, Group, Plane, Raycaster, Vector2, Vector3, type Object3D } from "three";
+import { reveal, takeArrival } from "../arrival";
 import { createDirector } from "../director";
 import { createFlows } from "../flows";
 import { createPiece, type PieceHandle } from "../pieces";
@@ -26,6 +27,7 @@ const ROOMY = 1280;
 const DOT_SCALE = 0.76;
 const FOCUS = 0.5;
 const LAMP_RATE = 6;
+const RETURN_SECONDS = 1.25;
 const CLARITY = 0.4;
 const CLARITY_RATE = 5;
 
@@ -64,13 +66,15 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       apply();
     },
     onReturn() {
+      root.classList.add("has-arrived");
       root.classList.remove("is-leaving");
       last = performance.now();
       state.hover = null;
       state.labelHover = null;
-      overview();
+      overview(RETURN_SECONDS);
       apply();
     },
+    onSettled: () => apply(),
   });
   const veils = pickables.filter((m) => m.userData.veil === true).map((m) => ({ id: m.userData.piece as string, now: 0, veil: pipeline.addVeil(m) }));
   const anchors = new Map([...pieces.values()].map((p) => [p.id, p.anchor]));
@@ -85,7 +89,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
 
   const state = { hover: null as string | null, labelHover: null as string | null, current: null as string | null };
   const hot = (): string | null => state.labelHover ?? state.hover;
-  const lit = (): string | null => hot() ?? drawer.current() ?? state.current;
+  const lit = (): string | null => hot() ?? drawer.current() ?? (entry.returning() ? null : state.current);
   const labelFor = (id: string | null): HTMLAnchorElement | undefined => ui.labels.find((l) => l.dataset.dest === id);
 
   function apply(): void {
@@ -285,6 +289,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     "keydown",
     (e) => {
       if (e.key !== "Escape") return;
+      if (entry.active() !== null) {
+        entry.cancel();
+        return;
+      }
       if (drawer.current() !== null) {
         closeDrawer();
         return;
@@ -299,6 +307,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   let width = 1;
   let height = 1;
   let framed = false;
+  let landing = reducedMotion ? null : takeArrival();
   let drawerInset = drawer.inset();
   let fullInset = drawerInset;
   const insets = (): ScreenInsets => {
@@ -307,8 +316,8 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     const left = width < ROOMY ? base.left * (1 - open) : base.left;
     return { ...base, left, right: base.right + drawerInset };
   };
-  function overview(): void {
-    director.frame(allBounds, overviewDirection, width < height ? PORTRAIT_FILL : OVERVIEW_FILL, true);
+  function overview(seconds?: number): void {
+    director.frame(allBounds, overviewDirection, width < height ? PORTRAIT_FILL : OVERVIEW_FILL, true, seconds);
   }
   function resize(): void {
     width = canvas.clientWidth || window.innerWidth;
@@ -318,12 +327,14 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     const { dpr } = pipeline.resize(width, height);
     director.resize(width, height, insets());
     flowSystem.setPixelScale(height * dpr * 0.62, dpr);
-    if (framed) return;
-    framed = true;
-    overview();
-    const azimuth = Math.atan2(-overviewDirection.x, -overviewDirection.z);
-    director.controls.minAzimuthAngle = azimuth - SWING;
-    director.controls.maxAzimuthAngle = azimuth + SWING;
+    if (!framed) {
+      framed = true;
+      overview();
+      const azimuth = Math.atan2(-overviewDirection.x, -overviewDirection.z);
+      director.controls.minAzimuthAngle = azimuth - SWING;
+      director.controls.maxAzimuthAngle = azimuth + SWING;
+    }
+    if (landing && !entry.land(landing)) landing = null;
   }
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(canvas);
@@ -396,11 +407,25 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
       v.veil.setClarity(v.now);
     }
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
-    if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
+    if (++rendered === LIVE_AFTER_FRAMES) goLive();
     ui.place(director.camera, width, height, anchors, lit(), drawer.cover());
   }
 
+  function goLive(): void {
+    root.classList.toggle("has-arrived", landing !== null);
+    root.classList.add("is-live");
+    reveal();
+    if (!landing) return;
+    state.current = landing.slug;
+    landing = null;
+    entry.comeBack();
+  }
+
   apply();
+  if (landing) {
+    world.lamp.intensity = LAMP_POWER;
+    for (const p of pieces.values()) p.settle();
+  }
   fromHash();
   frame = requestAnimationFrame(tick);
 

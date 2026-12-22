@@ -59,6 +59,12 @@ ul {
   transition-delay: 420ms;
 }
 
+.scene.is-leaving :is(.lede, .labels, .rail, .details, .leaders, .note) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
 .js .scene:not(.is-live):not(.no-gl) :is(.lede, .labels, .rail, .details, .leaders, .note) {
   opacity: 0;
   transition: none;

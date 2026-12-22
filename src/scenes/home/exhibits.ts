@@ -24,7 +24,6 @@ interface Link {
 export interface Exhibit {
   shape: PieceShape;
   scale: number;
-  opens: string;
   labelAt: NonNullable<PieceSpec["labelAt"]>;
   links?: readonly Link[];
 }
@@ -132,7 +131,6 @@ export function exhibitFlows(id: string, { scale, links = [] }: Exhibit, origin:
 export const exhibits: Readonly<Partial<Record<string, Exhibit>>> = {
   "commiq-editor": {
     scale: 0.74,
-    opens: "panels",
     labelAt: [-2.9, 0, 3.4],
     links: [
       { from: [0.6, 1.4, -0.8], to: [-1.9, 1.35, 1.5], rate: 0.5 },
@@ -146,14 +144,12 @@ export const exhibits: Readonly<Partial<Record<string, Exhibit>>> = {
   },
   commiq: {
     scale: 0.9,
-    opens: "store",
     labelAt: [-2.2, 0, 1.75],
     shape: group([{ shape: storeShape, opens: true, signals: [{ flow: "command", every: 2.4 }] }]),
   },
-  "where-sunny": { scale: 0.36, opens: "ui", labelAt: [-7.4, 0, 7.8], shape: { kind: "custom", build: buildMap } },
+  "where-sunny": { scale: 0.36, labelAt: [-7.4, 0, 7.8], shape: { kind: "custom", build: buildMap } },
   "from-dust": {
     scale: 1.05,
-    opens: "scene",
     labelAt: [-2.1, 0, 2.5],
     links: [{ from: [-1.92, 0.5, 0.5], to: [0, 0.8, 0], lift: 0.5 }],
     shape: group([
@@ -167,10 +163,9 @@ export const exhibits: Readonly<Partial<Record<string, Exhibit>>> = {
       },
     ]),
   },
-  gdui: { scale: 1.25, opens: "game", labelAt: [-1.3, 0, 1.9], links: [{ from: [1.7, 0.5, 0.85], to: [1.0, 1.4, -1.05], lift: 0.3, rate: 0.5 }], shape: group([{ shape: gameShape, opens: true, signals: [{ flow: "snapshots", every: 0.6 }] }]) },
+  gdui: { scale: 1.25, labelAt: [-1.3, 0, 1.9], links: [{ from: [1.7, 0.5, 0.85], to: [1.0, 1.4, -1.05], lift: 0.3, rate: 0.5 }], shape: group([{ shape: gameShape, opens: true, signals: [{ flow: "snapshots", every: 0.6 }] }]) },
   "ssh-chat": {
     scale: 0.9,
-    opens: "hub",
     labelAt: [-2.4, 0, 2.5],
     links: [
       { from: [-1.5, 0.6, -0.9], to: [0.6, 0.5, -0.3], rate: 0.45 },
@@ -183,7 +178,6 @@ export const exhibits: Readonly<Partial<Record<string, Exhibit>>> = {
   },
   "ts-ctx": {
     scale: 0.66,
-    opens: "value",
     labelAt: [-2.7, 0, 4.0],
     links: [
       { from: [0, 2.3, -2.2], to: [0, 1.7, -0.5], rate: 0.45 },

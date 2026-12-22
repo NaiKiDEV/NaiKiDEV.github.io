@@ -1,22 +1,25 @@
 
 import {
   DepthTexture,
+  FloatType,
   HalfFloatType,
   LinearFilter,
-  Matrix4,
   Mesh,
+  NearestFilter,
   OrthographicCamera,
   PCFShadowMap,
   PlaneGeometry,
+  RedFormat,
   Scene,
   ShaderMaterial,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderTarget,
   WebGLRenderer,
   type PerspectiveCamera,
 } from "three";
-import { blurFragment, fullscreenVertex, glowExtractFragment, occlusionBlurFragment, occlusionFragment, printFragment, veilFragment, veilVertex } from "./shaders";
+import { blurFragment, distanceFragment, fullscreenVertex, glowExtractFragment, occlusionBlurFragment, occlusionFragment, printFragment, veilFragment, veilVertex } from "./shaders";
 
 const MAX_DPR = 2;
 const MIN_RESOLUTION_SCALE = 0.5;
@@ -64,7 +67,9 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
   const sceneTarget = new WebGLRenderTarget(1, 1, { samples: 4, type: HalfFloatType, depthTexture: new DepthTexture(1, 1) });
   const glowA = new WebGLRenderTarget(1, 1, { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter });
   const glowB = glowA.clone();
-  const occlusionA = new WebGLRenderTarget(1, 1, { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
+  const shadesContacts = renderer.extensions.has("EXT_color_buffer_float");
+  const distanceTarget = new WebGLRenderTarget(1, 1, { type: FloatType, format: RedFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false });
+  const occlusionA = new WebGLRenderTarget(1, 1, { format: RedFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   const occlusionB = occlusionA.clone();
   const veilTarget = new WebGLRenderTarget(1, 1, { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   const frostA = glowA.clone();
@@ -78,16 +83,17 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
   const extract = pass(glowExtractFragment, { uScene: { value: sceneTarget.texture }, uAccent: { value: ACCENT } });
   const blur = pass(blurFragment, { uSource: { value: null }, uStep: { value: new Vector2() } });
   const depth = { value: sceneTarget.depthTexture };
-  const unproject = { value: new Matrix4() };
+  const range = { value: distanceTarget.texture };
+  const measure = pass(distanceFragment, { uDepth: depth, uLens: { value: new Vector2() } });
   const occlude = pass(occlusionFragment, {
-    uDepth: depth,
-    uUnproject: unproject,
+    uDistance: range,
+    uView: { value: new Vector4() },
     uRes: { value: new Vector2(1, 1) },
     uReach: { value: OCCLUSION.reach },
     uPixels: { value: 1 },
     uStrength: { value: OCCLUSION.strength },
   });
-  const soften = pass(occlusionBlurFragment, { uSource: { value: null }, uDepth: depth, uUnproject: unproject, uStep: { value: new Vector2() } });
+  const soften = pass(occlusionBlurFragment, { uSource: { value: null }, uDistance: range, uStep: { value: new Vector2() } });
   const print = pass(printFragment, {
     uScene: { value: sceneTarget.texture },
     uGlow: { value: glowA.texture },
@@ -110,6 +116,8 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
   let resolutionScale = MAX_RESOLUTION_SCALE;
   let size: { width: number; height: number } | null = null;
 
+  const shading = (): boolean => shadesContacts && resolutionScale >= OCCLUSION_MIN_SCALE;
+
   function resize(width: number, height: number): { dpr: number } {
     size = { width, height };
     dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR) * resolutionScale;
@@ -128,6 +136,7 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     }
     const ow = Math.ceil(w / OCCLUSION.divisor);
     const oh = Math.ceil(h / OCCLUSION.divisor);
+    distanceTarget.setSize(ow, oh);
     occlusionA.setSize(ow, oh);
     occlusionB.setSize(ow, oh);
     occlude.material.uniforms.uRes.value.set(ow, oh);
@@ -135,6 +144,7 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     u.uRes.value.set(w, h);
     u.uDpr.value = dpr;
     u.uCell.value = (width < 700 ? 3.5 : 4.2) * dotScale * dpr;
+    if (!shading()) clearOcclusion();
     return { dpr };
   }
 
@@ -143,7 +153,9 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     if (!Number.isFinite(next) || next === resolutionScale) return;
     resolutionScale = next;
     if (size) resize(size.width, size.height);
-    if (resolutionScale >= OCCLUSION_MIN_SCALE) return;
+  }
+
+  function clearOcclusion(): void {
     renderer.setRenderTarget(occlusionA);
     renderer.setClearColor(0xffffff, 1);
     renderer.clear();
@@ -212,8 +224,12 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     renderer.clear();
     renderer.render(scene, camera);
 
-    if (resolutionScale >= OCCLUSION_MIN_SCALE) {
-      unproject.value.copy(camera.projectionMatrixInverse);
+    if (shading()) {
+      const lens = camera.projectionMatrixInverse.elements;
+      measure.material.uniforms.uLens.value.set(lens[11], lens[15]);
+      renderer.setRenderTarget(distanceTarget);
+      renderer.render(measure.scene, quadCamera);
+      occlude.material.uniforms.uView.value.set(lens[0], lens[5], lens[12], lens[13]);
       occlude.material.uniforms.uPixels.value = camera.projectionMatrix.elements[5] * occlusionA.height * 0.5;
       renderer.setRenderTarget(occlusionA);
       renderer.render(occlude.scene, quadCamera);
@@ -239,12 +255,14 @@ export function createPipeline(canvas: HTMLCanvasElement, options: PipelineOptio
     sceneTarget.dispose();
     glowA.dispose();
     glowB.dispose();
+    distanceTarget.dispose();
     occlusionA.dispose();
     occlusionB.dispose();
     veilTarget.dispose();
     frostA.dispose();
     frostB.dispose();
     for (const v of veils) v.material.dispose();
+    measure.material.dispose();
     occlude.material.dispose();
     soften.material.dispose();
     extract.material.dispose();

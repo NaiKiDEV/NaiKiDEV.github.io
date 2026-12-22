@@ -1,5 +1,6 @@
 ---
 import { url } from "../../lib/url";
+import ArrivalHead from "./ArrivalHead.astro";
 import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
 import type { Project } from "../../lib/content";
@@ -40,6 +41,7 @@ const json = JSON.stringify(data).replace(/</g, "\\u003c");
 <html lang="en">
   <head>
     <SceneHead>
+      <ArrivalHead />
       <noscript><style>html .hub:not(.no-gl) .hub-rail { visibility: visible; } html .hub .labels { display: none; }</style></noscript>
     </SceneHead>
   </head>

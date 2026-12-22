@@ -1,6 +1,7 @@
 ---
 import { url } from "../../lib/url";
 import Diagram from "../Diagram.astro";
+import ArrivalHead from "./ArrivalHead.astro";
 import SceneHead from "./SceneHead.astro";
 import SceneHeader from "./SceneHeader.astro";
 import type { Project } from "../../lib/content";
@@ -28,20 +29,7 @@ const pageData = JSON.stringify({
 <html lang="en">
   <head>
     <SceneHead title={data.title} description={data.summary}>
-      <script is:inline>
-        try {
-          const key = "scene:arrival";
-          const found = sessionStorage.getItem(key);
-          sessionStorage.removeItem(key);
-          if (found && Date.now() - JSON.parse(found).at < 8000) document.documentElement.dataset.arrival = found;
-        } catch {}
-        addEventListener("pagereveal", (e) => {
-          const page = document.documentElement;
-          if (!e.viewTransition || !page.dataset.arrival) return;
-          page.classList.add("arriving");
-          setTimeout(() => page.classList.remove("arriving"), 1800);
-        });
-      </script>
+      <ArrivalHead />
     </SceneHead>
   </head>
   <body>

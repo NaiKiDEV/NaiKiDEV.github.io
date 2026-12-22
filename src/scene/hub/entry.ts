@@ -1,22 +1,24 @@
 import { Box3, Vector3 } from "three";
 import { exhibits, OPENING_PART } from "../../scenes/home/exhibits";
+import { OPENINGS } from "../../scenes/home/openings";
 import { SCENES } from "../../scenes";
-import { announceArrival, forgetArrival } from "../arrival";
+import { announceArrival, storedArrival, type Arrival } from "../arrival";
+import { createDeparture } from "../departure";
 import type { Director } from "../director";
 import type { PieceHandle } from "../pieces";
 import type { SceneSpec } from "../types";
 
-const PUSH_SECONDS = 0.65;
-const PUSH_FILL = 0.8;
 const LOAD_PATIENCE = 500;
-const STUCK_AFTER = 6000;
-const NEAREST = 0.4;
 
 export interface Entry {
   warm(id: string, href: string): void;
   open(id: string, href: string): void;
+  land(arrival: Arrival): boolean;
+  comeBack(): void;
+  cancel(): void;
   update(): void;
   active(): string | null;
+  returning(): boolean;
 }
 
 interface EntryOptions {
@@ -26,15 +28,26 @@ interface EntryOptions {
   signal: AbortSignal;
   onLeave(): void;
   onReturn(): void;
+  onSettled(): void;
 }
 
-export function createEntry({ director, pieces, reducedMotion, signal, onLeave, onReturn }: EntryOptions): Entry {
-  const { controls } = director;
+export function createEntry({ director, pieces, reducedMotion, signal, onLeave, onReturn, onSettled }: EntryOptions): Entry {
   const warmed = new Map<string, Promise<SceneSpec | null>>();
   const box = new Box3();
-  let leaving: { id: string; href: string; pushing: boolean } | null = null;
-  let limits: { near: number; min: number; max: number } | null = null;
-  let returning = false;
+  let subject: string | null = null;
+  const departure = createDeparture({
+    director,
+    signal,
+    onRestore() {
+      const arrival = storedArrival();
+      if (arrival) land(arrival);
+    },
+    onReturn() {
+      subject = null;
+      onReturn();
+    },
+    onSettled,
+  });
 
   function warm(id: string, href: string): Promise<SceneSpec | null> {
     const known = warmed.get(id);
@@ -58,90 +71,48 @@ export function createEntry({ director, pieces, reducedMotion, signal, onLeave, 
     return box.isEmpty() ? null : box;
   }
 
-  function announce(): void {
-    if (!leaving || leaving.pushing) return;
-    const piece = exhibits[leaving.id]?.opens;
-    const part = partBox(leaving.id);
-    if (piece && part) announceArrival({ slug: leaving.id, piece, spot: director.measure(part) });
-  }
-
-  function go(href: string): void {
-    const departure = leaving;
-    window.location.assign(href);
-    if (!departure) return;
-    setTimeout(() => {
-      if (!signal.aborted && leaving === departure && document.visibilityState === "visible") comeBack();
-    }, STUCK_AFTER);
-  }
-
-  function push(id: string, spec: SceneSpec): boolean {
-    const part = partBox(id);
-    if (!part) return false;
-    limits ??= { near: controls.minDistance, min: controls.minAzimuthAngle, max: controls.maxAzimuthAngle };
-    controls.minDistance = NEAREST;
-    controls.minAzimuthAngle = -Infinity;
-    controls.maxAzimuthAngle = Infinity;
-    const direction = new Vector3(...spec.overview.target).sub(new Vector3(...spec.overview.position)).normalize();
-    director.frame(part, direction, PUSH_FILL, true, PUSH_SECONDS);
-    return true;
-  }
-
   async function open(id: string, href: string): Promise<void> {
-    if (leaving) return;
-    if (reducedMotion || !SCENES[id] || !exhibits[id]) {
-      go(href);
+    const navigate = (): void => window.location.assign(href);
+    const piece = OPENINGS[id];
+    if (reducedMotion || !SCENES[id] || !piece) {
+      navigate();
       return;
     }
-    leaving = { id, href, pushing: true };
-    controls.enabled = false;
+    if (!departure.begin(navigate)) return;
+    subject = id;
     const patience = new Promise<null>((resolve) => setTimeout(resolve, LOAD_PATIENCE, null));
     const spec = await Promise.race([warm(id, href), patience]);
-    if (signal.aborted) return;
-    if (!spec || !push(id, spec)) {
-      go(href);
+    if (signal.aborted || subject !== id) return;
+    const part = partBox(id);
+    if (!spec || !part) {
+      departure.leave();
       return;
     }
+    const direction = new Vector3(...spec.overview.target).sub(new Vector3(...spec.overview.position)).normalize();
+    departure.push(part, direction, () => {
+      const now = partBox(id);
+      if (now) announceArrival({ slug: id, piece, spot: director.measure(now) });
+    });
     onLeave();
   }
 
-  function comeBack(): void {
-    if (!leaving) return;
-    leaving = null;
-    returning = true;
-    forgetArrival();
-    onReturn();
+  function land({ slug, spot, direction }: Arrival): boolean {
+    const part = partBox(slug);
+    if (!part || !direction) return false;
+    departure.hold();
+    subject = slug;
+    director.match(part, new Vector3(...direction), spot);
+    return true;
   }
-
-  function update(): void {
-    if (returning && !director.gliding()) {
-      returning = false;
-      controls.enabled = true;
-      if (limits) {
-        controls.minDistance = limits.near;
-        controls.minAzimuthAngle = limits.min;
-        controls.maxAzimuthAngle = limits.max;
-        limits = null;
-      }
-    }
-    if (!leaving?.pushing || !limits || director.gliding()) return;
-    leaving.pushing = false;
-    announce();
-    go(leaving.href);
-  }
-
-  window.addEventListener("pageswap", announce, { signal });
-  window.addEventListener(
-    "pageshow",
-    (e) => {
-      if (e.persisted) comeBack();
-    },
-    { signal },
-  );
 
   return {
     warm: (id, href) => void warm(id, href),
     open: (id, href) => void open(id, href),
-    update,
-    active: () => leaving?.id ?? null,
+    land,
+    comeBack: departure.comeBack,
+    cancel: departure.cancel,
+    update: departure.update,
+    active: () => subject,
+    returning: departure.returning,
   };
 }

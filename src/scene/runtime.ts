@@ -1,6 +1,8 @@
 
 import { Box3, LineSegments, Mesh, Plane, Raycaster, Vector2, Vector3, type Material, type Object3D } from "three";
-import { reveal, takeArrival } from "./arrival";
+import { OPENINGS } from "../scenes/home/openings";
+import { announceArrival, reveal, takeArrival } from "./arrival";
+import { createDeparture } from "./departure";
 import { createDimensionLines } from "./dimensions";
 import { createDirector } from "./director";
 import { createFlows } from "./flows";
@@ -20,6 +22,18 @@ const RELEASE_ZOOM = 1.25;
 const ARRIVAL_SECONDS = 1.25;
 const INSPECT_FILL = 0.6;
 const PREVIEW_FILL = 0.86;
+
+interface HistoryTrail {
+  currentEntry: { index: number } | null;
+  entries(): { url: string | null }[];
+}
+
+function cameFrom(page: string): boolean {
+  const { navigation } = window as { navigation?: HistoryTrail };
+  const index = navigation?.currentEntry?.index ?? 0;
+  const before = navigation?.entries()[index - 1]?.url;
+  return !!before && new URL(before).pathname === new URL(page).pathname;
+}
 
 interface Focus {
   chapter: number | null;
@@ -79,6 +93,10 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   }
 
   function applyFocus(): void {
+    if (departure.active()) {
+      leaveLook();
+      return;
+    }
     const active = focus.preview ?? focus.chapter;
     const present = presentIn(focus.chapter);
     const cued = new Set(active === null ? [] : (spec.chapters[active].flows ?? []));
@@ -352,6 +370,34 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     return focus.shots || focus.inspect !== null || focus.chapter !== null;
   }
 
+  function leaveLook(): void {
+    const opening = OPENINGS[spec.slug];
+    for (const p of pieces.values()) p.setLook({ focus: 0, ghost: p.id === opening ? 0 : 1, hover: 0, xray: 0 });
+    for (const f of flowSystem.flows.values()) f.setLook({ emphasis: 0, ghost: 1 });
+  }
+
+  function goHome(): void {
+    const home = root.querySelector<HTMLAnchorElement>("a.home")?.href;
+    if (!home || arrival) return;
+    const navigate = (): void => {
+      if (cameFrom(home)) window.history.back();
+      else window.location.assign(home);
+    };
+    const piece = OPENINGS[spec.slug];
+    const box = boundsOf(piece ? [piece] : []);
+    if (reducedMotion || !piece || box.isEmpty()) {
+      navigate();
+      return;
+    }
+    if (!departure.begin(navigate)) return;
+    void import("./hub/runtime").catch(() => null);
+    root.classList.add("is-leaving");
+    applyFocus();
+    departure.push(box, overviewDirection, () => {
+      announceArrival({ slug: spec.slug, piece, spot: director.measure(boundsOf([piece])), direction: overviewDirection.toArray() });
+    });
+  }
+
   function stepBack(): void {
     if (focus.shots) {
       closeShots();
@@ -389,6 +435,18 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
 
   const listeners = new AbortController();
   const { signal } = listeners;
+  const departure = createDeparture({
+    director,
+    signal,
+    onReturn() {
+      root.classList.remove("is-leaving");
+      last = performance.now();
+      focus.hover = null;
+      focus.labelHover = null;
+      applyFocus();
+      director.glideTo(spec.overview, ARRIVAL_SECONDS);
+    },
+  });
   canvas.addEventListener(
     "pointermove",
     (e) => {
@@ -423,7 +481,7 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     (e) => {
       if (!down || !e.isPrimary || e.button !== 0) return;
       down = null;
-      if (focus.shots) return;
+      if (focus.shots || departure.active()) return;
       const id = pickAt(e.clientX, e.clientY);
       if (id && id !== focus.inspect) inspect(id);
       else if (!id && focus.inspect) inspect(null);
@@ -433,12 +491,16 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape") stepBack();
+      if (e.key !== "Escape" || e.repeat || e.defaultPrevented) return;
+      if (departure.active()) departure.cancel();
+      else if (isFocused()) stepBack();
+      else goHome();
     },
     { signal },
   );
 
-  let arrival = reducedMotion ? null : takeArrival(spec.slug);
+  const arrived = reducedMotion ? null : takeArrival();
+  let arrival = arrived?.slug === spec.slug ? arrived : null;
   let width = 1;
   let height = 1;
   function resize(): void {
@@ -498,7 +560,9 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     time += dt;
     if (time > 3) quality.measure(rawDt);
 
-    if (pendingPick) {
+    departure.update();
+    const leaving = departure.active();
+    if (pendingPick && !leaving) {
       pendingPick = false;
       const id = pointerIn ? pickAt(lastPointer.x, lastPointer.y) : null;
       canvas.style.cursor = id ? "pointer" : "";
@@ -509,9 +573,9 @@ export function runScene(root: HTMLElement, canvas: HTMLCanvasElement, spec: Sce
     }
     cursor.lerp(cursorTarget, 1 - Math.exp(-dt * 8));
     world.cursorLight.position.copy(cursor);
-    world.cursorLight.intensity += ((pointerIn && !focus.shots ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
+    world.cursorLight.intensity += ((pointerIn && !focus.shots && !leaving ? 7 : 0) - world.cursorLight.intensity) * (1 - Math.exp(-dt * 4));
 
-    director.setIdle(focus.chapter === null && focus.inspect === null && !focus.shots && !reducedMotion);
+    director.setIdle(!leaving && focus.chapter === null && focus.inspect === null && !focus.shots && !reducedMotion);
     director.update(dt);
     if (isFocused() && director.zoomOutRatio() > RELEASE_ZOOM) {
       director.holdInput();

@@ -87,14 +87,27 @@ export const blurFragment =  `
   }
 `;
 
+export const distanceFragment =  `
+  precision highp float;
+
+  uniform highp sampler2D uDepth;
+  uniform vec2 uLens;
+  varying vec2 vUv;
+
+  void main() {
+    float depth = texture2D(uDepth, vUv).r * 2.0 - 1.0;
+    gl_FragColor = vec4(1.0 / (uLens.x * depth + uLens.y), 0.0, 0.0, 1.0);
+  }
+`;
+
 export const occlusionFragment =  `
   precision highp float;
 
   #define SAMPLES 16
   #define TURNS 7.0
 
-  uniform highp sampler2D uDepth;
-  uniform mat4 uUnproject;
+  uniform highp sampler2D uDistance;
+  uniform vec4 uView;
   uniform vec2 uRes;
   uniform float uReach;
   uniform float uPixels;
@@ -102,8 +115,8 @@ export const occlusionFragment =  `
   varying vec2 vUv;
 
   vec3 viewAt(vec2 uv) {
-    vec4 p = uUnproject * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0);
-    return p.xyz / p.w;
+    float z = texture2D(uDistance, uv).r;
+    return vec3(((uv * 2.0 - 1.0) * uView.xy + uView.zw) * z, -z);
   }
 
   vec3 nearer(vec3 a, vec3 b) {
@@ -137,23 +150,17 @@ export const occlusionBlurFragment =  `
   precision highp float;
 
   uniform sampler2D uSource;
-  uniform highp sampler2D uDepth;
-  uniform mat4 uUnproject;
+  uniform highp sampler2D uDistance;
   uniform vec2 uStep;
   varying vec2 vUv;
 
-  float depthAt(vec2 uv) {
-    vec4 p = uUnproject * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0);
-    return p.z / p.w;
-  }
-
   void main() {
-    float here = depthAt(vUv);
+    float here = texture2D(uDistance, vUv).r;
     float sum = 0.0;
     float weight = 0.0;
     for (int i = -3; i <= 3; i++) {
       vec2 uv = vUv + uStep * float(i);
-      float w = exp(-float(i * i) * 0.16) * max(1.0 - abs(depthAt(uv) - here) * 2.5, 0.001);
+      float w = exp(-float(i * i) * 0.16) * max(1.0 - abs(texture2D(uDistance, uv).r - here) * 2.5, 0.001);
       sum += texture2D(uSource, uv).r * w;
       weight += w;
     }
