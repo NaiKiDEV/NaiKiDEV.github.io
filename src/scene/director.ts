@@ -14,6 +14,7 @@ const DESIGN_ASPECT = 1.35;
 const MAX_PULLBACK = 2.6;
 const FRAME_PADDING = 1.08;
 const MAX_DISTANCE = 48;
+const MAX_PAN = 9;
 
 export interface Director {
   camera: PerspectiveCamera;
@@ -73,8 +74,11 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
   let idleAllowed = false;
   let swayCentre: number | null = null;
   let settled = camera.position.distanceTo(controls.target);
+  const anchor = controls.target.clone();
+  const strayed = new Vector3();
   const settle = (): void => {
     settled = camera.position.distanceTo(controls.target);
+    anchor.copy(controls.target);
   };
   let holding = false;
 
@@ -197,6 +201,16 @@ export function createDirector(dom: HTMLElement, start: Shot, reducedMotion: boo
       }
     }
     controls.update(dt);
+    if (!glide) keepInReach();
+  }
+
+  function keepInReach(): void {
+    strayed.subVectors(controls.target, anchor);
+    const excess = strayed.length() - MAX_PAN;
+    if (excess <= 0) return;
+    strayed.setLength(excess);
+    controls.target.sub(strayed);
+    camera.position.sub(strayed);
   }
 
   function resize(width: number, height: number, insets: ScreenInsets): void {

@@ -19,11 +19,13 @@ import {
   Float32BufferAttribute,
   EdgesGeometry,
   Vector3,
+  type MeshLambertMaterial,
 } from "three";
 import { lineMaterial, surfaceMaterial } from "./materials";
 import type { ChamberSpec, SceneSpec } from "./types";
 
-const BOARD = { x0: -30, x1: 32, z0: -24, z1: 22 } as const;
+const BOARD = 60;
+const BOARD_FADE = { from: 20, to: 46 } as const;
 const MARK_STEP = 2;
 const MARK_SIZE = 0.07;
 const MARK_RADIUS = 9;
@@ -49,13 +51,26 @@ function insideTray(x: number, z: number, trays: SceneSpec["trays"]): boolean {
   return (trays ?? []).some((t) => x > t.x - t.w / 2 - 0.2 && x < t.x + t.w / 2 + 0.2 && z > t.z - t.d / 2 - 0.2 && z < t.z + t.d / 2 + 0.2);
 }
 
+function boardMaterial(): MeshLambertMaterial {
+  const material = surfaceMaterial(0.055);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vBoard;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBoard = position.xz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vBoard;")
+      .replace("#include <opaque_fragment>", `outgoingLight *= 1.0 - smoothstep(${BOARD_FADE.from.toFixed(1)}, ${BOARD_FADE.to.toFixed(1)}, length(vBoard));\n#include <opaque_fragment>`);
+  };
+  return material;
+}
+
 function board(root: Group, trays: SceneSpec["trays"]): void {
   const shape = new Shape();
-  shape.moveTo(BOARD.x0, -BOARD.z1);
-  shape.lineTo(BOARD.x1, -BOARD.z1);
-  shape.lineTo(BOARD.x1, -BOARD.z0);
-  shape.lineTo(BOARD.x0, -BOARD.z0);
-  shape.lineTo(BOARD.x0, -BOARD.z1);
+  shape.moveTo(-BOARD, -BOARD);
+  shape.lineTo(BOARD, -BOARD);
+  shape.lineTo(BOARD, BOARD);
+  shape.lineTo(-BOARD, BOARD);
+  shape.lineTo(-BOARD, -BOARD);
   for (const t of trays ?? []) {
     const hole = new Path();
     hole.moveTo(t.x - t.w / 2, -(t.z - t.d / 2));
@@ -67,7 +82,7 @@ function board(root: Group, trays: SceneSpec["trays"]): void {
   }
   const geometry = new ShapeGeometry(shape);
   geometry.rotateX(-Math.PI / 2);
-  const top = new Mesh(geometry, surfaceMaterial(0.055));
+  const top = new Mesh(geometry, boardMaterial());
   top.receiveShadow = true;
   root.add(top);
 
