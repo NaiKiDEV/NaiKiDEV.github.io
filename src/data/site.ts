@@ -15,6 +15,7 @@ export interface PrivateWork {
   title: string;
   text: string;
   stack: readonly string[];
+  model: "case" | "jar";
 }
 
 export const PRIVATE_WORK: readonly PrivateWork[] = [
@@ -22,10 +23,12 @@ export const PRIVATE_WORK: readonly PrivateWork[] = [
     title: "Internal tools platform",
     text: "A desktop shell that gives a company's internal tools shared sign-in, permissions and design. I built the first tool on it, meeting transcription that runs locally on the user's machine.",
     stack: ["Rust", "whisper.cpp", "TypeScript"],
+    model: "case",
   },
   {
     title: "Price comparison for an online retailer",
     text: "The public site, and a service that matches products from partner shops' feeds to the catalogue. When it isn't sure about a match, it asks a person instead of guessing.",
     stack: ["Next.js", "TypeScript", "AWS", "Python"],
+    model: "jar",
   },
 ];

@@ -138,9 +138,8 @@ const pointFragment =  `
 const cloudVertex =  `
   varying vec2 vMap;
   void main() {
-    vec4 world = modelMatrix * vec4(position, 1.0);
-    vMap = world.xz;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    vMap = position.xz;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
@@ -174,7 +173,7 @@ function mapSurface(time: { value: number }): Mesh {
     shader.uniforms.uTime = time;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec2 vMap;")
-      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvMap = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvMap = transformed.xz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nuniform float uTime;\nvarying vec2 vMap;\n${cloudGlsl}`)
       .replace(
@@ -213,7 +212,7 @@ function createPillars(group: Group): Pillar[] {
   });
 }
 
-export function mapLayer(ctx: BeatContext): Beat {
+export function mapLayer(ctx: Pick<BeatContext, "add" | "pixelRatio">): Beat {
   const group = new Group();
   ctx.add(group);
   const time = { value: 0 };

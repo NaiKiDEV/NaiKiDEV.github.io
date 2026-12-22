@@ -45,10 +45,12 @@ function prefersReducedMotion(): boolean {
 export function createPiece(spec: PieceSpec, options: { reducedMotion?: boolean } = {}): PieceHandle {
   const group = new Group();
   group.position.set(...spec.position);
+  group.scale.setScalar(spec.scale ?? 1);
   group.name = spec.id;
   const assembly = createAssembly(spec.id, group, {
     dash: spec.external ? EXTERNAL_DASH : 0,
     reducedMotion: options.reducedMotion ?? prefersReducedMotion(),
+    tint: spec.tint,
   });
   const built = buildShape(spec, assembly.kit);
   assembly.finish();

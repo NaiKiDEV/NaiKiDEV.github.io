@@ -27,6 +27,7 @@ const BOARD = { x0: -30, x1: 32, z0: -24, z1: 22 } as const;
 const MARK_STEP = 2;
 const MARK_SIZE = 0.07;
 const MARK_RADIUS = 9;
+const LAMP_POWER = 3.8;
 
 export interface World {
   scene: Scene;
@@ -65,7 +66,7 @@ function board(root: Group, trays: SceneSpec["trays"]): void {
   }
   const geometry = new ShapeGeometry(shape);
   geometry.rotateX(-Math.PI / 2);
-  const top = new Mesh(geometry, surfaceMaterial(0.035));
+  const top = new Mesh(geometry, surfaceMaterial(0.055));
   top.receiveShadow = true;
   root.add(top);
 
@@ -126,8 +127,8 @@ export function createWorld(spec: SceneSpec): World {
   scene.add(root);
 
   scene.add(new AmbientLight(0xffffff, 0.16));
-  const lamp = spec.lamp ?? { position: [-5, 23, 8], target: [0, 0, -0.8], angle: 0.4 };
-  const key = new SpotLight(0xffffff, 3.8, 0, lamp.angle, 1, 0);
+  const lamp: NonNullable<SceneSpec["lamp"]> = spec.lamp ?? { position: [-5, 23, 8], target: [0, 0, -0.8], angle: 0.4 };
+  const key = new SpotLight(0xffffff, lamp.power ?? LAMP_POWER, 0, lamp.angle, 1, 0);
   key.position.set(...lamp.position);
   key.target.position.set(...lamp.target);
   key.castShadow = true;
@@ -136,6 +137,7 @@ export function createWorld(spec: SceneSpec): World {
   key.shadow.camera.far = 60;
   key.shadow.bias = -0.0004;
   key.shadow.normalBias = 0.02;
+  key.shadow.radius = 4;
   scene.add(key, key.target);
   const fill = new DirectionalLight(0xffffff, 0.22);
   fill.position.set(12, 7, -6);

@@ -138,7 +138,8 @@ function lampMesh(lamps: readonly Lamp[], material: IndicatorMaterial): { mesh: 
   return { mesh, levels };
 }
 
-export function createAssembly(pieceId: string, group: Group, options: { dash: number; reducedMotion: boolean }): Assembly {
+export function createAssembly(pieceId: string, group: Group, options: { dash: number; reducedMotion: boolean; tint?: number }): Assembly {
+  const tintStrength = options.tint ?? 1;
   const parts: Part[] = [];
   const details: Detail[] = [];
   const lamps: Lamp[] = [];
@@ -242,9 +243,9 @@ export function createAssembly(pieceId: string, group: Group, options: { dash: n
   function applyLook(look: PieceLook): void {
     const dim = 1 - look.ghost * 0.72;
     const wantTransparent = look.xray > 0.01;
-    const tint = Math.max(look.focus, look.hover * 0.5);
+    const tint = Math.max(look.focus, look.hover * 0.5) * tintStrength;
     const amber = Math.max(look.focus, look.hover);
-    const glow = look.focus * 0.05;
+    const glow = look.focus * 0.05 * tintStrength;
     for (const p of parts) {
       const s = p.surface;
       const tone = p.baseTone * dim * (p.inner ? 1 : 1 - look.xray * 0.55);

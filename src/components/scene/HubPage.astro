@@ -28,7 +28,7 @@ const destinations: Destination[] = [
       edges: p.data.diagram.edges.map((e) => ({ from: e.from, to: e.to, kind: e.kind })),
     },
   })),
-  ...privateWork.map((w) => ({ id: w.id, kind: "private" as const, label: w.title, sub: "Private", href: url(`/#${w.id}`) })),
+  ...privateWork.map((w) => ({ id: w.id, kind: "private" as const, label: w.title, sub: "Private", model: w.model, href: url(`/#${w.id}`) })),
   { id: "library", kind: "library", label: "Library", href: url("/library/") },
   { id: "contact", kind: "contact", label: "Contact", href: url("/#contact") },
 ];

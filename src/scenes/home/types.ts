@@ -17,6 +17,8 @@ export interface HubDiagram {
   edges: HubEdge[];
 }
 
+import type { SealedModel } from "./sealed";
+
 export type DestinationKind = "project" | "private" | "library" | "contact";
 
 export const NOTE_KINDS: readonly DestinationKind[] = ["private", "contact"];
@@ -29,6 +31,7 @@ export interface Destination {
   href: string;
   featured?: boolean;
   diagram?: HubDiagram;
+  model?: SealedModel;
 }
 
 export interface HubData {

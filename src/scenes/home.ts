@@ -1,6 +1,8 @@
 import type { FlowSpec, PieceSpec, SceneSpec, Vec3 } from "../scene/types";
-import { CARD_LABEL, cardShape, SEALED_LABEL, sealedShape, STACK_LABEL, stackShape } from "./home/desk";
+import { CARD_LABEL, cardShape, STACK_LABEL, stackShape } from "./home/desk";
 import { layoutModel, modelFlows, modelShape } from "./home/model";
+import { exhibitFlows, exhibits } from "./home/exhibits";
+import { sealed } from "./home/sealed";
 import type { Destination, HubData } from "./home/types";
 
 const GAP_X = 6.4;
@@ -10,7 +12,8 @@ const PORTRAIT_PER_ROW = 2;
 const STAGGER = 0.22;
 const FOOTPRINT = { w: 5.4, d: 4.4 };
 const TARGET_SIZE = 12;
-const POOL = 1.2;
+const POOL = 1.75;
+const POWER = 6;
 
 export interface HomeScene {
   spec: SceneSpec;
@@ -24,9 +27,15 @@ function piece(d: Destination, position: Vec3, data: HubData): PieceSpec | null 
     case "contact":
       return { id: d.id, position, shape: cardShape, labelAt: CARD_LABEL };
     case "private":
-      return { id: d.id, position, shape: sealedShape, labelAt: SEALED_LABEL };
-    case "project":
+      return { id: d.id, position, ...sealed[d.model ?? "case"] };
+    case "project": {
+      const exhibit = exhibits[d.id];
+      if (exhibit) {
+        const { shape, scale, labelAt } = exhibit;
+        return { id: d.id, position, shape, scale, labelAt };
+      }
       return d.diagram ? { id: d.id, position, shape: modelShape(d.diagram), labelAt: layoutModel(d.diagram).label } : null;
+    }
   }
 }
 
@@ -57,7 +66,9 @@ export function buildHomeScene(data: HubData, portrait: boolean): HomeScene {
       const made = piece(d, position, data);
       if (!made) return;
       pieces.push(made);
-      if (d.diagram) flows.push(...modelFlows(d.diagram, position));
+      const exhibit = d.kind === "project" ? exhibits[d.id] : undefined;
+      if (exhibit) flows.push(...exhibitFlows(d.id, exhibit, position));
+      else if (d.diagram) flows.push(...modelFlows(d.diagram, position));
     });
   });
 
@@ -77,7 +88,7 @@ export function buildHomeScene(data: HubData, portrait: boolean): HomeScene {
       pieces,
       flows,
       chapters: [],
-      lamp: { position: [-radius * 0.25, lampHeight, radius * 0.4], target: [0, 0, 0], angle: Math.atan((radius * POOL) / lampHeight) },
+      lamp: { position: [-radius * 0.25, lampHeight, radius * 0.4], target: [0, 0, 0], angle: Math.atan((radius * POOL) / lampHeight), power: POWER },
     },
   };
 }

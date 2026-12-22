@@ -69,6 +69,8 @@ export interface PieceSpec {
   external?: boolean;
   plain?: boolean;
   labelAt?: Vec3;
+  scale?: number;
+  tint?: number;
 }
 
 export interface ChamberSpec {
@@ -134,7 +136,7 @@ export interface SceneSpec {
   resetBeats?: () => void;
   ambient?: (ctx: BeatContext) => Beat;
   marks?: readonly { id: string; label: string; at: Vec3 }[];
-  lamp?: { position: Vec3; target: Vec3; angle: number };
+  lamp?: { position: Vec3; target: Vec3; angle: number; power?: number };
   preview?: PreviewSpec;
   show?: readonly string[];
 }

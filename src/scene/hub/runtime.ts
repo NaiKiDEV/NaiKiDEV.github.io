@@ -22,11 +22,15 @@ const GHOST = 0.55;
 const CURSOR_HEIGHT = 0.8;
 const INSET_RATE = 9;
 const ROOMY = 1280;
+const DOT_SCALE = 0.76;
+const FOCUS = 0.5;
+const CLARITY = 0.4;
+const CLARITY_RATE = 5;
 
 export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeScene, destinations: readonly Destination[], ui: HubUi, drawer: Drawer): () => void {
   const { spec } = home;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const pipeline = createPipeline(canvas);
+  const pipeline = createPipeline(canvas, { dotScale: DOT_SCALE });
   const world = createWorld(spec);
   const content = new Group();
   content.scale.setScalar(home.scale);
@@ -46,6 +50,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
   flowSystem.onArrive((flowId, to) => pieces.get(to)?.arrive(flowId));
   flowSystem.onDepart((flowId, from) => pieces.get(from)?.depart(flowId));
   const pickables = [...pieces.values()].flatMap((p) => p.pickables);
+  const veils = pickables.filter((m) => m.userData.veil === true).map((m) => ({ id: m.userData.piece as string, now: 0, veil: pipeline.addVeil(m) }));
   const anchors = new Map([...pieces.values()].map((p) => [p.id, p.anchor]));
 
   const allBounds = new Box3();
@@ -67,7 +72,7 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     const on = lit();
     for (const p of pieces.values()) {
       const isOn = p.id === on;
-      p.setLook({ hover: isOn ? 1 : 0, focus: isOn && (active !== null || p.id === note) ? 1 : 0, ghost: active !== null && !isOn ? GHOST : 0 });
+      p.setLook({ hover: isOn ? 1 : 0, focus: isOn && (active !== null || p.id === note) ? FOCUS : 0, ghost: active !== null && !isOn ? GHOST : 0 });
     }
     for (const f of flowSystem.flows.values()) {
       const isOn = f.spec.to === on;
@@ -347,6 +352,10 @@ export function runHub(root: HTMLElement, canvas: HTMLCanvasElement, home: HomeS
     director.update(dt);
     for (const p of pieces.values()) p.update(dt, motion);
     flowSystem.update(dt, motion);
+    for (const v of veils) {
+      v.now += ((v.id === lit() ? CLARITY : 0) - v.now) * (1 - Math.exp(-dt * CLARITY_RATE));
+      v.veil.setClarity(v.now);
+    }
     pipeline.render(world.scene, director.camera, reducedMotion ? 0 : time);
     if (++rendered === LIVE_AFTER_FRAMES) root.classList.add("is-live");
     ui.place(director.camera, width, height, anchors, lit(), drawer.cover());

@@ -62,6 +62,7 @@ export const glowExtractFragment =  `
   varying vec2 vUv;
   void main() {
     vec4 s = texture2D(uScene, vUv);
+    s.rgb = min(s.rgb, 1.0);
     float crisp = clamp(1.0 - s.a, 0.0, 1.0);
     float chroma = max(s.r, max(s.g, s.b)) - min(s.r, min(s.g, s.b));
     vec3 tint = s.rgb - (s.r + s.g + s.b) / 3.0;
@@ -86,14 +87,118 @@ export const blurFragment =  `
   }
 `;
 
+export const occlusionFragment =  `
+  precision highp float;
+
+  #define SAMPLES 16
+  #define TURNS 7.0
+
+  uniform highp sampler2D uDepth;
+  uniform mat4 uUnproject;
+  uniform vec2 uRes;
+  uniform float uReach;
+  uniform float uPixels;
+  uniform float uStrength;
+  varying vec2 vUv;
+
+  vec3 viewAt(vec2 uv) {
+    vec4 p = uUnproject * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0);
+    return p.xyz / p.w;
+  }
+
+  vec3 nearer(vec3 a, vec3 b) {
+    return abs(a.z) < abs(b.z) ? a : b;
+  }
+
+  void main() {
+    vec3 p = viewAt(vUv);
+    vec2 px = 1.0 / uRes;
+    vec3 dx = nearer(viewAt(vUv + vec2(px.x, 0.0)) - p, p - viewAt(vUv - vec2(px.x, 0.0)));
+    vec3 dy = nearer(viewAt(vUv + vec2(0.0, px.y)) - p, p - viewAt(vUv - vec2(0.0, px.y)));
+    vec3 n = normalize(cross(dx, dy));
+
+    float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2831853;
+    float reach = uReach * uPixels / max(-p.z, 0.1);
+    float reach2 = uReach * uReach;
+    float sum = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+      float t = (float(i) + 0.5) / float(SAMPLES);
+      float a = t * TURNS * 6.2831853 + spin;
+      vec3 v = viewAt(vUv + vec2(cos(a), sin(a)) * t * reach / uRes) - p;
+      float d2 = dot(v, v);
+      float f = max(reach2 - d2, 0.0) / reach2;
+      sum += f * f * max(dot(v, n) - 0.012, 0.0) / (sqrt(d2) + 0.02);
+    }
+    gl_FragColor = vec4(vec3(pow(clamp(1.0 - sum * uStrength / float(SAMPLES), 0.0, 1.0), 1.4)), 1.0);
+  }
+`;
+
+export const occlusionBlurFragment =  `
+  precision highp float;
+
+  uniform sampler2D uSource;
+  uniform highp sampler2D uDepth;
+  uniform mat4 uUnproject;
+  uniform vec2 uStep;
+  varying vec2 vUv;
+
+  float depthAt(vec2 uv) {
+    vec4 p = uUnproject * vec4(vec3(uv, texture2D(uDepth, uv).r) * 2.0 - 1.0, 1.0);
+    return p.z / p.w;
+  }
+
+  void main() {
+    float here = depthAt(vUv);
+    float sum = 0.0;
+    float weight = 0.0;
+    for (int i = -3; i <= 3; i++) {
+      vec2 uv = vUv + uStep * float(i);
+      float w = exp(-float(i * i) * 0.16) * max(1.0 - abs(depthAt(uv) - here) * 2.5, 0.001);
+      sum += texture2D(uSource, uv).r * w;
+      weight += w;
+    }
+    gl_FragColor = vec4(vec3(sum / weight), 1.0);
+  }
+`;
+
+export const veilVertex =  `
+  varying vec3 vNormal;
+  varying vec3 vView;
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    vView = -mv.xyz;
+    vNormal = normalMatrix * normal;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+
+export const veilFragment =  `
+  uniform highp sampler2D uDepth;
+  uniform vec2 uRes;
+  uniform float uClarity;
+  varying vec3 vNormal;
+  varying vec3 vView;
+  void main() {
+    if (gl_FragCoord.z > texture2D(uDepth, gl_FragCoord.xy / uRes).r) discard;
+    float rim = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 3.0);
+    gl_FragColor = vec4(1.0, uClarity, rim, 1.0);
+  }
+`;
+
 export const printFragment =  `
   precision highp float;
 
   #define ANG_INK 0.7853982
   #define ANG_ACCENT 1.3089969
+  #define KNEE 0.5
+  #define SHOULDER 0.32
 
   uniform sampler2D uScene;
   uniform sampler2D uGlow;
+  uniform sampler2D uOcclusion;
+  uniform sampler2D uVeil;
+  uniform sampler2D uFrost;
+  uniform float uVeiled;
   uniform vec2 uRes;
   uniform float uDpr;
   uniform float uTime;
@@ -121,9 +226,13 @@ export const printFragment =  `
     return clamp(chroma * 2.2 - 0.06, 0.0, 1.0);
   }
 
+  float shoulder(float t) {
+    return t < KNEE ? t : KNEE + SHOULDER * (1.0 - exp((KNEE - t) / SHOULDER));
+  }
+
   float inkSeparation(vec3 c) {
     float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    return clamp(lum * 1.15 - accentSeparation(c) * 0.45, 0.0, 1.0);
+    return clamp(shoulder(lum * 1.15) - accentSeparation(c) * 0.45, 0.0, 1.0);
   }
 
   vec3 screenInk(vec3 base, vec3 inkColour, float amount) {
@@ -131,11 +240,10 @@ export const printFragment =  `
   }
 
   float dotMask(float tone, float dist, float cell) {
-    if (tone < 0.015) return 0.0;
     tone = clamp(tone, 0.0, 1.0);
     float r = mix(cell * sqrt(tone / 3.14159), cell * 0.7071, smoothstep(0.75, 1.0, tone));
     float aa = 0.8 * uDpr;
-    return 1.0 - smoothstep(r - aa, r + aa, dist);
+    return (1.0 - smoothstep(r - aa, r + aa, dist)) * smoothstep(0.0, 1.0, r / aa);
   }
 
   vec3 cellAt(vec2 frag, float angle, float cell) {
@@ -145,7 +253,27 @@ export const printFragment =  `
   }
 
   vec4 sceneAt(vec2 p) {
-    return texture2D(uScene, clamp(p / uRes, 0.0, 1.0));
+    vec2 uv = clamp(p / uRes, 0.0, 1.0);
+    vec4 s = texture2D(uScene, uv);
+    s.rgb *= mix(1.0, texture2D(uOcclusion, uv).r, clamp(min(s.a, 2.0 - s.a), 0.0, 1.0));
+    return s;
+  }
+
+  vec3 frostAt(vec2 p, float clarity) {
+    vec2 uv = clamp(p / uRes, 0.0, 1.0);
+    return mix(texture2D(uFrost, uv).rgb, min(texture2D(uScene, uv).rgb, 1.0), clarity);
+  }
+
+  vec3 frosted(vec2 frag, float clarity) {
+    vec3 here = frostAt(frag, clarity);
+    vec3 ink = cellAt(frag, ANG_INK, uCell * 1.35);
+    vec3 acc = cellAt(frag, ANG_ACCENT, uCell * 1.35);
+    vec3 accSample = frostAt(acc.xy, clarity);
+    vec3 dots = screenInk(uPaper, uAccent, dotMask(accentSeparation(accSample), acc.z, uCell * 1.35));
+    dots = screenInk(dots, uInk, dotMask(inkSeparation(frostAt(ink.xy, clarity)), ink.z, uCell * 1.35));
+    vec3 solid = screenInk(uPaper, uAccent, accentSeparation(here) * 0.9);
+    solid = screenInk(solid, uInk, inkSeparation(here) * 0.75);
+    return mix(solid, dots, uScreen * 0.6);
   }
 
   float printedOf(float a) {
@@ -181,7 +309,12 @@ export const printFragment =  `
 
     col = mix(here.rgb, col, printedHere);
 
-    col += texture2D(uGlow, vUv).rgb * uGlowStrength * (1.0 - exact);
+    vec4 veil = texture2D(uVeil, vUv) * uVeiled;
+    if (veil.r > 0.0) {
+      col = mix(col, frosted(frag, veil.g) + uInk * (0.035 + veil.b * 0.42), veil.r);
+    }
+
+    col += texture2D(uGlow, vUv).rgb * uGlowStrength * (1.0 - exact) * (1.0 - veil.r * 0.65);
 
     vec2 v = vUv - 0.5;
     col *= 1.0 - dot(v, v) * 0.55 * (1.0 - exact);
