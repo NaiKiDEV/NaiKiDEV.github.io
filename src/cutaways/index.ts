@@ -32,7 +32,7 @@ function link(c: Cutaway | undefined): CutawayLink | null {
 }
 
 export function cutawayNav(c: Cutaway): CutawayNav {
-  const pages = c.series ? seriesPages(c.series) : CUTAWAYS.filter((x) => !x.series);
+  const pages = c.series ? seriesPages(c.series) : CUTAWAYS.filter((x) => !x.series && x.topics.some((t) => c.topics.includes(t)));
   const at = pages.findIndex((p) => p.slug === c.slug);
   return {
     series: c.series ? { title: SERIES[c.series].title, pages: pages.map((p) => ({ ...link(p)!, current: p.slug === c.slug })) } : null,

@@ -79,6 +79,15 @@ const terms: readonly Term[] = [
     aka: ["horizontal partitioning", "shard", "shard key"],
     text: "Splitting a dataset's rows across several database servers by a shard key, so together they store more data and take more writes than one machine could. Queries and transactions that span shards are slow or unsupported, so the key is chosen to keep data that is used together on one shard.",
     see: ["replication", "two-phase-commit"],
+    pages: ["cutaway:database-sharding"],
+  },
+  {
+    id: "consistent-hashing",
+    term: "Consistent hashing",
+    aka: ["hash ring", "virtual node"],
+    text: "A way to assign keys to servers so that adding or removing one server moves only the keys it gains or loses, about its share of the total. In the common form, servers and keys are hashed to points on a ring, and each key belongs to the next server point clockwise.",
+    see: ["sharding", "cache"],
+    pages: ["cutaway:consistent-hashing"],
   },
   {
     id: "schema-migration",

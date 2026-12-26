@@ -73,7 +73,7 @@ const terms: readonly Term[] = [
     aka: ["vector database", "vector store"],
     text: "A store of [[embedding|embeddings]] that returns the ones most similar to a query vector. A small index compares the query with every vector, while a large one uses an [[approximate-nearest-neighbour|approximate nearest neighbour]] structure that examines a fraction of the vectors and can miss some true neighbours.",
     see: ["vector-search"],
-    pages: ["cutaway:retrieval-augmented-generation", "cutaway:hybrid-search-and-reranking"],
+    pages: ["cutaway:vector-search", "cutaway:retrieval-augmented-generation", "cutaway:hybrid-search-and-reranking"],
   },
   {
     id: "vector-search",
@@ -133,10 +133,10 @@ const terms: readonly Term[] = [
   {
     id: "approximate-nearest-neighbour",
     term: "Approximate nearest neighbour search",
-    aka: ["ANN", "HNSW", "IVF"],
+    aka: ["ANN", "HNSW", "IVF", "product quantisation"],
     text: "Finding vectors close to a query vector without comparing it with every vector, by searching an index structure such as an HNSW graph or a set of k-means clusters (IVF). It trades some recall, measured against exact search, for speed and lower cost on large collections.",
     see: ["vector-index"],
-    pages: ["cutaway:hybrid-search-and-reranking", "sheet:retrieval-augmented-generation"],
+    pages: ["cutaway:vector-search", "cutaway:hybrid-search-and-reranking", "sheet:retrieval-augmented-generation"],
   },
   {
     id: "recall-at-k",

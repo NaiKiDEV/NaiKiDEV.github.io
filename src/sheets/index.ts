@@ -63,7 +63,7 @@ export const SHEETS: readonly SheetEntry[] = [
     title: "Transaction isolation levels",
     summary: "The isolation levels against the anomalies each allows, how PostgreSQL, MySQL, SQL Server and Oracle implement them, and what to use when a level is not enough.",
     lede: "The anomalies each isolation level allows, what each level does in PostgreSQL, MySQL, SQL Server and Oracle, and what to use when a level is not enough.",
-    topics: ["state", "domain"],
+    topics: ["databases", "state", "domain"],
   },
   {
     id: "design-system-checklist",
