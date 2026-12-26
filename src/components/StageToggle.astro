@@ -1,0 +1,114 @@
+---
+interface Props {
+  label: string;
+  controls: string;
+}
+
+const { label, controls } = Astro.props;
+---
+
+<button type="button" class="stage-toggle" data-stage-toggle aria-expanded="false" aria-controls={controls}>
+  <span>{label}</span>
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 10.5 8 5.5l5 5"></path></svg>
+</button>
+
+<script>
+  import { bindStage } from "../lib/stage";
+
+  bindStage();
+</script>
+
+<style is:global>
+  .stage-toggle {
+    display: none;
+  }
+
+  @media (max-width: 1000px) {
+    :root {
+      --toggle-h: calc(3rem + env(safe-area-inset-bottom));
+      --panel-h: max(var(--stage-h, 62svh), min(21rem, 100svh - 5rem));
+    }
+
+    .stage-toggle {
+      position: fixed;
+      right: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: var(--toggle-h);
+      padding: 0 var(--edge) env(safe-area-inset-bottom);
+      border: 0;
+      border-top: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      font-size: 0.9375rem;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .stage-toggle:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -3px;
+    }
+
+    .stage-toggle path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+    }
+
+    .stage-toggle svg {
+      transition: transform 320ms var(--ease-out);
+    }
+
+    .stage-toggle[aria-expanded="true"] svg {
+      transform: rotate(180deg);
+    }
+
+    aside[data-stage] {
+      position: fixed;
+      top: auto;
+      right: 0;
+      bottom: var(--toggle-h);
+      left: 0;
+      z-index: 5;
+      height: var(--panel-h);
+      margin: 0;
+      padding: 0.6rem var(--edge) 0.4rem;
+      border-top: 1px solid var(--line-strong);
+      background: rgb(var(--scrim));
+      box-shadow: 0 -12px 28px rgb(0 0 0 / 0.45);
+      transform: translateY(calc(100% + var(--toggle-h)));
+      overscroll-behavior: contain;
+      transition: transform 320ms var(--ease-out);
+    }
+
+    aside[data-stage].is-open {
+      transform: none;
+    }
+
+    aside[data-stage]:not(.is-open) {
+      box-shadow: none;
+    }
+
+    body {
+      padding-bottom: var(--toggle-h);
+    }
+
+    .has-stage-open body {
+      padding-bottom: calc(var(--panel-h) + var(--toggle-h));
+    }
+  }
+
+  @media (max-width: 1000px) and (prefers-reduced-motion: reduce) {
+    aside[data-stage],
+    .stage-toggle svg {
+      transition: none;
+    }
+  }
+</style>

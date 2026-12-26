@@ -2,6 +2,7 @@ import "@fontsource-variable/ibm-plex-sans/index.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import { bindCodeBlocks } from "../../lib/copy";
+import { activeSection, onStageOpen, openStage, stageVisible } from "../../lib/stage";
 import { arrowGeometry, arrowLabelAt, arrowShown, hiddenBox, lerpBox, lerpRegion, markAt, pieceText, piecePaths, regionLabel, regionPath } from "./geometry";
 import type { Arrow, Box, BlueprintRuntime, HopOptions, Lens, Piece, Region, RegionPlace, RunContext, ScenarioMeta, Tone, Variant } from "./types";
 
@@ -401,6 +402,7 @@ function boot(): void {
     term.addEventListener("pointerleave", off);
     term.addEventListener("focus", on);
     term.addEventListener("blur", off);
+    term.addEventListener("click", openStage);
   }
 
   let active = -2;
@@ -420,7 +422,7 @@ function boot(): void {
     if (s.variant) setVariant(s.variant, false);
     if (s.lens) setLens(s.lens);
     setFocus(s.focus ?? []);
-    if (s.play) {
+    if (s.play && stageVisible()) {
       const id = s.play;
       playTimer = window.setTimeout(() => {
         if (active === index) void play(id);
@@ -431,14 +433,7 @@ function boot(): void {
   let queued = false;
   function measure(): void {
     queued = false;
-    const line = window.innerHeight * (window.innerWidth <= 1000 ? 0.72 : 0.45);
-    let index = -1;
-    sections.forEach((s, i) => {
-      if (s.getBoundingClientRect().top < line) index = i;
-    });
-    const last = sections[sections.length - 1];
-    if (last && last.getBoundingClientRect().bottom < line * 0.6) index = sections.length - 1;
-    enter(index);
+    enter(activeSection(sections));
   }
   const queue = (): void => {
     if (queued) return;
@@ -447,6 +442,11 @@ function boot(): void {
   };
   window.addEventListener("scroll", queue, { passive: true });
   window.addEventListener("resize", queue);
+  onStageOpen(() => {
+    pan();
+    const id = data.sections[active]?.play;
+    if (id && !run) void play(id);
+  });
   measure();
 }
 

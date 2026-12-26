@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import StageToggle from "../../components/StageToggle.astro";
 import Board from "../../components/Board.astro";
 import CopyButton from "../../components/CopyButton.astro";
 import Prose from "./Prose.astro";
@@ -79,7 +80,8 @@ const data = JSON.stringify({
         </nav>
       </main>
 
-      <aside class="tl-stage" data-stage aria-label={tool.instrument.label}>
+      <StageToggle label="Editor" controls="stage" />
+      <aside class="tl-stage" id="stage" data-stage aria-label={tool.instrument.label}>
         <div class="tl-bar">
           <div class="tl-tabs" role="tablist" aria-label="Files">
             {

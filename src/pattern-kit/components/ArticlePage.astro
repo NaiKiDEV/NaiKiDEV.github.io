@@ -1,6 +1,7 @@
 ---
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import StageToggle from "../../components/StageToggle.astro";
 import Board from "../../components/Board.astro";
 import Prose from "./Prose.astro";
 import Windows from "./Windows.astro";
@@ -71,7 +72,8 @@ const marks = [data.title, ...steps.map((s) => s.title)];
         </footer>
       </main>
 
-      <aside class="stage" data-stage aria-label="Example">
+      <StageToggle label="Code and preview" controls="stage" />
+      <aside class="stage" id="stage" data-stage aria-label="Example">
         <nav class="rail" aria-label="Sections">
           <span class="rail-line" aria-hidden="true"><span class="rail-fill" data-rail-fill></span></span>
           <ol>

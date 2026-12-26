@@ -3,6 +3,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./article.css";
 import { clearTraces, getLesson, onTrace, setStep } from "./bus";
 import { createSlots } from "./slots";
+import { atPageEnd, onStageOpen, openStage, readingLine } from "../lib/stage";
 import { createEditor, prefersReducedMotion, readLessonData, startLayers, type Editor, type Mini, type StepData, type WindowId } from "./windows";
 
 const READ_LINE = 0.45;
@@ -56,6 +57,7 @@ function linkTerms(root: HTMLElement, editor: Editor, pulse: (piece: string) => 
     term.addEventListener("focus", on);
     term.addEventListener("pointerleave", off);
     term.addEventListener("blur", off);
+    term.addEventListener("click", openStage);
   }
 }
 
@@ -155,7 +157,7 @@ function boot(): void {
   }
 
   function read(): void {
-    const line = window.innerHeight * READ_LINE;
+    const line = readingLine(READ_LINE);
     let found = 0;
     let fraction = 0;
     sections.forEach((el, i) => {
@@ -164,6 +166,7 @@ function boot(): void {
       found = i;
       fraction = Math.min((line - box.top) / Math.max(box.height, 1), 1);
     });
+    if (atPageEnd()) found = sections.length - 1;
     apply(found);
     rail.setProgress(found + fraction);
   }
@@ -180,9 +183,14 @@ function boot(): void {
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onScroll);
 
-  replay?.addEventListener("click", () => {
+  function playAgain(): void {
     clearTraces();
     announce(current);
+  }
+
+  replay?.addEventListener("click", playAgain);
+  onStageOpen(() => {
+    if (stepAt(current)?.play) playAgain();
   });
 
   root.querySelectorAll<HTMLButtonElement>("[data-open-file]").forEach((button) => {
@@ -193,6 +201,7 @@ function boot(): void {
       const other = step?.focus.find((id) => id !== "editor") ?? "preview";
       place("editor", windows.has(other) ? other : null);
       editor.open(path, lines);
+      openStage();
     });
   });
 

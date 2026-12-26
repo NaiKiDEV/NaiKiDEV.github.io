@@ -43,6 +43,10 @@ const live = Boolean(figure && flag);
     button.addEventListener("click", () => {
       const on = Boolean(getFigureState(figure).flags[flag]);
       setOnlyFlag(figure, on ? null : flag);
+      const dock = on ? null : section.closest(".pitfalls")?.querySelector(".pitfalls-dock");
+      if (!dock) return;
+      const covered = dock.getBoundingClientRect().bottom + 12 - button.getBoundingClientRect().top;
+      if (covered > 0) window.scrollBy({ top: -covered });
     });
     subscribeFigure(figure, sync);
     sync();

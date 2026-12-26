@@ -409,26 +409,12 @@ html.article-root {
     padding-top: var(--header-h);
   }
 
-  .stage {
-    --stage-bar: 1.6rem;
-    order: -1;
-    z-index: 3;
-    top: 0;
-    height: 46dvh;
-    margin: 0 calc(-1 * var(--edge));
-    padding: 0.6rem var(--edge) 0.2rem;
-    background: rgb(var(--scrim));
+  :root {
+    --stage-h: 56svh;
   }
 
-  .stage::after {
-    content: "";
-    position: absolute;
-    top: 100%;
-    right: 0;
-    left: 0;
-    height: 1.25rem;
-    background: linear-gradient(rgb(var(--scrim)), rgb(var(--scrim) / 0));
-    pointer-events: none;
+  .stage {
+    --stage-bar: 1.6rem;
   }
 
   .rail {
@@ -455,7 +441,8 @@ html.article-root {
   .read-text {
     max-width: var(--read-measure);
     margin: 0 auto;
-    padding-top: 1.25rem;
+    padding-top: 1.75rem;
+    padding-bottom: 3rem;
   }
 
   .read-hero {
@@ -463,8 +450,12 @@ html.article-root {
   }
 
   .read-step {
-    min-height: 42vh;
-    padding: 2rem 0 2.75rem;
+    min-height: 0;
+    padding: 2rem 0 2.5rem;
+  }
+
+  .read.is-live .read-step:not(.is-active) p {
+    color: var(--text-soft);
   }
 
   .read-text p {

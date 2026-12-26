@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import StageToggle from "../../components/StageToggle.astro";
 import Board from "../../components/Board.astro";
 import CopyButton from "../../components/CopyButton.astro";
 import Prose from "./Prose.astro";
@@ -94,7 +95,8 @@ const data = JSON.stringify({
         }
       </main>
 
-      <aside class="cw-stage" data-stage aria-label={cutaway.visual.label}>
+      <StageToggle label="Visual" controls="stage" />
+      <aside class="cw-stage" id="stage" data-stage aria-label={cutaway.visual.label}>
         <div class="cw-visual" data-visual></div>
       </aside>
     </div>

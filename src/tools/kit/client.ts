@@ -2,6 +2,7 @@ import "@fontsource-variable/ibm-plex-sans/index.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/500.css";
 import { bindCodeBlocks } from "../../lib/copy";
+import { activeSection, openStage } from "../../lib/stage";
 import type { Instrument, InstrumentHost, Preset, Token } from "./types";
 
 interface Data {
@@ -205,6 +206,7 @@ function boot(): void {
     term.addEventListener("pointerleave", off);
     term.addEventListener("focus", on);
     term.addEventListener("blur", off);
+    term.addEventListener("click", openStage);
   }
 
   let focused: string[] = [];
@@ -224,14 +226,7 @@ function boot(): void {
   let measureQueued = false;
   function measure(): void {
     measureQueued = false;
-    const line = window.innerHeight * (window.innerWidth <= 1000 ? 0.78 : 0.45);
-    let index = -1;
-    sections.forEach((s, i) => {
-      if (s.getBoundingClientRect().top < line) index = i;
-    });
-    const last = sections[sections.length - 1];
-    if (last && last.getBoundingClientRect().bottom < line * 0.6) index = sections.length - 1;
-    enter(index);
+    enter(activeSection(sections));
   }
   const queue = (): void => {
     if (measureQueued) return;

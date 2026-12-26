@@ -2,6 +2,7 @@
 import { Code } from "astro:components";
 import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
+import StageToggle from "../../components/StageToggle.astro";
 import Board from "../../components/Board.astro";
 import CopyButton from "../../components/CopyButton.astro";
 import Drawing from "./Drawing.astro";
@@ -113,7 +114,8 @@ const data = JSON.stringify({
         </footer>
       </main>
 
-      <aside class="bp-stage" data-stage aria-label="Drawing">
+      <StageToggle label="Diagram" controls="stage" />
+      <aside class="bp-stage" id="stage" data-stage aria-label="Drawing">
         <div class="bp-bar">
           <div class="bp-variants" role="group" aria-label="Variant">
             {

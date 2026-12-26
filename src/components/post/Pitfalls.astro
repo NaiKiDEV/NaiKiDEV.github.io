@@ -33,6 +33,11 @@ const docked = Astro.slots.has("figure");
 
   @media (max-width: 640px) {
     .pitfalls-dock {
+      position: static;
+    }
+
+    .pitfalls:has(:global(.pitfall.is-on)) .pitfalls-dock {
+      position: sticky;
       top: 0.5rem;
     }
   }
