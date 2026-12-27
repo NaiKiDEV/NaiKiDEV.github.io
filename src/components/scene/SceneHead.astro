@@ -3,7 +3,7 @@ import plexSans from "@fontsource-variable/ibm-plex-sans/files/ibm-plex-sans-lat
 import { url } from "../../lib/url";
 import { SITE } from "../../data/site";
 import { getEntries } from "../../lib/library";
-import { ogName } from "../../og/name";
+import { OG_VERSION, ogName } from "../../og/name";
 
 interface Props {
   title?: string;
@@ -16,7 +16,7 @@ const fullTitle = title ? `${title} | ${SITE.name}` : SITE.name;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const here = Astro.url.pathname.endsWith("/") ? Astro.url.pathname : `${Astro.url.pathname}/`;
 const entry = (await getEntries()).find((e) => e.href === here);
-const image = new URL(url(`/og/${entry ? ogName(entry.key) : "site"}.png`), Astro.site);
+const image = new URL(url(`/og/${entry ? ogName(entry.key) : "site"}.png?v=${OG_VERSION}`), Astro.site);
 const imageAlt = entry ? `${entry.title}, ${SITE.name}` : SITE.name;
 ---
 

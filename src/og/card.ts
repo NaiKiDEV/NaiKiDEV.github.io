@@ -104,16 +104,47 @@ function previewRules(f: string, sw: number): [string, Props][] {
     ["p-dot-violet", { fill: C.violet, stroke: "none" }],
     ["p-dot-rose", { fill: C.rose, stroke: "none" }],
     ["p-ink", { fill: C.text, stroke: "none", opacity: "0.85" }],
+    ["p-dots", { "stroke-width": "1.4" }],
+    ["p-dots-s", { "stroke-width": "1" }],
+    ["p-dots-l", { "stroke-width": "2.5" }],
+    ["p-soft", { opacity: "0.7" }],
+    ["p-rust", { stroke: "#d98f74" }],
+    ["p-ring", { "stroke-width": "5.4" }],
+    ["p-band", { fill: over(C.accent, 7), stroke: alpha(C.accent, 0.4) }],
+    ["p-bar-teal", { fill: alpha(C.teal, 0.24), stroke: C.teal }],
+    ["p-bar-err", { fill: alpha(C.error, 0.2), stroke: C.error }],
+    ["p-lane-teal", { fill: alpha(C.teal, 0.22) }],
+    ["p-lane-violet", { fill: alpha(C.violet, 0.22) }],
+    ["p-lane-rose", { fill: alpha(C.rose, 0.22) }],
+    ["p-solid-amber", { fill: C.accent }],
+    ["p-solid-f", { fill: f }],
+    ["p-solid-ink", { fill: C.text }],
+    ["p-grey", { fill: alpha(C.text, 0.13) }],
+    ["p-grey-solid", { fill: "#7d8288" }],
+    ["p-ground", { fill: alpha(C.text, 0.07), stroke: C.strong }],
+    ["p-slab", { fill: "#24272b" }],
+    ["p-sand", { fill: "#c9b48c" }],
+    ["p-slate", { fill: "#46505f" }],
+    ["p-card", { fill: "#f1ece3" }],
+    ["p-card-line", { stroke: "rgba(40,34,28,0.38)" }],
+    ["p-card-ink", { stroke: "#28221c" }],
+    ["p-card-box", { fill: "#ffffff", stroke: "rgba(40,34,28,0.34)" }],
+    ["p-card-fill", { fill: "rgba(40,34,28,0.13)" }],
+    ["p-red", { fill: "#b42a24" }],
+    ["p-gold", { fill: "#d9a03c" }],
     ["mark-paper", { fill: alpha(C.scrim, 0.85) }],
     ["mark-rail", { stroke: alpha(f, 0.4) }],
     ["mark-fill", { fill: alpha(f, 0.3) }],
   ];
 }
 
-function inline(svg: string, f: string, width: number, height: number, sw: number): string {
+function inline(svg: string, f: string, width: number, height: number, sw: number, stroke = f): string {
   const rules = previewRules(f, sw);
+  const names = new Set(rules.map(([name]) => name));
   const body = svg.replace(/<(path|rect|circle|ellipse|g|line|polyline|polygon)\b([^>]*?)(\/?)>/g, (_m, tag: string, attrs: string, close: string) => {
     const cls = /class="([^"]*)"/.exec(attrs)?.[1]?.split(/\s+/) ?? [];
+    const unknown = cls.find((name) => name.startsWith("p-") && !names.has(name));
+    if (unknown) throw new Error(`Preview class ${unknown} has no rule in src/og/card.ts`);
     const props: Props = {};
     for (const [name, p] of rules) if (cls.includes(name)) Object.assign(props, p);
     const rest = attrs.replace(/\s*class="[^"]*"/, "").replace(/\s*data-astro-[\w-]+(="[^"]*")?/g, "");
@@ -124,7 +155,7 @@ function inline(svg: string, f: string, width: number, height: number, sw: numbe
   });
   return body.replace(/<svg\b([^>]*)>/, (_m, attrs: string) => {
     const box = /viewBox="([^"]*)"/.exec(attrs)?.[1] ?? `0 0 ${width} ${height}`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${width}" height="${height}" fill="none" stroke="${f}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}" width="${width}" height="${height}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">`;
   });
 }
 
@@ -187,7 +218,7 @@ async function entryCard(entry: Entry): Promise<Node> {
   const label = FORMATS.find((x) => x.id === entry.format)?.label ?? "";
   const art = await render(Preview, { entry: entry.key, format: entry.format });
   const known = art.includes("preview-art");
-  const artSvg = known ? inline(art, f, 360, 228, 0.55) : inline(art, f, 168, 120, 0.5);
+  const artSvg = known ? inline(art, f, 372, 236, 0.6, "none") : inline(art, f, 168, 120, 0.5);
   const mark = inline(await render(FormatMark, { format: entry.format, size: "medium" }), f, 56, 40, 1.4);
   return el(
     "div",
@@ -208,7 +239,7 @@ async function entryCard(entry: Entry): Promise<Node> {
       el(
         "div",
         { position: "absolute", right: 64, top: 150, width: 400, height: 330, display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${C.line}`, borderRadius: 6, backgroundColor: "rgba(18,20,22,0.75)" },
-        [img(dataUri(artSvg), known ? 360 : 168, known ? 228 : 120)],
+        [img(dataUri(artSvg), known ? 372 : 168, known ? 236 : 120)],
       ),
       el("div", { position: "absolute", left: 0, bottom: 0, width: W, height: 6, backgroundColor: f }),
     ],
@@ -221,12 +252,11 @@ function siteCard(): Node {
     "div",
     { width: W, height: H, display: "flex", position: "relative", backgroundColor: C.scrim, fontFamily: "Plex, PlexExt", color: C.text },
     [
-      img(`data:image/jpeg;base64,${hub}`, 900, 684, { position: "absolute", right: -230, top: -30 }),
-      el("div", { position: "absolute", left: 0, top: 0, width: 860, height: H, backgroundImage: `linear-gradient(to right, ${C.scrim} 62%, rgba(18,20,22,0))` }),
-      img(crosses({ x0: 0, x1: 640, y0: 150, y1: 470 }), W, H, { position: "absolute", left: 0, top: 0 }),
-      el("div", { position: "absolute", left: 72, top: 190, width: 540, display: "flex", flexDirection: "column" }, [
+      img(`data:image/jpeg;base64,${hub}`, 1344, 706, { position: "absolute", left: 12, top: -76 }),
+      el("div", { position: "absolute", left: 0, top: 0, width: 620, height: H, backgroundImage: `linear-gradient(to right, ${C.scrim} 45%, rgba(18,20,22,0))` }),
+      el("div", { position: "absolute", left: 72, top: 168, width: 460, display: "flex", flexDirection: "column" }, [
         el("div", { fontSize: 64, fontWeight: 600, lineHeight: 1.05, letterSpacing: -2 }, SITE.name),
-        el("div", { marginTop: 28, fontSize: 25, lineHeight: 1.42, color: C.muted }, BIO),
+        el("div", { marginTop: 26, width: 390, fontSize: 25, lineHeight: 1.42, color: C.muted }, BIO),
       ]),
       el("div", { position: "absolute", left: 0, bottom: 0, width: W, height: 6, backgroundColor: C.accent }),
     ],

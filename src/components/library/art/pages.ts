@@ -50,7 +50,7 @@ export const pages: Readonly<Record<string, string>> = {
     line("M60 9h14v6M74 13h12", "p-line p-faint") + box(46, 5, 14, 7, "p-paper p-faint") + box(86, 9, 14, 7, "p-paper p-faint") + tiles(span(18).map((i): Point => [8 + i * 4.4, 66]), 3.4, 5, "p-grey") + tiles([[52, 66]], 3.4, 5, "p-solid-ink"),
 
   "post:halftone-dots":
-    screen(6, 68, 5, (t) => 0.5 + t * 2.35) + box(50, 30, 9, 9, "p-amber", 0) + line("M59 30L78 12M59 39L78 64", "p-amber") + box(78, 12, 36, 52, "p-paper p-amber", 0) + disc(96, 38, 11.5, "p-solid-ink") + line("M96 38L104 46.2", "p-card-line") + line("M90.5 17.500L116 32.300M76 43.700L101.5 58.5", "p-none") + line("M100.5 21.200L112.8 42.500L91.5 54.800L79.2 33.500z", "p-amber p-dash"),
+    screen(6, 68, 5, (t) => 0.5 + t * 2.35) + box(50, 30, 9, 9, "p-amber", 0) + line("M59 30L78 12M59 39L78 64", "p-amber") + box(78, 12, 36, 52, "p-paper p-amber", 0) + disc(96, 38, 11.5, "p-solid-ink") + line("M96 38L104 46.2", "p-card-line") + line("M100.5 21.200L112.8 42.500L91.5 54.800L79.2 33.500z", "p-amber p-dash"),
 
   "post:cancellation-trees":
     box(47, 4, 26, 9) + box(8, 21, 26, 9) + box(47, 21, 26, 9, "p-paper p-err") + box(86, 21, 26, 9) + box(33, 38, 23, 8, "p-bar-err") + box(64, 38, 23, 8, "p-bar-err") + line("M60 13v4M60 17H21v4M60 17h39v4M60 17v4") + line("M60 30v4M60 34H44.500v4M60 34h15.500v4", "p-err") + rules(51, 8.5, [14], 4, "p-ink-line") + rules(12, 25.5, [12], 4) + rules(51, 25.5, [16], 4, "p-err") + rules(90, 25.5, [14], 4) +
