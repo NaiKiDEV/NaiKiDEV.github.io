@@ -175,15 +175,19 @@ function boot(): void {
     if (!runner || !meta || !offered(id) || token !== request) return;
     if (how === "play" && drawing!.dataset.lens === "depends" && data.arrows.some((a) => a.kind === "call")) setLens("calls");
     const variant = board.current;
-    const tape: Tape = await record({
+    const tape = await record({
       variant: variant.id,
       tone: meta.tone,
       runner,
       arrow: (arrow) => board.arrow(arrow),
       view: () => runtime?.view?.(variant.id) ?? {},
       marks: baseMarks,
+    }).catch((error: unknown) => {
+      // A switch of variant takes away the arrows the outdated run still needs.
+      if (token === request) throw error;
+      return null;
     });
-    if (token !== request) return;
+    if (!tape || token !== request) return;
     await morphing;
     if (token !== request) return;
     select(id);
