@@ -1,4 +1,4 @@
-.cw-visual {
+.cw-visual:has(> .shd) {
   container: shd / inline-size;
 }
 

@@ -1,4 +1,4 @@
-.cw-visual {
+.cw-visual:has(> .ecs) {
   container: ecs / inline-size;
 }
 
@@ -120,7 +120,7 @@
   color: var(--cw);
 }
 
-.ecs-act {
+.ecs .ecs-act {
   width: 7.6rem;
 }
 
@@ -196,7 +196,7 @@
     line-height: 1.05rem;
   }
 
-  .ecs-act {
+  .ecs .ecs-act {
     width: 7rem;
     font-size: 0.72rem;
   }

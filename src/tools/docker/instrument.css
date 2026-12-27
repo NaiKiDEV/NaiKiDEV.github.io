@@ -1,8 +1,8 @@
-.tl-stage[data-stage] {
+.tl-stage[data-stage="docker"] {
   grid-template-rows: auto minmax(9rem, 30.5%) minmax(0, 1fr);
 }
 
-.tl-stage[data-stage] > .tl-output {
+.tl-stage[data-stage="docker"] > .tl-output {
   position: relative;
 }
 
@@ -277,7 +277,7 @@
 }
 
 @media (max-width: 1000px) {
-  .tl-stage[data-stage] {
+  .tl-stage[data-stage="docker"] {
     grid-template-rows: auto minmax(6rem, 21%) minmax(0, 1fr);
   }
 

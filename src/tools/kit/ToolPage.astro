@@ -81,7 +81,7 @@ const data = JSON.stringify({
       </main>
 
       <StageToggle label="Editor" controls="stage" />
-      <aside class="tl-stage" id="stage" data-stage aria-label={tool.instrument.label}>
+      <aside class="tl-stage" id="stage" data-stage={tool.slug} aria-label={tool.instrument.label}>
         <div class="tl-bar">
           <div class="tl-tabs" role="tablist" aria-label="Files">
             {

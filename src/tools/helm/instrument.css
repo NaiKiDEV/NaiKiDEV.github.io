@@ -50,7 +50,7 @@
   border-color: rgb(216 195 160 / 0.6);
 }
 
-.hm-run {
+.tl-btn.hm-run {
   min-width: 3.6rem;
 }
 
@@ -316,7 +316,7 @@
   --key: var(--ok);
 }
 
-.hm-foot {
+.tl-readouts.hm-foot {
   grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
 }
 
@@ -346,7 +346,7 @@
     align-content: start;
   }
 
-  .hm-foot {
+  .tl-readouts.hm-foot {
     grid-template-columns: auto minmax(0, 1fr);
     padding-right: 4rem;
   }

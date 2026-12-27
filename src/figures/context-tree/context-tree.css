@@ -346,7 +346,7 @@
 }
 
 @media (min-width: 641px) {
-  .ct.is-compact {
+  .fig.ct.is-compact {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
     align-items: end;
   }
