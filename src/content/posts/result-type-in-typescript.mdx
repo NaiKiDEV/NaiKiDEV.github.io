@@ -2,7 +2,7 @@
 title: "A Result type for TypeScript"
 short: "Result type"
 date: 2026-01-18
-summary: "How to put failure into a function's return type with a Result type of about forty lines, and the mistakes a first version tends to make."
+summary: "How a small Result type puts failure into a function's return type, how to chain steps that can fail, and the mistakes that hide the failure again."
 tags: [typescript, error-handling]
 topics: [errors]
 draft: false
@@ -12,16 +12,19 @@ import ResultFigure from "../../figures/result-type/ResultFigure.tsx";
 import Pitfalls from "../../components/post/Pitfalls.astro";
 import Pitfall from "../../components/post/Pitfall.astro";
 
-In TypeScript, a function that can fail usually throws. Nothing in its signature
-says so, and the compiler won't remind you to catch it. A `Result` type moves the
-failure into the return value: you get back either a value or an error, and you
-have to look before you can use the value. Rust ships this as a standard type;
-in TypeScript it's a union of two object shapes and a few helpers, about forty
-lines in all.
+A TypeScript function that fails usually throws, and nothing in its signature
+says so. The compiler doesn't ask the caller to catch anything, so a missing
+`try` goes unnoticed until the call fails at runtime.
+
+A `Result` is a return value that holds either a value or an error. The failure
+is part of the return type, so the compiler rejects code that reads the value
+without checking which of the two it got. Rust has this type in its standard
+library. In TypeScript it takes a union of two object types and a few helper
+functions.
 
 ## The type
 
-A result is one of two shapes, told apart by a boolean tag:
+A result is one of two object types, told apart by the boolean field `ok`:
 
 ```ts
 type Ok<T> = { readonly ok: true; readonly value: T };
@@ -32,8 +35,9 @@ const ok = <T>(value: T): Ok<T> => ({ ok: true, value });
 const err = <E>(error: E): Err<E> => ({ ok: false, error });
 ```
 
-Because `ok` is a literal type, checking it narrows the union. After the check,
-TypeScript knows which side you're on:
+The type of `ok` is the literal `true` on one side and `false` on the other, so
+checking it narrows the union. After the check, TypeScript knows which of the
+two types it has and which fields it can read:
 
 ```ts
 const result = parseUser(input);
@@ -46,13 +50,13 @@ if (!result.ok) {
 greet(result.value.name); // result is Ok<User> here
 ```
 
-The narrowing needs no casts and no classes. A result is plain data, so it
-serializes, compares and logs like any other object.
+Both sides are plain objects without methods. A result can be logged, compared
+field by field or sent as JSON whenever the value or error inside it can.
 
 ## Wrapping code that throws
 
-Most of the code you call will still throw, so you need a function that turns a
-throw into an `Err`:
+Libraries and built-in functions such as `JSON.parse` still throw. Two wrappers,
+one for synchronous and one for async code, turn a throw into an `Err`:
 
 ```ts
 function toError(thrown: unknown): Error {
@@ -77,14 +81,16 @@ async function attemptAsync<T>(fn: () => Promise<T>): Promise<Result<T>> {
 }
 ```
 
-`toError` exists because JavaScript lets you throw anything, including strings
-and `undefined`. Everything that comes out of `attempt` is a real `Error`, and
-the original value is kept as its `cause`.
+JavaScript can throw any value, including a string or `undefined`. `toError`
+wraps anything that isn't an `Error` in one and keeps the original as its
+`cause`, so code that handles the failure always has a message and a stack
+trace.
 
-## Errors you can switch on
+## Errors as a union of kinds
 
-`Error` is fine at the edges, where you call code you don't own. Inside your own
-code, give errors a shape the caller can act on:
+An `Error` says that something failed, but its type doesn't say what. When the
+caller should react differently to different failures, give each one a `kind` and
+the data that goes with it:
 
 ```ts fig=result
 type ParseError =
@@ -99,7 +105,9 @@ function parseJson(input: string): Result<unknown, ParseError> {
 }
 ```
 
-Checking the shape of the parsed data produces the other kind:
+`attempt` returns a plain `Error`, and `mapErr`, one of the helpers in the next
+section, converts it to the `invalid-json` kind. Checking the shape of the
+parsed data produces the other kind:
 
 ```ts fig=result
 type User = { id: string; name: string };
@@ -115,15 +123,16 @@ function toUser(data: unknown): Result<User, ParseError> {
 }
 ```
 
-A `switch` on `error.kind` is checked for exhaustiveness when the function
-declares its return type or the `default` branch assigns the error to `never`.
-Add a new kind of error and every place that handles them stops compiling until
-you deal with it.
+A `switch` on `error.kind` can be checked for exhaustiveness, which means the
+compiler reports a kind that no case handles. The check works when the function
+declares its return type, or when the `default` branch assigns the error to a
+variable of type `never`. Adding a new kind then causes a compile error in every
+such `switch` that doesn't handle it.
 
 ## Chaining steps
 
-Checking `ok` after every step adds an `if` and an early return each time. A few
-small helpers keep the happy path short:
+Checking `ok` after every step adds an `if` and an early return each time. Four
+helpers cover the common cases:
 
 ```ts fig=result
 const map = <T, U, E>(r: Result<T, E>, f: (value: T) => U): Result<U, E> =>
@@ -141,8 +150,10 @@ const unwrapOr = <T, E>(r: Result<T, E>, fallback: T): T =>
   r.ok ? r.value : fallback; // [!fig fallback]
 ```
 
-`map` changes the value, `andThen` runs another step that can fail, and the
-first failure short-circuits the rest:
+`map` transforms the value and `mapErr` transforms the error. `andThen` runs
+another step that can fail, and skips it if the result is already an error, so
+the first failure ends the chain. `unwrapOr` returns the value, or a fallback if
+there is none:
 
 ```ts fig=result
 const parseUser = (input: string) => andThen(parseJson(input), toUser); // [!fig user]
@@ -151,8 +162,8 @@ const nameOf = (input: string) =>
   unwrapOr(map(parseUser(input), (u) => u.name), "anonymous"); // [!fig fallback]
 ```
 
-The error type grows as you chain: `andThen` returns `E | F`, so the caller
-sees every way the pipeline can fail.
+The error type of `andThen` is `E | F`, the errors of both steps, so the type of
+a chain lists every way it can fail.
 
 <ResultFigure client:visible />
 
@@ -162,49 +173,55 @@ sees every way the pipeline can fail.
   <ResultFigure client:visible compact flags slot="figure" />
 
   <Pitfall title="Deciding ok or err from the value's shape" figure="result" flag="guess">
-    A tempting shortcut is one `wrap(value)` that checks `value instanceof Error`,
-    or whether it has `name` and `message`, and picks the side for you. Then a
-    valid value like `{ name: "Ada", message: "hi" }` comes back as a failure, and
-    no function can return an error object as its successful value. Use explicit
-    `ok` and `err` constructors, so that only the `catch` block decides that
-    something failed.
+    A single `wrap(value)` function can choose the side itself, by checking for
+    `instanceof Error` or for fields such as `name` and `message`. A valid value
+    that happens to have those fields, like `{ name: "Ada", message: "hi" }`, is
+    then reported as a failure, and no function can return an error object as its
+    successful value. With separate `ok` and `err` constructors, the choice is
+    made by the code that knows whether the call failed.
   </Pitfall>
 
   <Pitfall title="A class whose isOk() returns boolean">
-    A method that returns `boolean` tells the compiler nothing about the object.
-    After `isOk()` you still can't read the value without a cast or an `unwrap()`
-    that throws. A union with a literal tag narrows without either. If you want
-    methods, declare them as type guards: `isOk(): this is Ok<T>`.
+    A method that returns `boolean` tells the compiler nothing about the object
+    it was called on. After `isOk()`, reading the value still needs a cast or an
+    `unwrap()` that throws. A union with a literal tag needs neither. If you want
+    methods, declare the check as a type guard, `isOk(): this is Ok<T>`, so the
+    compiler knows what a `true` result means.
   </Pitfall>
 
   <Pitfall title="Typing the caught error as a domain error" figure="result" flag="typed-catch">
-    A signature like `attempt<User, NotFoundError>(fn)` looks precise, but `catch`
-    always receives `unknown`. At runtime the error is whatever was thrown, and a
-    `switch` on `error.kind` matches nothing. Type what you caught as `Error`, then
-    convert it to a domain error on purpose with `mapErr`.
+    A wrapper that takes the error type as a parameter, as in
+    `attempt<User, NotFoundError>(fn)`, has to cast, because `catch` receives
+    whatever was thrown. At runtime the error can be something else, and then no
+    case of a `switch` on `error.kind` matches it. Type the caught error as
+    `Error`, and convert it to a domain error with `mapErr`.
   </Pitfall>
 
   <Pitfall title="Returning without awaiting">
-    In the async wrapper, `return ok(fn())` without `await` gives you an `Ok`
-    holding a promise. The function reports success, and the rejection turns up
-    later, outside the `try`. Always `await` inside the `try`.
+    In the async wrapper, `return ok(fn())` puts the promise itself in the
+    result. The function reports success before the work has finished, and a
+    later rejection happens outside the `try`, where nothing converts it to an
+    `Err`. Await the call inside the `try`, and declare the wrapper's return type
+    so that the compiler rejects a version that doesn't.
   </Pitfall>
 
   <Pitfall title="Unwrapping everywhere" figure="result" flag="unwrap">
-    An `unwrap()` that throws on failure is handy in tests. In application code it
-    brings back the hidden throw that `Result` was meant to remove. Prefer `map`,
-    `andThen` and `unwrapOr`, and keep `unwrap` for places where a failure means
-    a bug.
+    `unwrap()` returns the value or throws the error. It's convenient in tests,
+    where a throw fails the test. In application code it's one more throw that
+    the signature doesn't mention. Use `map`, `andThen` and `unwrapOr` there, and
+    keep `unwrap` for places where a failure can only mean a bug.
   </Pitfall>
 </Pitfalls>
 
-## Where it fits
+## When to use a result or an exception
 
-I keep exceptions for bugs and broken invariants, the things nobody should
-handle. `Result` is for failures that are part of normal operation: bad input, a
-missing record, a network request that times out. Those are the cases where you
-want the compiler to make sure someone decided what happens.
+I keep exceptions for bugs and broken invariants, the conditions the code relies
+on always being true, because the caller has no sensible way to handle them. A
+`Result` is for failures that are part of normal operation, such as bad input, a
+missing record or a request that times out. The caller has to decide what
+happens then, and the return type lets the compiler check that it did.
 
-If you'd rather not maintain your own, `neverthrow` and Effect take the same idea
-much further. I'd still write the small version once, because it shows how much
-of the safety comes from a single literal tag.
+Two libraries take the idea further. `neverthrow` adds methods for chaining and
+a separate type for async results. Effect tracks errors and dependencies in the
+types of whole programs. The cost of either is an API that all code handling the
+results has to use.

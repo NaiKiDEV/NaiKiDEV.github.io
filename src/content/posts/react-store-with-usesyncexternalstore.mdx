@@ -2,7 +2,7 @@
 title: "A small React store on useSyncExternalStore"
 short: "React store"
 date: 2026-02-08
-summary: "A global store with selectors in about thirty lines, plus the four mistakes that make a store like this re-render too much, or not at all."
+summary: "How to build a global store with selectors on React's useSyncExternalStore, and the mistakes that make components re-render too often or not at all."
 tags: [react, state-management]
 topics: [state]
 draft: false
@@ -12,11 +12,15 @@ import StoreFigure from "../../figures/react-store/StoreFigure.tsx";
 import Pitfalls from "../../components/post/Pitfalls.astro";
 import Pitfall from "../../components/post/Pitfall.astro";
 
-State that many components read, like a cart or the signed-in user, has to live
-outside the component tree, and each component should re-render only when the
-part it reads changes. Since React 18, one hook, `useSyncExternalStore`,
-connects React to state kept anywhere. What's left to write is a place to keep the state
-and a list of who to tell when it changes.
+State that many components read, such as a cart or the signed-in user, is often
+kept in a store, an object outside the component tree. React doesn't notice when
+such an object changes. Each component has to subscribe to the store, and it
+should re-render only when the part it reads changes.
+
+`useSyncExternalStore`, a hook available since React 18, handles the React side.
+You give it one function that subscribes to the store and one that reads the
+current value, and it re-renders the component when that value changes. The store
+has to hold the state and call its listeners after each change.
 
 ## The store
 
@@ -53,11 +57,15 @@ function createStore<S extends object>(initial: S): Store<S> {
 }
 ```
 
-Every update creates a new state object instead of changing the old one, because
-React decides whether to re-render by comparing references. An update that
-changes nothing returns early, so no listener runs for it.
+Every update creates a new state object instead of changing the current one.
+React decides whether to re-render by comparing references, so it can't see a
+change made inside the same object. An update that sets every field to the value
+it already has returns early, and no listener runs.
 
 ## Connecting it to React
+
+A selector is a function that picks the part of the state a component needs. The
+hook reads the store through one:
 
 ```ts fig=react-store
 function useStore<S, T>(store: Store<S>, selector: (state: S) => T): T {
@@ -66,13 +74,14 @@ function useStore<S, T>(store: Store<S>, selector: (state: S) => T): T {
 }
 ```
 
-React calls `subscribe` once, and calls `read` whenever the store notifies it.
-It compares the result with the previous one using `Object.is` and only
-re-renders if it changed. The third argument is the snapshot used during server
-rendering; without it, server rendering throws.
+React subscribes when the component mounts and calls `read` whenever the store
+runs its listeners. It compares the result with the previous one using
+`Object.is`, and re-renders the component only if they differ. The third argument
+supplies the value during server rendering and hydration. Without it, server
+rendering throws.
 
-Actions don't need to live inside the store. A plain function that calls
-`setState` is enough:
+Actions don't have to be part of the store. They can be plain functions that
+call `setState`:
 
 ```tsx fig=react-store
 const counter = createStore({ count: 0, step: 1 });
@@ -94,31 +103,33 @@ function Count() {
   <StoreFigure client:visible compact flags slot="figure" />
 
   <Pitfall title="Changing state in place" figure="react-store" flag="mutate">
-    If `setState` does `state.count++` and then notifies, React runs each selector
-    again. A selector that returns the whole state, or an object inside it, gets
-    the same object back, so React decides nothing changed and that component
-    never re-renders. Selectors that return a primitive, like `s => s.count`, still
-    see the new number. Part of the screen updates and part doesn't, which makes
-    the bug hard to trace. Build a new object on every update.
+    If `setState` changes the existing object and then runs the listeners, React
+    calls each selector again and compares references. A selector that returns
+    the whole state, or an object inside it, returns the same reference as
+    before, so its component doesn't re-render. A selector that returns a
+    primitive, like `s => s.count`, does return a new value. Part of the screen
+    updates and part doesn't, which makes the bug hard to trace. Create a new
+    object for every update.
   </Pitfall>
 
   <Pitfall title="One listener set shared by every store" figure="react-store" flag="shared-listeners">
-    If the listener set is created outside `createStore`, for example at module
-    level next to a factory, every store made from that factory shares it.
-    Updating one store then wakes up the subscribers of all the others. React
-    usually hides it, because their snapshots didn't change, so it shows up as
-    wasted work rather than a visible bug. Keep the listeners inside
-    `createStore`, next to the state they belong to.
+    If the listener set is created at module level instead of inside
+    `createStore`, every store shares it, and an update to one store runs the
+    listeners of all of them. Components on the other stores don't re-render,
+    because their selectors return the same values as before. The only symptom is
+    wasted work, so the mistake is easy to miss. Create the set inside
+    `createStore`, next to the state it belongs to.
   </Pitfall>
 
   <Pitfall title="A hook without a selector" figure="react-store" flag="no-selector">
-    A hook that returns the whole state re-renders every component that uses the
-    store whenever any field changes. With a selector, a component that reads
-    `count` doesn't re-render when `step` changes.
+    Every update creates a new state object, so a hook that returns the whole
+    state re-renders every component that uses it whenever any field changes.
+    With a selector, a component that reads `count` doesn't re-render when `step`
+    changes.
   </Pitfall>
 
   <Pitfall title="Selectors that build new objects" figure="react-store" flag="new-object">
-    A selector that returns an object looks harmless:
+    A selector can return several fields as one object:
 
     ```ts
     const { count, step } = useStore(counter, (s) => ({
@@ -127,14 +138,13 @@ function Count() {
     }));
     ```
 
-    Every call to the selector returns a new object, so React thinks the snapshot
-    changed every time it checks. It re-renders, checks again, gets another new
-    object, and gives up with "Maximum update depth exceeded". React warns about
-    it first: "The result of getSnapshot should be cached to avoid an infinite
-    loop".
+    Every call returns a new object, so React sees a different value each time it
+    checks. It re-renders, checks again, gets another new object, and stops with
+    the error "Maximum update depth exceeded". In development it first warns that
+    "The result of getSnapshot should be cached to avoid an infinite loop".
 
-    The simplest fix is to select one primitive per call. If you want an object,
-    remember the last result and reuse it while its fields are the same:
+    Selecting one primitive per call avoids the problem. To return an object,
+    keep the last result and return it again while its fields are the same:
 
     ```ts fig=react-store
     function shallowEqual<T extends object>(a: T, b: T): boolean {
@@ -160,13 +170,14 @@ function Count() {
     }
     ```
 
-    Now the component re-renders when `count` or `step` changes, and not when
-    anything else does.
+    The component then re-renders only when `count` or `step` changes.
   </Pitfall>
 </Pitfalls>
 
-## What the real libraries add
+## How Zustand compares
 
-With this written, the source of a library like Zustand is easy to follow. Its
-store is about this size, and most of the remaining code decides who gets
-notified and when: equality functions, middleware, devtools and batching.
+The core of Zustand has the same parts at about the same size: a state object
+that is replaced on every update, a set of listeners, and a hook built on
+`useSyncExternalStore` that takes a selector. Its `useShallow` hook does the job
+of `useStoreShallow` here. The rest of the library is optional middleware, for
+example for saving the state to storage or connecting it to the Redux DevTools.

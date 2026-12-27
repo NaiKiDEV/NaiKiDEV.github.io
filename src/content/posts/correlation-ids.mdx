@@ -1,8 +1,8 @@
 ---
-title: "Tracing cause and effect with correlation ids"
+title: "Correlation and causation ids"
 short: "Correlation ids"
 date: 2026-08-09
-summary: "How to give every message its own id and the id of the message that caused it, carry that cause across an await, and rebuild the chain behind any change."
+summary: "How to record which message caused each command and event, keep that link across an await, and rebuild the chain behind any change."
 tags: [typescript, async, debugging]
 topics: [async]
 draft: false
@@ -12,15 +12,19 @@ import CausalityFigure from "../../figures/causality/CausalityFigure.tsx";
 import Pitfalls from "../../components/post/Pitfalls.astro";
 import Pitfall from "../../components/post/Pitfall.astro";
 
-In an app built from commands and events, a click becomes a command, the
-command emits an event, a handler for that event queues another command, and a
-second later a timer fires a third. When the cart total comes out wrong, the log
-says `update total` ran forty times but not which click each run belonged to.
+In an app built from commands and events, one click can start a long chain of
+messages. A command asks for a change, an event reports that something happened,
+and the code that handles either can send more of both. When a value comes out
+wrong, a plain log lists the messages that ran, but not which of them caused
+which.
 
-Two fields on every message fix that: an id of its own, and the id of the
-message that caused it.
+Two ids are used to record that. A causation id is the id of the message that
+directly caused this one. A correlation id is shared by every message in the same
+chain. With a causation id on every message, the whole chain can be rebuilt.
 
 ## Two fields per message
+
+Each message has an id of its own and the id of its cause:
 
 ```ts
 export type Kind = "command" | "event";
@@ -33,20 +37,20 @@ export interface Message {
 }
 ```
 
-A message with `causedBy: null` is a root: a click, an incoming request, a timer
-the app set up at startup. Everything else points at exactly one parent, so the
-messages form a forest, one tree for each thing that came from outside. From any
-message you can walk up to its root and back down to every consequence.
+A message with `causedBy: null` is a root. It comes from outside the app, such as
+a click, an incoming request or a timer set at startup. Every other message has
+exactly one parent, so the messages under a root form a tree. From any message
+you can follow the parents up to the root, and the children down to everything it
+caused.
 
-Event-sourced systems often store two ids instead: a correlation id shared by
-the whole chain, and a causation id for the direct parent. Only the parent is
-needed: the chain id can be worked out by walking up the parents, but the
-parents can't be worked out from the chain id.
+Event-sourced systems often store a correlation id as well. It can always be
+found by following the parents to the root, but the parents can't be worked out
+from a shared id. Storing only the parent therefore loses nothing. The cost is
+that finding a whole chain takes a search instead of a single lookup.
 
 ## Linking synchronous work
 
-The bus that delivers messages knows which handler is running, so it can fill in
-`causedBy` itself:
+A bus delivers each message to the handlers registered for its name:
 
 ```ts
 export type Handler = (message: Message) => void | Promise<void>;
@@ -69,6 +73,9 @@ const rethrow = (error: unknown) =>
     throw error;
   });
 ```
+
+The bus knows which message is being handled, so it can fill in `causedBy`
+itself. It keeps the ids of the messages being handled on a stack:
 
 ```ts fig=causality
 export function createBus({ record, newId = () => crypto.randomUUID(), onError = rethrow }: BusOptions): Bus {
@@ -98,36 +105,33 @@ export function createBus({ record, newId = () => crypto.randomUUID(), onError =
 }
 ```
 
-The stack holds the message whose handlers are running right now. Handlers run
-inside `dispatch`, so when one dispatches again, the new message nests on top of
-it, takes it as its parent, and unwinds in order. The `finally` keeps a handler
-that throws from leaving its id behind.
+Handlers run inside `dispatch`. When one of them dispatches another message, the
+id on top of the stack is the message it's handling, and that becomes the parent.
+The `finally` block removes the id again, even if something in the loop throws.
 
-`newId` defaults to `crypto.randomUUID`, which browsers only provide in a secure
-context, https or localhost. Anywhere else, pass your own.
+`causedBy` can be set in three ways. If it's left out, the parent is the message
+being handled. If it's an id, that message is the parent. If it's `null`, the
+message starts a new chain, which is what an entry point such as a click handler
+should pass.
 
-`causedBy` has three states. Leave it out and the bus uses whatever is running.
-Pass an id and that's the parent. Pass `null` and the message starts a new chain,
-which is what an entry point like a click handler should do.
+`invoke` is `async`, so a handler that throws and one that returns a rejected
+promise end up in the same `catch`. Without an `onError`, the error is rethrown
+on a microtask, and Node and browsers report it as uncaught.
 
-`invoke` is `async` so that a handler that throws and a handler that rejects end
-up in the same `catch`. It also means the stack only covers the part of a handler
-that runs before its first `await`. Without an `onError`, the
-error is rethrown on a microtask, where Node and the browser both report it as
-uncaught.
+`newId` defaults to `crypto.randomUUID`, which browsers provide only on https and
+localhost. Anywhere else, pass a function of your own.
 
 <CausalityFigure client:visible />
 
-## The await in the middle
+## Keeping the cause across an await
 
-An `await` ends the synchronous part of a handler. The rest runs later, after
-`run` has popped the stack and returned, possibly while some other
-message's handlers are running. A timer callback, a `.then` and a message from a
-worker have the same problem. By the time they run, the stack holds something
-unrelated, or nothing.
+The stack covers only the part of a handler that runs before its first `await`.
+The rest runs later, when the stack is empty or holds the id of an unrelated
+message. Timer callbacks, `.then` callbacks and messages from a worker have the
+same problem.
 
-So anything dispatched after an `await` passes its cause explicitly. The handler
-already has it, in the message it was called with.
+A message dispatched after an `await` therefore has to pass its cause explicitly.
+The handler already has it, in the message it was called with:
 
 ```ts fig=causality
 bus.on("place order", async (order) => {
@@ -137,19 +141,21 @@ bus.on("place order", async (order) => {
 });
 ```
 
-`order placed` is dispatched before the `await`, so the stack links it.
-`charge card` comes after, so it passes its parent. Read the ambient cause only
-synchronously, and capture the id when the work is scheduled, not when it runs.
-Work that leaves the process, like a job on a queue or a row in an outbox table,
-stores `causedBy` next to its payload for the same reason.
+`order placed` is dispatched before the `await`, so the bus links it.
+`charge card` is dispatched after it, so the handler passes the id.
 
-## Letting the runtime carry it
+Work that leaves the process needs the same treatment, such as a job on a queue
+or a row in an outbox, a table of messages waiting to be sent. Store `causedBy`
+next to its payload, because the process that picks it up has no access to the
+stack.
 
-Passing ids by hand works everywhere and hides nothing, but it's easy to forget
-one. Some runtimes can carry a value across `await` for you. Node has
-`AsyncLocalStorage`, and Deno, Bun and Cloudflare Workers support it as well. A
-value set with `run` is visible to everything that callback starts, including
-code after an `await` and timers scheduled inside it:
+## Carrying the cause with AsyncLocalStorage
+
+Passing ids by hand works in every runtime, but it's easy to forget one. Some
+runtimes can carry a value across an `await`. Node has `AsyncLocalStorage`, and
+Deno, Bun and Cloudflare Workers support it as well. A value set with `run` is
+visible to everything the callback starts, including code after an `await` and
+timers set inside it:
 
 ```ts
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -163,22 +169,21 @@ const run = (message: Message) => {
 };
 ```
 
-`dispatch` then defaults to `cause.getStore() ?? null`, and the stack goes away,
-since each async path has its own current id. The context follows the way async
-work was created, which is usually what you want and occasionally isn't. A
-library that batches calls runs the whole batch in the context of whichever call
-started it, and one that keeps its own callback queue can drop the context
-entirely.
+`dispatch` then defaults to `cause.getStore() ?? null`, and the stack is no
+longer needed. The value follows the code that started the async work, which
+isn't always the real cause. A library that combines several calls into a batch
+runs all of them with the value of the call that started the batch. A library
+that keeps its own queue of callbacks can lose the value.
 
-Browsers have nothing like it yet. The TC39 AsyncContext proposal would add
-`AsyncContext.Variable` to the language, with the same `run` and `get` shape. As
-of August 2026 it's at stage 2, so it isn't something to build on. Until it
-lands, passing ids is the version that runs everywhere.
+Browsers have no equivalent yet. The AsyncContext proposal would add
+`AsyncContext.Variable` to JavaScript, with similar `run` and `get` methods. As of
+August 2026 it's at stage 2 of the standards process, so the design can still
+change. Code that runs in a browser has to pass the ids.
 
-## Rebuilding a chain
+## Keeping the most recent messages
 
-The bus hands every message to `record`. A tracer keeps the most recent ones in
-a ring buffer:
+The bus passes every message to `record`. A tracer stores them in a ring buffer,
+an array of fixed size that overwrites its oldest entry once it's full:
 
 ```ts fig=causality
 export interface Entry extends Message {
@@ -210,12 +215,14 @@ export function createTracer(capacity: number, now: () => number = Date.now): Tr
 }
 ```
 
-`seq` keeps entries in order when two land in the same millisecond. Once
-`capacity` messages have been recorded, each new one overwrites the oldest, and
-memory stays flat however long the app runs.
+`seq` keeps the entries in order when several are recorded in the same
+millisecond. Memory use stays constant however long the app runs, and the cost is
+that old messages are lost.
 
-To find a chain, index the entries both ways, by their own id and by their
-parent's:
+## Rebuilding a chain
+
+Following a chain in both directions takes two indexes, one by a message's own id
+and one by the id of its parent:
 
 ```ts
 export interface Index {
@@ -237,7 +244,8 @@ export function buildIndex(entries: readonly Entry[]): Index {
 }
 ```
 
-Then walk up from the selected entry to its root, and search outward from there:
+`findRoot` follows the parents from the selected message up to its root, and
+`collectChain` gathers everything below that root:
 
 ```ts fig=causality
 export function findRoot(index: Index, id: string): string {
@@ -266,25 +274,25 @@ export function collectChain(index: Index, id: string): Entry[] {
 }
 ```
 
-The search starts from the root so that selecting a `receipt sent` shows the
-order, the charge that failed and the retry, not only what the receipt caused,
-which is nothing.
+The search starts from the root because a message leads only to what it caused.
+Starting from the last message of a chain would find nothing else, although the
+messages before it are usually what explains it.
 
-The search is breadth-first. The queue is an array with a read index, so nothing
-gets shifted off the front. Both loops keep a `seen` set, which never matters
-while ids are unique.
+The search visits all the children of a message before going a level deeper. The
+`seen` sets make sure that each message is visited once, which matters only when
+ids aren't unique.
 
-Rebuilding the index costs one pass over the buffer, which is cheap when a
-lookup only runs because someone picked a message. If lookups run on every
-message, keep the maps up to date instead, and delete from them when the ring
-overwrites an entry.
+Rebuilding the indexes takes one pass over the buffer, which is cheap when a
+lookup runs because someone selected a message. If every message needs a lookup,
+update the indexes as messages are recorded, and remove an entry from them when
+the buffer overwrites it.
 
-## When the root is gone
+## Chains with a missing root
 
-A ring buffer forgets. A long chain can lose its root while its later messages
-are still in the buffer. `findRoot` stops at the oldest ancestor it still has,
-so the search finds everything below that point. What it can't say is whether
-that entry was a real root:
+The buffer can overwrite the root of a long chain while later messages are still
+in it. `findRoot` then stops at the oldest ancestor that is left, and the search
+finds everything below that one. The entry looks like a root, but its `causedBy`
+still names a parent:
 
 ```ts fig=causality
 export function isCut(index: Index, entry: Entry): boolean {
@@ -292,70 +300,67 @@ export function isCut(index: Index, entry: Entry): boolean {
 }
 ```
 
-A cut chain should be shown as cut, because its top entry has a parent that's
-no longer in the buffer. Drawn as a root, it tells whoever is debugging that the
-chain starts there, and they stop looking for a cause one step too early.
+Show such a chain as incomplete. Drawn as a root, the top entry tells whoever is
+debugging that the chain starts there, and they won't look for the earlier cause.
 
 ## Things that go wrong in a first version
 
 <Pitfalls>
   <CausalityFigure client:visible compact flags slot="figure" />
 
-  <Pitfall title="Reading the ambient cause after an await" figure="causality" flag="ambient">
-    With the stack, a dispatch after an `await` finds nothing running and starts
-    a new root. That looks wrong, so a first version keeps the current id in a
-    variable until the handler's promise settles, and drops the explicit ids
-    because everything seems to work, as it does with one click. With two handlers
-    waiting at once, the variable holds whichever started last, and a follow-up
-    from the first order becomes a child of the second. When a handler finishes,
-    it restores the id it replaced, which can belong to a message that finished
-    long ago. Read the ambient cause synchronously, and pass ids across every
-    `await`.
+  <Pitfall title="Keeping the current message in a variable" figure="causality" flag="ambient">
+    A message dispatched after an `await` without a cause becomes a new root.
+    Keeping the current id in a variable until the handler's promise settles
+    seems to fix that, and it works while one chain runs at a time. When two
+    handlers are waiting at once, the variable holds the id of whichever started
+    last, and a message from the first chain is linked to the second. A handler
+    that finishes restores the id it replaced, which can belong to a message that
+    finished long ago. Use the current message only before the first `await`, and
+    pass the id after it.
   </Pitfall>
 
   <Pitfall title="Falling back to whatever is running" figure="causality" flag="fallback">
-    `causedBy ?? current ?? lastStarted` looks like a safe default: if nothing
-    says where a message came from, attach it to the latest work. But `??` can't
-    tell a deliberate `null` from a missing value, so every click that lands
-    while another chain is waiting becomes part of that chain. On a server, one
-    user's request ends up inside another user's trace. A message without a
-    known parent is a root and should stay one.
+    `causedBy ?? current ?? lastStarted` links a message without a known parent
+    to the latest work. `??` treats a deliberate `null` like a missing value, so
+    a click that arrives while another chain is waiting becomes part of that
+    chain. On a server, one user's request ends up in another user's trace. A
+    message without a known parent is a root and should be recorded as one.
   </Pitfall>
 
-  <Pitfall title="Only looking one hop down" figure="causality" flag="one-hop">
-    The first query anyone writes is "entries whose `causedBy` is this id". It
-    returns the direct children and stops. The command an event handler queued,
-    and everything that came of it, is two hops away and never shows up. Walk up
-    to the root first, then search until the queue is empty.
+  <Pitfall title="Searching only the direct children" figure="causality" flag="one-hop">
+    Filtering for entries whose `causedBy` is the selected id returns only its
+    direct children. A command sent by the handler of a child event is two steps
+    away, so it's missing, along with everything it caused. Follow the parents up
+    to the root first, then search until no children are left.
   </Pitfall>
 
   <Pitfall title="An index that outlives the buffer" figure="causality" flag="unbounded">
-    Rebuilding the index for every lookup feels wasteful, so a first version
-    keeps `byId` and `byCause` as long-lived maps and adds to them in `record`.
-    The ring buffer drops old entries. The maps don't, and they keep every entry
-    ever recorded alive, so the memory the buffer was meant to cap grows anyway.
-    The same goes for any side table keyed by message id, like a map from a
-    request handle to its message. Rebuild from the buffer, or delete from every
-    map when the ring overwrites an entry.
+    Adding to `byId` and `byCause` in `record` avoids rebuilding them for every
+    lookup. The ring buffer drops old entries but the maps don't, so every
+    message ever recorded stays in memory. Any other map keyed by message id has
+    the same problem. Rebuild the indexes from the buffer, or delete an entry
+    from every map when the buffer overwrites it.
   </Pitfall>
 
   <Pitfall title="Walking without a visited set" figure="causality" flag="loop">
-    Unique ids make the graph a forest, and a forest has no cycles. Ids stop
-    being unique in ordinary cases: a retry that resends the original
-    message, a broker that delivers the same message twice, a client that picks
-    its own ids. Say a failed charge is retried with its original id. The
-    retry's parent is the failure, the failure's parent is the original charge,
-    and the original charge has the retry's id. A search that doesn't remember
-    where it has been goes round that loop forever, and its queue grows on every
-    lap. Keep the `seen` set, and give a retry an id of its own.
+    With unique ids, following the links can never lead back to the same message.
+    Ids are repeated in ordinary situations: a retry that sends the original
+    message again, a broker that delivers a message twice, or a client that
+    chooses its own ids. If a failed command is retried with its original id, the
+    retry is a child of the failure, and the failure is a child of that same id.
+    A search that doesn't remember where it has been follows this loop forever.
+    Keep the `seen` set, and give each retry an id of its own.
   </Pitfall>
 </Pitfalls>
 
-## The same idea elsewhere
+## The same idea in OpenTelemetry
 
-OpenTelemetry does this between processes. Every span carries a trace id and
-its parent's span id, and the W3C `traceparent` header carries both over HTTP.
-Inside a process, its JavaScript SDK keeps the current span in
-`AsyncLocalStorage` on Node. In the browser it either loses the span at the
-first `await` or patches every async API through zone.js to keep it, which is
-the gap AsyncContext is meant to close.
+OpenTelemetry records these links between services. Its unit is the span, a
+record of one operation. Each span has a trace id, which is shared by the whole
+chain, and the id of its parent span. The W3C `traceparent` header carries both
+over HTTP.
+
+Inside a Node process, its JavaScript SDK keeps the current span in
+`AsyncLocalStorage`. In a browser it either loses the span at the first `await` or
+uses zone.js, a library that replaces the browser's async functions with versions
+that carry it.
