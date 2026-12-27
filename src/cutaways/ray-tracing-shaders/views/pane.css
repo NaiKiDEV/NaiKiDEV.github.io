@@ -1,0 +1,170 @@
+.rt-pane {
+  display: grid;
+  grid-template-rows: 1.75rem minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 16.2rem);
+  gap: 0.5rem 1.5rem;
+  height: 100%;
+}
+
+.rt-parts {
+  display: none;
+}
+
+.rt-rays,
+.rt-steps,
+.rt-parts,
+.rt-part.is-values {
+  position: relative;
+  z-index: 1;
+}
+
+.rt-rays {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.rt-rays .cw-tab {
+  flex: none;
+  width: 4.7rem;
+  height: 1.5rem;
+  padding-inline: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rt-rays .cw-tab:nth-child(n + 5) {
+  width: 0.9rem;
+  overflow: hidden;
+}
+
+.rt-rays .cw-tab:disabled {
+  visibility: hidden;
+}
+
+.rt-rays .cw-tab.is-lit {
+  color: var(--accent);
+}
+
+.rt-steps {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.rt-steps .cw-btn {
+  width: 3.6rem;
+  padding: 0.2rem 0;
+  text-align: center;
+}
+
+.rt-count {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rt-part {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.rt-pane .shd-gpu {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.rt-pane .shd-read {
+  --shd-read-label: 5.7rem;
+  --shd-read-color: 0.9rem;
+
+  gap: 0.2rem;
+}
+
+.rt-pane .shd-read-lead {
+  display: none;
+}
+
+@container shd (width < 40rem) {
+  .rt-pane {
+    grid-template-rows: 1.45rem 1.6rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 0.8rem;
+  }
+
+  .rt-rays {
+    grid-area: 1 / 1 / 2 / 3;
+    gap: 0.6rem;
+  }
+
+  .rt-rays .cw-tab {
+    width: 4.9rem;
+    font-size: 0.75rem;
+  }
+
+  .rt-rays .cw-tab:nth-child(n + 5) {
+    display: none;
+  }
+
+  .rt-steps {
+    grid-area: 2 / 2;
+  }
+
+  .rt-count {
+    flex: none;
+    width: 4.9rem;
+    text-align: right;
+  }
+
+  .rt-parts {
+    display: flex;
+    grid-area: 2 / 1;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+
+  .rt-parts .cw-tab {
+    padding-block: 0.1rem 0.2rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+
+  .rt-part {
+    grid-area: 3 / 1 / 4 / 3;
+    visibility: hidden;
+  }
+
+  .rt-part.is-shown {
+    visibility: inherit;
+  }
+
+  .rt-pane.is-reading > .shd-gpu,
+  .rt-pane.is-reading > .shd-sheet {
+    visibility: hidden;
+  }
+
+  .rt-pane .shd-read-head {
+    display: none;
+  }
+
+  .rt-pane .shd-read-row {
+    height: 1.02rem;
+  }
+
+  .rt-pane .shd-read-row > span {
+    height: 1rem;
+    line-height: 1rem;
+  }
+}

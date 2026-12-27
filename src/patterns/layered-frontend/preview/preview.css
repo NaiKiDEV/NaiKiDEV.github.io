@@ -85,10 +85,12 @@
 }
 
 .lf-products {
+  display: grid;
+  grid-auto-rows: minmax(34px, 5.6rem);
   flex: 1 1 auto;
   min-height: 0;
   margin: 0;
-  padding: 6px 0;
+  padding: 6px 0 40px;
   overflow-y: auto;
   list-style: none;
   scrollbar-width: thin;
@@ -96,10 +98,10 @@
 
 .lf-product {
   display: grid;
-  grid-template-columns: auto minmax(1.5rem, 1fr) auto 5.5ch 7.25rem;
+  grid-template-columns: auto minmax(1.5rem, 1fr) auto 3.5rem 7.25rem;
   align-items: center;
   gap: 0 12px;
-  height: 42px;
+  min-height: 0;
   padding: 0 var(--lf-pad);
 }
 
@@ -251,12 +253,11 @@
   bottom: calc(100% + 8px);
   left: var(--lf-pad);
   margin: 0;
-  padding: 7px 10px;
-  border-left: 2px solid var(--error);
-  border-radius: 0 4px 4px 0;
-  background: rgb(38 24 24 / 0.94);
-  color: #f6c3bd;
-  font-size: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--error);
+  background: var(--surface);
+  color: var(--error);
+  font-size: 12.5px;
   animation: lf-in 240ms ease-out;
 }
 
@@ -285,10 +286,6 @@
 @container (max-height: 300px) {
   .lf-head {
     padding-block: 8px 7px;
-  }
-
-  .lf-product {
-    height: 34px;
   }
 
   .lf-summary footer {

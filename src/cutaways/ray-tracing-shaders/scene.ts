@@ -35,7 +35,7 @@ export interface SceneModel {
   readonly buffers: { readonly nodes: ArrayBuffer; readonly triangles: ArrayBuffer; readonly blases: ArrayBuffer; readonly instances: ArrayBuffer };
 }
 
-export const TEXTURE = [384, 384] as const;
+export const TEXTURE = [512, 512] as const;
 export const WORKGROUP = 8;
 
 interface Tri {

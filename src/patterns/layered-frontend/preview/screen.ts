@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { emitTrace, type TraceTone } from "../../../pattern-kit/bus";
+import { screenCause } from "./tracing";
 
 interface Shown {
   readonly key: string;
@@ -48,7 +49,7 @@ export function useScreenTrace(root: RefObject<HTMLElement | null>): void {
     const observer = new MutationObserver(() => {
       const now = read(el);
       for (const s of now) {
-        if (seen.get(s.key) !== s.label) emitTrace({ layer: "presentation", piece: "views", label: s.label, tone: s.tone });
+        if (seen.get(s.key) !== s.label) emitTrace({ layer: "presentation", piece: "views", label: s.label, tone: s.tone, from: screenCause() });
       }
       seen = labels(now);
     });

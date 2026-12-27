@@ -1,31 +1,18 @@
-import type { Cutaway } from "../kit/types";
-import type { ShaderPreset } from "../shaders/preset";
-import { ATOMIC, BLUR, DIVERGE, GRID, PARTICLES, RACE, REDUCE, SCAN, SHOW_PARTICLES, SHOW_TEXTURE, showBars } from "./shaders";
+import type { Cutaway } from "../kit/types.ts";
+import type { ShaderPreset } from "../shaders/preset.ts";
+import { ATOMIC, BLUR, DIVERGE, GRID, INDIRECT, PARTICLES, RACE, REDUCE, SCAN, SHOW_OBJECTS, SHOW_PARTICLES, SHOW_TEXTURE, showBars } from "./shaders.ts";
 
 const files = (compute: string, draw: string): ShaderPreset["files"] => [
   { id: "compute", label: "compute.wgsl", code: compute },
   { id: "draw", label: "draw.wgsl", code: draw, locked: true },
 ];
 
-const barPick = (bar: number, bars: number, gap: number): [number, number] => [0.08 + ((bar + (1 - gap) / 2) / bars) * 0.84, 0.5];
-
-const counting = { pick: "bar", bars: { count: 16, gap: 0.2, per: "group" }, storage: "count", show: "memory" };
-
-const blur: ShaderPreset = {
+const blur = (layout: "barrier" | "tile", select: readonly [number, number, number]): ShaderPreset => ({
   files: files(BLUR, SHOW_TEXTURE),
   scene: { mesh: "screen", compute: { dispatch: [16, 16, 1], texture: [256, 256] } },
-  mark: "workgroupBarrier",
-  pick: [0.45, 0.42],
-  inspect: { pick: "texel", storage: "texel", show: "memory" },
-};
-
-const scan: ShaderPreset = {
-  files: files(SCAN, showBars(1024, 2400, 0)),
-  scene: { mesh: "screen", compute: { dispatch: [4, 1, 1] } },
-  mark: "while (offset",
-  pick: barPick(300, 1024, 0),
-  inspect: { pick: "bar", bars: { count: 1024, gap: 0, per: "invocation" }, storage: "scan", show: "memory" },
-};
+  mark: layout === "barrier" ? "workgroupBarrier" : "textureLoad",
+  inspect: { layout, select },
+});
 
 export const cutaway: Cutaway<ShaderPreset> = {
   slug: "compute-shaders",
@@ -37,9 +24,9 @@ export const cutaway: Cutaway<ShaderPreset> = {
   intro: [
     "A compute shader is a shader that runs outside the graphics pipeline. A dispatch starts it instead of a draw call, and it has no vertex input, no rasterizer and no render target, so it reads and writes buffers and textures directly. The GPU runs it many times in parallel, one invocation for each point of a grid whose size the dispatch sets, and the shader decides what each invocation works on.",
     "Games use compute shaders for work that is parallel over many elements but isn't drawing, such as simulating particles, culling objects, filtering images and summing or sorting large arrays. The results stay in GPU memory, where a later pass or draw reads them.",
-    "The examples are a particle system, an image blur, a shared counter, and sums and scans over arrays.",
+    "The examples are a particle system, an image blur, a shared counter, sums and scans over arrays, and a culling pass.",
   ],
-  visual: { label: "Render, compute shader code and workgroup inspector" },
+  visual: { label: "Drawing of the dispatch and one workgroup, values of the picked invocation, and shader code" },
   sections: [
     {
       id: "dispatch",
@@ -52,8 +39,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         files: files(GRID, SHOW_TEXTURE),
         scene: { mesh: "screen", compute: { dispatch: [8, 8, 1], texture: [60, 60] } },
         mark: "@compute",
-        pick: [0.42, 0.36],
-        inspect: { pick: "texel", storage: "texel" },
+        inspect: { layout: "dispatch", select: [26, 21, 0] },
       },
     },
     {
@@ -65,9 +51,10 @@ export const cutaway: Cutaway<ShaderPreset> = {
       ],
       preset: {
         files: files(PARTICLES, SHOW_PARTICLES),
-        scene: { mesh: "quad", instances: 512, cull: "none", blend: "add", depthWrite: false, camera: { distance: 2.6, tilt: 0.3 }, compute: { dispatch: [8, 1, 1] } },
+        scene: { mesh: "quad", instances: 512, cull: "none", blend: "add", depthWrite: false, camera: { distance: 2.3, tilt: 0.3 }, compute: { dispatch: [8, 1, 1] } },
+        time: 0,
         mark: "@compute",
-        inspect: { select: [37, 0, 0], storage: "particle", show: "storage" },
+        inspect: { layout: "particles", select: [229, 0, 0] },
       },
     },
     {
@@ -77,7 +64,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         "[[code:var<workgroup>,memory|Workgroup memory]] is a small block of memory shared by the invocations of one workgroup (`var<workgroup>` in WGSL, `groupshared` in HLSL, `shared` in GLSL, the `threadgroup` address space in Metal). It sits on the core that runs the workgroup, so reaching it is much faster than reaching buffers in GPU memory, and it's small: Direct3D 11 allows 32 KB per thread group, and Vulkan guarantees only 16 KB. Each workgroup has its own copy, which WGSL fills with zeros when it's created.",
         "A [[code:workgroupBarrier|barrier]] (`workgroupBarrier()` in WGSL, `GroupMemoryBarrierWithGroupSync()` in HLSL, `barrier()` in GLSL) holds every invocation of the workgroup until all of them reach it, and makes the writes to workgroup memory before it visible to the reads after it. Without one, an invocation could read a slot that another invocation hasn't written yet. Every invocation has to reach the same barrier, so WGSL accepts a barrier only in uniform control flow, outside any branch that some invocations skip, and a barrier never waits for other workgroups.",
       ],
-      preset: blur,
+      preset: blur("barrier", [117, 105, 0]),
     },
     {
       id: "image-filters",
@@ -86,7 +73,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         "A blur averages a neighbourhood around every texel, so reading straight from the image fetches each source texel once for every output texel near it. A workgroup that covers a block of the output first copies that block, plus a border as wide as the blur radius, into a [[memory|tile]] in workgroup memory, with each invocation [[code:textureLoad|loading]] a few texels. After the barrier, every invocation reads its whole neighbourhood from the tile, and the image in GPU memory is read about once per workgroup.",
         "The border has a cost. Neighbouring workgroups load the same border texels again, a block of b by b texels with radius r needs a tile of b + 2r by b + 2r, and a larger tile leaves room for fewer workgroups on a core at the same time. A box or Gaussian blur is separable, so two passes, one along rows and one along columns, read 2(2r + 1) texels per output instead of (2r + 1) squared.",
       ],
-      preset: blur,
+      preset: blur("tile", [181, 117, 0]),
     },
     {
       id: "races",
@@ -99,8 +86,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         files: files(RACE, showBars(16, 256, 0.2)),
         scene: { mesh: "screen", compute: { dispatch: [16, 1, 1] } },
         mark: "count = count",
-        pick: barPick(3, 16, 0.2),
-        inspect: counting,
+        inspect: { layout: "race", select: [867, 0, 0] },
       },
     },
     {
@@ -114,8 +100,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         files: files(ATOMIC, showBars(16, 256, 0.2)),
         scene: { mesh: "screen", compute: { dispatch: [16, 1, 1] } },
         mark: "atomicAdd",
-        pick: barPick(3, 16, 0.2),
-        inspect: counting,
+        inspect: { layout: "atomic", select: [867, 0, 0] },
       },
     },
     {
@@ -129,8 +114,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         files: files(DIVERGE, SHOW_TEXTURE),
         scene: { mesh: "screen", compute: { dispatch: [32, 32, 1], texture: [256, 256] } },
         mark: "if (index / 32u",
-        pick: [0.45, 0.42],
-        inspect: { pick: "texel", storage: "texel", time: true },
+        inspect: { layout: "lanes", select: [115, 107, 0] },
       },
     },
     {
@@ -144,8 +128,7 @@ export const cutaway: Cutaway<ShaderPreset> = {
         files: files(REDUCE, showBars(16, 2400, 0.2)),
         scene: { mesh: "screen", compute: { dispatch: [16, 1, 1] } },
         mark: "while (stride",
-        pick: barPick(3, 16, 0.2),
-        inspect: { pick: "bar", bars: { count: 16, gap: 0.2, per: "group" }, storage: "sum", show: "memory" },
+        inspect: { layout: "fold", select: [875, 0, 0] },
       },
     },
     {
@@ -155,7 +138,12 @@ export const cutaway: Cutaway<ShaderPreset> = {
         "A prefix sum, also called a scan, replaces each element with the sum of the elements up to it: inclusive if the sum counts the element itself, exclusive if it stops just before. The simplest parallel version runs in workgroup memory in log2(n) steps, and at each step every element adds the value [[code:index - offset|a fixed distance before it]], a distance that doubles each time. It needs [[code:workgroupBarrier|two barriers per step]], one so that no invocation overwrites a value before another has read it, and one so that every write lands before the next step reads. That version does about n times log2(n) additions; work-efficient versions bring it down to about 2n at the cost of twice as many steps.",
         "A scan turns counts into positions. Stream compaction keeps only the elements that pass a test by scanning a flag of 0 or 1 per element: each kept element's exclusive sum is its index in the output, and the last sum is the number kept. Unlike slots from an atomic counter, the output keeps the input's order. A scan longer than one workgroup runs in [[storage|blocks]]: each workgroup scans its own block, a second pass scans the block totals, and a third adds each block's offset to its elements.",
       ],
-      preset: scan,
+      preset: {
+        files: files(SCAN, showBars(1024, 2400, 0)),
+        scene: { mesh: "screen", compute: { dispatch: [4, 1, 1] } },
+        mark: "while (offset",
+        inspect: { layout: "scan", select: [300, 0, 0] },
+      },
     },
     {
       id: "indirect",
@@ -164,7 +152,13 @@ export const cutaway: Cutaway<ShaderPreset> = {
         "After a culling or compaction pass, the number of items it produced is in GPU memory and the CPU doesn't know it. Reading it back means waiting for the GPU to finish that pass, so the next dispatch takes its workgroup counts from a buffer instead: an indirect dispatch (`vkCmdDispatchIndirect` in Vulkan, `ExecuteIndirect` with a dispatch argument in Direct3D 12, `dispatchThreadgroups` with an indirect buffer in Metal). A pass that knows the count, often a single invocation, writes the three workgroup counts, rounded up from the count, and the dispatch reads them when it executes.",
         "Indirect draws read their vertex and instance counts from a buffer in the same way. Together they let the GPU set its own workload: a compute pass tests every object against the view, compacts the visible ones into a list and writes the draw arguments, and the draw that follows reads them, so the CPU records the same commands every frame whatever ends up visible.",
       ],
-      preset: scan,
+      preset: {
+        files: files(INDIRECT, SHOW_OBJECTS),
+        scene: { mesh: "quad", instances: 1024, cull: "none", compute: { dispatch: [16, 1, 1] } },
+        time: 0,
+        mark: "fn prepare",
+        inspect: { layout: "indirect", select: [496, 0, 0] },
+      },
     },
   ],
 };

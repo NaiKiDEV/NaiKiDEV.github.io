@@ -1,6 +1,7 @@
 import { factoryFor, type Mistake } from "./broken.ts";
-import { createLog, type Action, type Log } from "./log.ts";
-import type { Store } from "./store.ts";
+import { createLog, type Action, type Log, type StoreName } from "./log.ts";
+import { show } from "./shot.ts";
+import type { Store, Update } from "./store.ts";
 
 export const FIGURE = "react-store";
 
@@ -21,33 +22,30 @@ export interface Rig {
 }
 
 const NAMES = ["Ada", "Linus", "Grace", "Ken"];
+const SCRIPT: readonly Action[] = ["+1", "step", "+1", "same", "name", "+1"];
 
-export const SCRIPT: readonly Action[] = ["+1", "step", "+1", "same", "name", "+1"];
-
-export function show(value: unknown): string {
-  if (typeof value === "object" && value !== null) {
-    return `{ ${Object.entries(value)
-      .map(([key, field]) => `${key}: ${show(field)}`)
-      .join(", ")} }`;
-  }
-  return JSON.stringify(value);
-}
+export const scriptFor = (mistake: Mistake | null): readonly Action[] =>
+  mistake === "no-selector" ? [...SCRIPT.slice(0, -1), "step"] : SCRIPT;
 
 export function createRig(mistake: Mistake | null): Rig {
   const create = factoryFor(mistake);
   const counter = create<Counter>({ count: 0, step: 1 });
   const profile = create<Profile>({ name: "Ada" });
-  const log = createLog(() => [`counter ${show(counter.getState())}`, `profile ${show(profile.getState())}`]);
-  return { mistake, counter, profile, log };
+  return { mistake, counter, profile, log: createLog({ counter: counter.getState, profile: profile.getState }) };
 }
 
-const increment = (counter: Store<Counter>) => counter.setState((s) => ({ count: s.count + s.step }));
+function apply<S extends object>(log: Log, name: StoreName, store: Store<S>, field: keyof S & string, update: Update<S>): void {
+  const before = store.getState()[field];
+  store.setState(update);
+  const after = store.getState()[field];
+  log.settle({ store: name, field, before: show(before), after: show(after), same: Object.is(before, after) });
+}
 
 export function perform({ counter, profile, log }: Rig, action: Action): void {
   if (action === "init") return;
   log.begin(action);
-  if (action === "+1") increment(counter);
-  if (action === "step") counter.setState((s) => ({ step: s.step === 1 ? 2 : 1 }));
-  if (action === "same") counter.setState((s) => ({ count: s.count }));
-  if (action === "name") profile.setState((s) => ({ name: NAMES[(NAMES.indexOf(s.name) + 1) % NAMES.length] }));
+  if (action === "+1") apply(log, "counter", counter, "count", (s) => ({ count: s.count + s.step }));
+  if (action === "step") apply(log, "counter", counter, "step", (s) => ({ step: s.step === 1 ? 2 : 1 }));
+  if (action === "same") apply(log, "counter", counter, "count", (s) => ({ count: s.count }));
+  if (action === "name") apply(log, "profile", profile, "name", (s) => ({ name: NAMES[(NAMES.indexOf(s.name) + 1) % NAMES.length] ?? "Ada" }));
 }

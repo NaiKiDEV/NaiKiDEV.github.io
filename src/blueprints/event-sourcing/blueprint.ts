@@ -1,31 +1,35 @@
-import type { Blueprint } from "../kit/types";
+import type { Blueprint, Box, RegionPlace, Route } from "../kit/types";
 
-const client = { x: 110, y: 10, w: 150, h: 38 };
-const support = { x: 540, y: 10, w: 150, h: 38 };
-const api = { x: 270, y: 96, w: 180, h: 46 };
-const seat = { x: 40, y: 200, w: 140, h: 46 };
-const repo = { x: 285, y: 200, w: 150, h: 46 };
+const client: Box = { x: 0, y: 0, w: 150, h: 34 };
+const api: Box = { x: 225, y: 0, w: 150, h: 34 };
+const support: Box = { x: 570, y: 0, w: 150, h: 34 };
+const readers = { projector: { x: 0, y: 442, w: 343, h: 104 }, readdb: { x: 377, y: 442, w: 343, h: 104 } };
 
-const tables = {
+const tables = (h: number): Record<string, Box> => ({
   client,
   support,
   api,
-  seat,
-  repo,
-  db: { x: 150, y: 350, w: 150, h: 64 },
-  state: { x: 450, y: 350, w: 150, h: 64 },
+  seat: { x: 0, y: 68, w: 132, h: 34 },
+  repo: { x: 166, y: 68, w: 268, h: 100 },
+  db: { x: 8, y: 212, w: 336, h },
+  state: { x: 376, y: 212, w: 336, h },
+});
+const oneTransaction = (h: number): RegionPlace => ({ x: 0, y: 188, w: 720, h: h + 32 });
+
+const sourced: Record<string, Box> = {
+  client,
+  support,
+  api,
+  repo: { x: 0, y: 68, w: 268, h: 100 },
+  seat: { x: 302, y: 68, w: 418, h: 100 },
+  db: { x: 0, y: 202, w: 720, h: 206 },
+  ...readers,
 };
-const oneTransaction = { x: 120, y: 314, w: 510, h: 130 };
-
-const sourced = {
-  client,
-  support,
-  api,
-  seat,
-  repo,
-  db: { x: 285, y: 350, w: 150, h: 64 },
-  projector: { x: 150, y: 480, w: 140, h: 46 },
-  readdb: { x: 400, y: 530, w: 140, h: 62 },
+const sourcedRoutes: Record<string, Route> = {
+  "c-api-repo": { out: "bottom", in: "top", outAt: 0.25 },
+  "c-api-seat": { out: "bottom", in: "top", outAt: 0.75, inAt: 0.3 },
+  "c-repo-log": { out: "bottom", in: "top", inAt: 0.186 },
+  "e-log-proj": { out: "bottom", in: "top", outAt: 0.238 },
 };
 
 export const blueprint: Blueprint = {
@@ -34,7 +38,7 @@ export const blueprint: Blueprint = {
   summary: "Keeping the events that happened as the source of truth and deriving state from them, compared with history tables and events stored beside the state.",
   topics: ["domain", "state"],
   order: 8,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 546 },
   intro: [
     "Event sourcing stores every change to an aggregate (a unit of the domain model that is loaded and saved as a whole) as an event appended to that aggregate's stream, and derives the current state by replaying the stream. Because nothing is updated in place, the history holds every change, and any past state can be rebuilt by replaying up to that point. The variants differ in what the source of truth is: a table of current state with a history table beside it, the same table with domain events written in the same transaction, or the events alone, with or without snapshots that shorten a replay.",
     "The example is a box office selling the seats of one hall for every night of a season, with one stream per seat.",
@@ -43,46 +47,41 @@ export const blueprint: Blueprint = {
     { id: "client", label: "Box office app", sub: "clerks", shape: "actor" },
     { id: "support", label: "Support", sub: "database console", shape: "actor" },
     { id: "api", label: "Tickets API", sub: "commands" },
-    { id: "seat", label: "Seat", sub: "sale rules", shape: "core" },
-    { id: "repo", label: "Seat repository", sub: "rows" },
-    { id: "state", label: "Seats table", sub: "current state", shape: "store" },
-    { id: "db", label: "History table", sub: "a row per change", shape: "store" },
-    { id: "snap", label: "Snapshot store", sub: "cache", shape: "store" },
-    { id: "projector", label: "Projector", sub: "background worker" },
-    { id: "readdb", label: "Read store", sub: "seat map", shape: "store" },
+    { id: "seat", label: "Seat", shape: "core", sheet: true },
+    { id: "repo", label: "Seat repository", sheet: true },
+    { id: "state", label: "Seats table", shape: "store", sheet: true },
+    { id: "db", label: "History table", shape: "store", sheet: true },
+    { id: "snap", label: "Snapshot store", shape: "store", sheet: true },
+    { id: "projector", label: "Projector", sheet: true },
+    { id: "readdb", label: "Read store", shape: "store", sheet: true },
   ],
   regions: [{ id: "dbr", label: "One transaction" }],
   arrows: [
-    { id: "c-client-api", from: "client", to: "api", kind: "call" },
-    { id: "c-support-state", from: "support", to: "state", kind: "call", label: "by hand" },
-    { id: "c-support-api", from: "support", to: "api", kind: "call" },
-    { id: "c-api-seat", from: "api", to: "seat", kind: "call" },
-    { id: "c-api-repo", from: "api", to: "repo", kind: "call" },
-    { id: "c-repo-state", from: "repo", to: "state", kind: "call" },
-    { id: "c-repo-log", from: "repo", to: "db", kind: "call" },
-    { id: "c-repo-snap", from: "repo", to: "snap", kind: "call" },
-    { id: "e-log-proj", from: "db", to: "projector", kind: "event" },
-    { id: "c-proj-read", from: "projector", to: "readdb", kind: "call" },
+    { id: "c-client-api", from: "client", to: "api", kind: "call", route: { out: "right", in: "left" } },
+    { id: "c-support-state", from: "support", to: "state", kind: "call", label: "by hand", route: { out: "bottom", in: "top", inAt: 0.8 } },
+    { id: "c-support-api", from: "support", to: "api", kind: "call", route: { out: "left", in: "right" } },
+    { id: "c-api-seat", from: "api", to: "seat", kind: "call", route: { out: "bottom", in: "top", outAt: 0.15 } },
+    { id: "c-api-repo", from: "api", to: "repo", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-repo-state", from: "repo", to: "state", kind: "call", route: { out: "bottom", in: "top", outAt: 0.7, inAt: 0.3, mid: 0.3 } },
+    { id: "c-repo-log", from: "repo", to: "db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.3, inAt: 0.71 } },
+    { id: "c-repo-snap", from: "repo", to: "snap", kind: "call", route: { out: "bottom", in: "top", outAt: 0.35, inAt: 0.495 } },
+    { id: "e-log-proj", from: "db", to: "projector", kind: "event", route: { out: "bottom", in: "top" } },
+    { id: "c-proj-read", from: "projector", to: "readdb", kind: "call", route: { out: "right", in: "left" } },
   ],
   variants: [
     {
       id: "audit",
       label: "History table",
-      pieces: tables,
-      regions: { dbr: oneTransaction },
+      pieces: tables(326),
+      regions: { dbr: oneTransaction(326) },
       arrows: ["c-client-api", "c-support-state", "c-api-seat", "c-api-repo", "c-repo-state", "c-repo-log"],
     },
     {
       id: "alongside",
       label: "Events alongside",
-      pieces: {
-        ...tables,
-        projector: { x: 40, y: 480, w: 140, h: 46 },
-        readdb: { x: 300, y: 530, w: 140, h: 62 },
-      },
-      regions: { dbr: oneTransaction },
+      pieces: { ...tables(196), ...readers },
+      regions: { dbr: oneTransaction(196) },
       labels: { db: "Events table" },
-      subs: { db: "domain events" },
       arrows: ["c-client-api", "c-support-state", "c-api-seat", "c-api-repo", "c-repo-state", "c-repo-log", "e-log-proj", "c-proj-read"],
     },
     {
@@ -91,33 +90,36 @@ export const blueprint: Blueprint = {
       pieces: sourced,
       regions: {},
       labels: { db: "Event store" },
-      subs: { db: "append-only streams", repo: "replays streams", support: "admin screen" },
+      subs: { support: "admin screen" },
       arrows: ["c-client-api", "c-support-api", "c-api-seat", "c-api-repo", "c-repo-log", "e-log-proj", "c-proj-read"],
+      routes: sourcedRoutes,
     },
     {
       id: "snapshots",
       label: "With snapshots",
-      pieces: { ...sourced, snap: { x: 30, y: 350, w: 120, h: 64 } },
+      pieces: { ...sourced, snap: { x: 0, y: 202, w: 190, h: 206 }, db: { x: 224, y: 202, w: 496, h: 206 } },
       regions: {},
       labels: { db: "Event store" },
-      subs: { db: "append-only streams", repo: "snapshot, then replay", support: "admin screen" },
+      subs: { support: "admin screen" },
       arrows: ["c-client-api", "c-support-api", "c-api-seat", "c-api-repo", "c-repo-log", "c-repo-snap", "e-log-proj", "c-proj-read"],
+      routes: { ...sourcedRoutes, "c-repo-log": { out: "bottom", in: "top", outAt: 0.93, inAt: 0.051 }, "e-log-proj": { out: "bottom", in: "top", outAt: 0.121, inAt: 0.828 } },
     },
   ],
   scenarios: [
     { id: "buy", label: "Buy a seat", tone: "write" },
-    { id: "race", label: "Two clerks buy the same seat", tone: "write" },
+    { id: "race", label: "Two clerks, one seat", tone: "write" },
     { id: "load", label: "Load a seat", tone: "read" },
     { id: "fix", label: "Support frees a seat", tone: "write" },
-    { id: "rebuild", label: "Rebuild the seat map", tone: "event" },
+    { id: "rebuild", label: "Rebuild the seat map", tone: "event", variants: ["alongside", "sourced", "snapshots"] },
     { id: "old", label: "Read an old sale", tone: "read" },
+    { id: "load-all", label: "Load without a snapshot", tone: "read", variants: ["snapshots"] },
   ],
   sections: [
     {
       id: "history-table",
       title: "A history table",
       variant: "audit",
-      focus: ["state", "db", "dbr"],
+      focus: ["db", "state", "dbr"],
       play: "buy",
       body: [
         "A common way to keep history leaves the current state in tables and adds a history table. A sale updates the seat's row in the [[state|seats table]] and inserts a row describing the change into the [[db|history table]] in the [[dbr|same transaction]], so every committed sale has its history row. Rules, loads and reports keep using the seats table, which is why this fits an existing service with one migration.",
@@ -128,7 +130,7 @@ export const blueprint: Blueprint = {
       id: "drift",
       title: "Where the history drifts",
       variant: "audit",
-      focus: ["support", "state", "c-support-state"],
+      focus: ["state", "support", "c-support-state"],
       play: "fix",
       body: [
         "The history table has every change only while every change goes through the code that writes it. A [[support|support engineer]] who frees a seat with a statement in a database console changes the seats table and writes no history row, and so does a data migration or a bulk job added later. Nothing detects the gap, because no state is ever derived from the history.",
@@ -150,7 +152,7 @@ export const blueprint: Blueprint = {
       id: "disagree",
       title: "When the state and the events disagree",
       variant: "alongside",
-      focus: ["support", "state", "readdb"],
+      focus: ["state", "readdb", "support"],
       play: "fix",
       body: [
         "The seats table and the events agree only while both are written by the same code. A fix in a database console updates the row, writes no event and leaves the [[readdb|read store]] showing the seat as sold. Rebuilding the read store from the events repeats the mistake, because the state was never derived from the events.",
@@ -161,7 +163,7 @@ export const blueprint: Blueprint = {
       id: "aggregate",
       title: "An event-sourced aggregate",
       variant: "sourced",
-      focus: ["db", "repo", "seat"],
+      focus: ["repo", "db", "seat"],
       play: "buy",
       body: [
         "With event sourcing, the append-only [[db|event store]] holds the only state. Each aggregate has a stream there, the ordered list of its events, so a seat's stream holds every hold, expiry, sale and refund of the season. To sell a seat, the [[repo|repository]] reads its stream and replays it, applying each event in order to an empty [[seat|Seat]] until it reaches the current state. Seat checks that it is free on the requested date and returns a new seat-sold event instead of changing a field, and the repository appends the event to the stream.",
@@ -172,7 +174,7 @@ export const blueprint: Blueprint = {
       id: "expected-version",
       title: "Appending with an expected version",
       variant: "sourced",
-      focus: ["db", "repo", "c-repo-log"],
+      focus: ["repo", "db", "c-repo-log"],
       play: "race",
       body: [
         "A stream's version is the number of events in it. The repository appends with the version it loaded as the expected version, and the event store accepts the append only if the stream is still at that version. This is optimistic concurrency: no lock is held while the request runs, and a concurrent change shows up as a refused append.",
@@ -205,7 +207,7 @@ export const blueprint: Blueprint = {
       id: "snapshots",
       title: "Snapshots",
       variant: "snapshots",
-      focus: ["snap", "repo", "c-repo-snap"],
+      focus: ["repo", "snap", "c-repo-snap"],
       play: "load",
       body: [
         "A snapshot is an aggregate's state saved with the version it was taken at. The repository writes one to a [[snap|snapshot store]] after a fixed number of events. A load reads the latest snapshot and replays only the events after its version.",
@@ -216,7 +218,8 @@ export const blueprint: Blueprint = {
       id: "cache",
       title: "A snapshot is a cache",
       variant: "snapshots",
-      focus: ["snap", "db"],
+      focus: ["repo", "snap", "seat", "db"],
+      play: "load-all",
       body: [
         "The stream stays the source of truth, and a snapshot is derived from it. Deleting every snapshot changes only how long loads take, because the next load replays from the first event. That is also how snapshots are versioned: when Seat gains a field, snapshots in the old shape are discarded and taken again from the events, never migrated.",
         "A snapshot does not need to be written in the append's transaction, since losing one costs a slower load. Projections never read snapshots, because a snapshot holds only what the aggregate's rules need and is not a record of what happened.",
@@ -226,7 +229,7 @@ export const blueprint: Blueprint = {
       id: "event-shape",
       title: "Changing an event's shape",
       variant: "sourced",
-      focus: ["db", "repo"],
+      focus: ["repo", "db"],
       play: "old",
       body: [
         "Stored events are never edited, but their shape changes with the service. When a price changes from a bare amount to an amount with a currency, older sale events still hold the bare amount. Each event is stored with a schema version, and an upcaster, a function that converts an old shape to the current one, runs as the event is read. Code after the upcaster sees only the current shape.",

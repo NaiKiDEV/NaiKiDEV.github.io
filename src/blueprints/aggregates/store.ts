@@ -1,10 +1,22 @@
 import { UniqueViolation, VersionConflict } from "./domain";
 
+interface Versioned<T> {
+  readonly version: number;
+  readonly data: T;
+}
 
 export class VersionedTable<T> {
-  private readonly rows = new Map<string, { version: number; data: T }>();
+  private readonly rows = new Map<string, Versioned<T>>();
 
-  load(key: string): { version: number; data: T } | null {
+  seed(key: string, data: T, version: number): void {
+    this.rows.set(key, { version, data });
+  }
+
+  peek(key: string): Versioned<T> | null {
+    return this.rows.get(key) ?? null;
+  }
+
+  load(key: string): Versioned<T> | null {
     const row = this.rows.get(key);
     return row ? { version: row.version, data: structuredClone(row.data) } : null;
   }
@@ -13,7 +25,6 @@ export class VersionedTable<T> {
     return this.rows.get(key)?.version ?? 0;
   }
 
-  
   save(key: string, data: T, expected: number): number {
     const actual = this.version(key);
     if (actual !== expected) throw new VersionConflict(expected, actual);
@@ -27,8 +38,14 @@ export class VersionedTable<T> {
   }
 }
 
+export interface LockEntry {
+  readonly key: string;
+  readonly owner: number;
+  state: "waits" | "holds" | "released";
+}
 
 export class RowLocks {
+  readonly log: LockEntry[] = [];
   private readonly held = new Map<string, { owner: number; done: Promise<void> }>();
   private readonly releasers = new Map<string, () => void>();
 
@@ -37,16 +54,19 @@ export class RowLocks {
   }
 
   async acquire(key: string, owner: number): Promise<void> {
+    if (this.holder(key) === owner) return;
+    const entry: LockEntry = { key, owner, state: "waits" };
+    this.log.push(entry);
     for (;;) {
       const current = this.held.get(key);
-      if (!current || current.owner === owner) break;
+      if (!current) break;
       await current.done;
     }
-    if (this.held.get(key)?.owner === owner) return;
     let release!: () => void;
     const done = new Promise<void>((r) => (release = r));
     this.held.set(key, { owner, done });
     this.releasers.set(`${owner}:${key}`, release);
+    entry.state = "holds";
   }
 
   releaseAll(owner: number): void {
@@ -56,14 +76,17 @@ export class RowLocks {
       this.releasers.get(`${owner}:${key}`)?.();
       this.releasers.delete(`${owner}:${key}`);
     }
+    for (const entry of this.log) if (entry.owner === owner && entry.state === "holds") entry.state = "released";
   }
 }
 
-
 export class UniqueIndex {
   private readonly keys = new Map<string, number>();
+  readonly name: string;
 
-  constructor(readonly name: string) {}
+  constructor(name: string) {
+    this.name = name;
+  }
 
   insertAll(entries: readonly string[], owner: number): void {
     for (const key of entries) {
@@ -83,11 +106,7 @@ export class UniqueIndex {
     return n;
   }
 
-  size(): number {
-    return this.keys.size;
-  }
-
-  owners(): Map<string, number> {
-    return new Map(this.keys);
+  owner(key: string): number | null {
+    return this.keys.get(key) ?? null;
   }
 }

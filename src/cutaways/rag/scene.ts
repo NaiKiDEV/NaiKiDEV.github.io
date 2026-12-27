@@ -7,9 +7,9 @@ export interface ViewState {
   readonly corpus: Corpus;
   readonly run: Run;
   readonly lists: readonly ListId[];
+  readonly doc: number;
   readonly hover: number | null;
   readonly terms: ReadonlySet<string>;
-  readonly fullInstructions?: boolean;
 }
 
 export const LIST_LABEL: Record<ListId, string> = {
@@ -34,11 +34,9 @@ export function listOf(run: Run, id: ListId): readonly Ranked[] {
   return l.reranked ?? [];
 }
 
-export function defaultLists(run: Run): ListId[] {
+export function finalList(run: Run): ListId {
   const s = run.settings;
-  const out: ListId[] = s.search === "hybrid" ? ["keyword", "vector", "fused"] : [s.search];
-  if (s.rerank) out.push("reranked");
-  return out;
+  return s.rerank ? "reranked" : s.search === "hybrid" ? "fused" : s.search;
 }
 
 export function chunkLabel(corpus: Corpus, variant: Variant, i: number): string {
@@ -46,13 +44,13 @@ export function chunkLabel(corpus: Corpus, variant: Variant, i: number): string 
   return `${corpus.docs[c.doc].short} ${c.n + 1}`;
 }
 
-export interface Segment {
+export interface TextPart {
   readonly head: boolean;
   readonly text: string;
 }
 
-export function segments(raw: string): Segment[] {
-  const out: Segment[] = [];
+export function segments(raw: string): TextPart[] {
+  const out: TextPart[] = [];
   for (const line of raw.split("\n")) {
     const t = line.trim();
     if (!t || /^\|[-| ]+\|?$/.test(t)) continue;
@@ -66,43 +64,16 @@ export function segments(raw: string): Segment[] {
   return out;
 }
 
-export function chunkSegments(corpus: Corpus, variant: Variant, i: number): Segment[] {
+export function chunkText(corpus: Corpus, variant: Variant, i: number): string {
   const c = variant.chunks[i];
-  return segments(corpus.docs[c.doc].text.slice(c.start, c.end));
-}
-
-export function plainText(segs: readonly Segment[]): string {
-  return segs.map((s) => (s.head ? `${s.text}.` : s.text)).join(" ");
-}
-
-const rendered = new WeakMap<HTMLElement, string>();
-
-export function renderSegments(el: HTMLElement, segs: readonly Segment[]): void {
-  const key = segs.map((s) => `${s.head ? 1 : 0}${s.text}`).join("\n");
-  if (rendered.get(el) === key) return;
-  rendered.set(el, key);
-  el.replaceChildren(
-    ...segs.map((s) => {
-      const span = document.createElement("span");
-      span.className = s.head ? "rag-xhead" : "rag-xbody";
-      span.textContent = s.text;
-      return span;
-    }),
-  );
+  return segments(corpus.docs[c.doc].text.slice(c.start, c.end))
+    .map((s) => (s.head ? `${s.text}.` : s.text))
+    .join(" ");
 }
 
 export function headingPath(corpus: Corpus, variant: Variant, i: number): string {
   const c = variant.chunks[i];
   return corpus.structures[c.doc].sections[c.section].path.join(", ");
-}
-
-export type PromptStatus = { kind: "source"; n: number } | { kind: "left"; rank: number } | null;
-
-export function promptStatus(run: Run, chunk: number): PromptStatus {
-  const s = run.prompt.sources.find((x) => x.chunks.includes(chunk));
-  if (s) return { kind: "source", n: s.n };
-  const l = run.prompt.leftOut.find((x) => x.chunk === chunk);
-  return l ? { kind: "left", rank: l.rank } : null;
 }
 
 export function formatScore(list: ListId, score: number): string {
@@ -114,4 +85,19 @@ export function formatScore(list: ListId, score: number): string {
 
 export function formatTokens(n: number): string {
   return n.toLocaleString("en-US");
+}
+
+export function belowCut(run: Run): Ranked | null {
+  const k = run.settings.k;
+  const first = run.firstRelevant;
+  if (first !== null && first > k) return run.final[first - 1];
+  return run.final[k] ?? null;
+}
+
+export function openDocument(run: Run): number {
+  const best = run.final.find((r) => run.relevant.has(r.chunk));
+  const passage = run.question.passages.find((p) => p.kind === "answer");
+  if (best) return run.variant.chunks[best.chunk].doc;
+  if (passage) return passage.doc;
+  return run.variant.chunks[run.final[0].chunk].doc;
 }

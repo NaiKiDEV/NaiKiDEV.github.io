@@ -1,0 +1,236 @@
+.sys-view {
+  position: absolute;
+  inset: 0;
+}
+
+.sys-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+
+.sys.is-live .sys-canvas {
+  opacity: 1;
+}
+
+.sys.no-gl .sys-canvas {
+  display: none;
+}
+
+.sys-flat {
+  position: absolute;
+  inset: 6rem 2rem 10rem calc(var(--column) + 4rem);
+  display: none;
+  width: auto;
+  height: auto;
+}
+
+.sys.no-gl .sys-flat,
+html:not(.js) .sys-flat {
+  display: block;
+}
+
+.sys-flat.is-placed {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.sys-flat-piece {
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.sys-flat-piece :is(rect, circle) {
+  fill: var(--surface);
+  stroke: var(--text-soft);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+.sys-flat-piece.is-external :is(rect, circle) {
+  stroke-dasharray: 5 4;
+}
+
+.sys-flat-piece.is-on {
+  opacity: 1;
+}
+
+.sys-flat-piece.is-hot :is(rect, circle) {
+  stroke: var(--error);
+}
+
+.sys-flat-wire {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+.sys-flat-wire.is-dashed {
+  stroke-dasharray: 5 4;
+}
+
+.sys-flat-wire.is-on {
+  opacity: 1;
+}
+
+.sys-tags {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.sys-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  transition: opacity 380ms ease;
+  will-change: transform;
+}
+
+.sys-tag.is-shown {
+  opacity: 1;
+}
+
+html:not(.js) .sys-tags {
+  display: none;
+}
+
+.js .sys:not(.is-live):not(.no-gl) .sys-tag {
+  opacity: 0;
+}
+
+.sys-tag-body {
+  display: grid;
+  gap: 1px;
+  width: max-content;
+  text-shadow: var(--halo);
+}
+
+.sys-tag-name {
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 560;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.sys-tag-reads {
+  display: grid;
+  grid-template-columns: auto minmax(6ch, auto);
+  column-gap: 0.75rem;
+  justify-content: start;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sys-tag-reads:empty {
+  display: none;
+}
+
+.sys-read {
+  --tone: var(--text-soft);
+  display: contents;
+}
+
+.sys-read[hidden] {
+  display: none;
+}
+
+.sys-read[data-tone="hot"] {
+  --tone: var(--error);
+}
+
+.sys-read[data-tone="read"] {
+  --tone: var(--blue);
+}
+
+.sys-read[data-tone="upload"] {
+  --tone: var(--accent);
+}
+
+.sys-read[data-tone="job"] {
+  --tone: var(--violet);
+}
+
+.sys-read[data-tone="hit"] {
+  --tone: var(--teal);
+}
+
+.sys-read-k {
+  color: var(--muted);
+}
+
+.sys-read-v {
+  color: var(--tone);
+  text-align: right;
+}
+
+.sys-legend {
+  position: absolute;
+  z-index: 4;
+  right: var(--edge);
+  bottom: calc(var(--scale-h) + 0.35rem + env(safe-area-inset-bottom));
+  left: calc(var(--edge) + var(--column) + 2rem);
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: end;
+  gap: 0.2rem 1.35rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  list-style: none;
+  text-shadow: var(--halo);
+}
+
+.sys-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.sys-glyph {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  color: var(--text-soft);
+  background: currentColor;
+}
+
+.sys-glyph[data-shape="dot"] {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.sys-glyph[data-shape="square"] {
+  border-radius: 2px;
+}
+
+.sys-glyph[data-shape="phone"] {
+  width: 6px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-radius: 1.5px;
+  background: none;
+}
+
+.sys-glyph[data-shape="line"] {
+  width: 24px;
+  height: 5px;
+  background: radial-gradient(circle, currentColor 2px, transparent 2.5px) 0 50% / 6px 5px repeat-x;
+}

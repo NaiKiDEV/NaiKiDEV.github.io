@@ -16,13 +16,6 @@ export interface PageLayout {
   readonly height: number;
 }
 
-export interface Rect {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-}
-
 function wrap(text: string, from: number, to: number, cols: number): { start: number; end: number }[] {
   const out: { start: number; end: number }[] = [];
   let start = from;
@@ -78,61 +71,4 @@ export function layoutPage(text: string, cols: number): PageLayout {
     pos = nl + 1;
   }
   return { cols, lines, height: y };
-}
-
-function lineAt(layout: PageLayout, char: number): number {
-  const ls = layout.lines;
-  let lo = 0;
-  let hi = ls.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (ls[mid].start <= char) lo = mid;
-    else hi = mid - 1;
-  }
-  return lo;
-}
-
-function colOf(line: VisualLine, char: number): number {
-  const c = Math.max(line.start, Math.min(char, line.end));
-  return line.indent + (c - line.start) * line.scale;
-}
-
-export function spanRects(layout: PageLayout, start: number, end: number): Rect[] {
-  if (end <= start || !layout.lines.length) return [];
-  const a = lineAt(layout, start);
-  let b = lineAt(layout, Math.max(start, end - 1));
-  while (b > a && layout.lines[b].start >= end) b--;
-  const la = layout.lines[a];
-  const lb = layout.lines[b];
-  const cols = layout.cols;
-  const x0 = start <= la.start ? 0 : colOf(la, start);
-  const x1 = end >= lb.end ? cols : colOf(lb, end);
-  if (a === b) return [{ x: x0, y: la.y, w: Math.max(0.5, x1 - x0), h: 1 }];
-  const out: Rect[] = [{ x: x0, y: la.y, w: cols - x0, h: 1 }];
-  const top = la.y + 1;
-  if (lb.y > top) out.push({ x: 0, y: top, w: cols, h: lb.y - top });
-  out.push({ x: 0, y: lb.y, w: x1, h: 1 });
-  return out;
-}
-
-export function lineSegments(layout: PageLayout, start: number, end: number): Rect[] {
-  const out: Rect[] = [];
-  for (const l of layout.lines) {
-    if (l.end <= start || l.start >= end || l.kind === "rule") continue;
-    const x0 = colOf(l, Math.max(start, l.start));
-    const x1 = colOf(l, Math.min(end, l.end));
-    if (x1 > x0) out.push({ x: x0, y: l.y, w: x1 - x0, h: 1 });
-  }
-  return out;
-}
-
-export function charAtPoint(layout: PageLayout, col: number, y: number): number | null {
-  if (!layout.lines.length) return null;
-  let best = layout.lines[0];
-  for (const l of layout.lines) {
-    if (l.y <= y) best = l;
-    else break;
-  }
-  const c = Math.round(best.start + Math.max(0, col - best.indent) / best.scale);
-  return Math.max(best.start, Math.min(c, best.end));
 }

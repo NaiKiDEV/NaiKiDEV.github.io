@@ -73,7 +73,7 @@ function boot(): void {
   let queued = false;
   function measure(): void {
     queued = false;
-    enter(activeSection(sections));
+    enter(activeSection(sections, active));
   }
   const queue = (): void => {
     if (queued) return;
@@ -85,8 +85,9 @@ function boot(): void {
   void loader?.().then((m) => {
     visual = m.visual;
     visual.mount(host);
+    const was = active;
     active = -2;
-    measure();
+    enter(activeSection(sections, was));
     window.addEventListener("scroll", queue, { passive: true });
     window.addEventListener("resize", queue);
   });

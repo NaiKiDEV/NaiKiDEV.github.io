@@ -14,7 +14,7 @@ import {
 
 export type Mistake = "linear-radius" | "linear-blend" | "unrotated" | "no-diagonal" | "no-moveto" | "gamma";
 
-type SizeRule = (coverage: number, cell: number, shape: Shape) => number;
+export type SizeRule = (coverage: number, cell: number, shape: Shape) => number;
 type Trace = (path: CanvasPath, grid: Grid, dot: Dot, size: number) => void;
 
 export const linearSize: SizeRule = (coverage, cell) => (cell / 2) * clamp01(coverage);
@@ -65,20 +65,40 @@ export function lightOfBytes(pixels: Uint8ClampedArray, k: number): number {
 export const coverageForTone = (tone: number, mistake: Mistake | null): number =>
   mistake === "gamma" ? tone : toLinear(tone);
 
+export function sizeRule(mistake: Mistake | null): SizeRule {
+  if (mistake === "linear-radius") return linearSize;
+  if (mistake === "linear-blend") return blendedSize;
+  return dotSize;
+}
+
+export function traceWith(
+  path: CanvasPath,
+  grid: Grid,
+  coverageAt: (x: number, y: number) => number,
+  mistake: Mistake | null,
+  limit = Infinity,
+): void {
+  const size = sizeRule(mistake);
+  const points = mistake === "no-diagonal" ? latticeToEdges : lattice;
+  const trace = mistake === "no-moveto" ? traceJoined : mistake === "unrotated" ? traceUnrotated : traceDot;
+  let count = 0;
+  for (const dot of points(grid)) {
+    if (count >= limit) return;
+    count += 1;
+    const s = size(coverageAt(dot.x, dot.y), grid.cell, grid.shape);
+    if (s > 0) trace(path, grid, dot, s);
+  }
+}
+
 export function drawWith(
   ctx: CanvasRenderingContext2D,
   grid: Grid,
   coverageAt: (x: number, y: number) => number,
   mistake: Mistake | null,
+  limit = Infinity,
 ): void {
   if (mistake === null || mistake === "gamma") return drawHalftone(ctx, grid, coverageAt);
-  const size = mistake === "linear-radius" ? linearSize : mistake === "linear-blend" ? blendedSize : dotSize;
-  const points = mistake === "no-diagonal" ? latticeToEdges : lattice;
-  const trace = mistake === "no-moveto" ? traceJoined : mistake === "unrotated" ? traceUnrotated : traceDot;
   ctx.beginPath();
-  for (const dot of points(grid)) {
-    const s = size(coverageAt(dot.x, dot.y), grid.cell, grid.shape);
-    if (s > 0) trace(ctx, grid, dot, s);
-  }
+  traceWith(ctx, grid, coverageAt, mistake, limit);
   ctx.fill();
 }

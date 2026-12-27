@@ -1,0 +1,297 @@
+.fl-controls {
+  margin-bottom: 1.6rem;
+}
+
+.fl-trunk {
+  --fl-wire: #7d8186;
+  display: block;
+  width: 100%;
+  margin-top: 0.75rem;
+  overflow: visible;
+}
+
+.fl-trunk line,
+.fl-trunk path {
+  fill: none;
+  stroke: var(--fl-wire);
+  stroke-width: 1;
+}
+
+.fl-trunk [data-cut] {
+  opacity: 0.75;
+}
+
+.fl-trunk [data-cut] line {
+  stroke-dasharray: 2 5;
+}
+
+.fl-trunk [data-cut] path {
+  stroke: none;
+}
+
+.fl-swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.12rem;
+  border: 1px solid rgb(236 232 223 / 0.25);
+  transition:
+    background-color 240ms ease,
+    border-radius 240ms ease;
+}
+
+.fl-swatch.is-radius {
+  border-width: 1.5px 0 0 1.5px;
+  border-color: var(--text-soft);
+  background: none;
+}
+
+.fl-impl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.fl-kit,
+.fl-lib {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+}
+
+.fl-canvas {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background:
+    radial-gradient(circle, rgb(236 232 223 / 0.08) 1px, transparent 1.3px) 0 0 / 14px 14px,
+    #1b1d20;
+}
+
+.fl-frames {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 1rem 1.25rem;
+}
+
+.fl-frame {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.fl-frame-name {
+  color: #9aa0a6;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+}
+
+.ds.fl-art {
+  padding: 14px;
+  border-radius: 2px;
+  background: var(--ds-screen-background);
+}
+
+.ds .fl-art-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ds .fl-art-seats .ds-seat {
+  width: 22px;
+}
+
+.fl-vars {
+  display: grid;
+  gap: 0.3rem;
+  margin: 1rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgb(236 232 223 / 0.08);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+}
+
+.fl-vars div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 11rem);
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.fl-vars dt,
+.fl-vars dd {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fl-vars dt {
+  color: var(--text-soft);
+}
+
+.fl-vars dd {
+  color: var(--muted);
+}
+
+.fl-docs {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgb(var(--scrim) / 0.7);
+}
+
+.fl-css {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1.75;
+  white-space: pre;
+}
+
+.fl-css-line {
+  display: block;
+}
+
+.fl-css-line[data-on],
+.fl-vars [data-on] dt,
+.fl-vars [data-on] dd {
+  color: var(--accent);
+}
+
+.ds.fl-lib-art {
+  display: grid;
+  gap: 12px;
+  border-radius: 0;
+}
+
+.fl-join {
+  position: relative;
+  height: 66px;
+}
+
+.fl-join .fl-trunk {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+
+.fl-drift {
+  width: 72%;
+  margin: 0;
+  padding-top: 0.75rem;
+  color: var(--muted);
+}
+
+.fl-drift[data-differ] {
+  color: var(--accent);
+}
+
+.fl-screens {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .fl-screens {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(16.5rem, 84%);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 0.6rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+
+  .ds.fl-screen {
+    scroll-snap-align: start;
+  }
+}
+
+@media (max-width: 1199px) {
+  .fl-impl {
+    margin-top: 1.6rem;
+  }
+
+  .fl-join {
+    height: auto;
+  }
+
+  .fl-drift {
+    width: auto;
+    margin: 1.1rem 0 1.4rem;
+    padding: 0;
+  }
+}
+
+@media (max-width: 1100px) {
+  .fl-impl {
+    grid-template-columns: minmax(0, 1fr);
+    padding-left: 18px;
+  }
+
+  .fl-kit,
+  .fl-lib {
+    position: relative;
+  }
+
+  .fl-kit::before,
+  .fl-lib::before {
+    content: "";
+    position: absolute;
+    top: -1.6rem;
+    left: -12px;
+    width: 9px;
+    height: calc(1.6rem + 0.5rem);
+    border: solid #7d8186;
+    border-width: 0 0 1px 1px;
+    border-radius: 0 0 0 4px;
+    pointer-events: none;
+  }
+
+  .fl-lib::before {
+    top: -0.5rem;
+    height: 1rem;
+  }
+
+  .fl-kit::after {
+    content: "";
+    position: absolute;
+    top: 0.2rem;
+    bottom: -1.2rem;
+    left: -12px;
+    border-left: 1px solid #7d8186;
+  }
+
+  .fl-kit:has([data-copied])::before {
+    border-bottom-style: dotted;
+  }
+}
+
+@media (max-width: 640px) {
+  .fl-drift {
+    min-height: 3em;
+  }
+
+  .fl-vars {
+    gap: 0.55rem;
+  }
+
+  .fl-vars div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+}

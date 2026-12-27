@@ -9,6 +9,8 @@ export interface Palette {
   readonly lime: string;
   readonly coral: string;
   readonly accent: string;
+  readonly violet: string;
+  readonly blue: string;
   readonly mono: string;
   readonly sans: string;
   rgba(color: string, alpha: number): string;
@@ -36,21 +38,21 @@ export function palette(): Palette {
     lime: read("--lime", "#d3df8d"),
     coral: read("--coral", "#f5a088"),
     accent: read("--accent", "#ffb23e"),
+    violet: read("--violet", "#c3b2f2"),
+    blue: read("--blue", "#9ecbff"),
     mono: read("--mono", "monospace"),
     sans: read("--sans", "sans-serif"),
     rgba,
   };
 }
 
-export function setupCanvas(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): { width: number; height: number } {
-  const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-  const w = Math.max(1, Math.round(rect.width * dpr));
-  const h = Math.max(1, Math.round(rect.height * dpr));
+export function fitCanvas(canvas: HTMLCanvasElement, width: number, height: number): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.round(width * dpr));
+  const h = Math.max(1, Math.round(height * dpr));
   if (w !== canvas.width || h !== canvas.height) {
     canvas.width = w;
     canvas.height = h;
   }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  return { width: rect.width, height: rect.height };
+  return dpr;
 }

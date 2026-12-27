@@ -80,10 +80,6 @@ export function frameAt(recording: Recording, t: number): Frame {
   };
 }
 
-export function valueAt<T>(frame: Frame, key: string): T | undefined {
-  return frame.values.get(key) as T | undefined;
-}
-
 export function inputAt<I>(tape: Tape<I>, t: number): Stamped<I> | undefined {
   let found: Stamped<I> | undefined;
   for (const input of tape.inputs) if (input.at <= t && (!found || input.at >= found.at)) found = input;

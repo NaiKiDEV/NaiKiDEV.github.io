@@ -62,14 +62,25 @@ export function atPageEnd(): boolean {
   return narrow.matches && window.scrollY > 0 && window.scrollY + window.innerHeight >= el.scrollHeight - 4;
 }
 
-export function activeSection(sections: readonly HTMLElement[]): number {
-  if (atPageEnd()) return sections.length - 1;
+/** With the phone panel open, the line sits in the text that is still visible above it. */
+function visibleLine(): number {
   const line = readingLine(0.45);
+  const p = open && narrow.matches ? parts() : null;
+  if (!p) return line;
+  const top = p.toggle.getBoundingClientRect().top - p.stage.offsetHeight;
+  return Math.min(line, Math.max(80, top * 0.75));
+}
+
+export function activeSection(sections: readonly HTMLElement[], current = -1): number {
+  if (atPageEnd()) return sections.length - 1;
+  const line = visibleLine();
   let index = -1;
   sections.forEach((s, i) => {
     if (s.getBoundingClientRect().top < line) index = i;
   });
   const last = sections[sections.length - 1];
   if (last && last.getBoundingClientRect().bottom < line * 0.6) index = sections.length - 1;
+  const held = current > index ? sections[current] : undefined;
+  if (held && held.getBoundingClientRect().top < readingLine(0.45)) return current;
   return index;
 }

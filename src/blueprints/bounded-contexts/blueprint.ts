@@ -1,42 +1,68 @@
-import type { Blueprint, Box, RegionPlace } from "../kit/types";
+import type { Blueprint, Box, RegionPlace, Route } from "../kit/types";
 
 const one: Record<string, Box> = {
-  client: { x: 95, y: 4, w: 140, h: 32 },
-  scanner: { x: 485, y: 4, w: 140, h: 32 },
-  sales: { x: 110, y: 128, w: 110, h: 46 },
-  entry: { x: 500, y: 128, w: 110, h: 46 },
-  payments: { x: 110, y: 400, w: 110, h: 46 },
-  catalogue: { x: 500, y: 400, w: 110, h: 46 },
-  ticket: { x: 274, y: 250, w: 172, h: 50 },
-  db: { x: 312, y: 500, w: 96, h: 62 },
-  psp: { x: 95, y: 540, w: 140, h: 40 },
+  client: { x: 24, y: 2, w: 122, h: 36 },
+  scanner: { x: 500, y: 2, w: 112, h: 36 },
+  sales: { x: 24, y: 96, w: 100, h: 40 },
+  payments: { x: 24, y: 212, w: 100, h: 40 },
+  psp: { x: 24, y: 328, w: 134, h: 34 },
+  entry: { x: 588, y: 96, w: 108, h: 40 },
+  catalogue: { x: 588, y: 212, w: 108, h: 40 },
+  ticket: { x: 176, y: 62, w: 376, h: 324 },
+  db: { x: 24, y: 420, w: 672, h: 148 },
 };
 
-const ctx: Record<string, Box> = {
-  client: { x: 171, y: 4, w: 140, h: 32 },
-  scanner: { x: 409, y: 4, w: 140, h: 32 },
-  sales: { x: 186, y: 128, w: 110, h: 46 },
-  ticket: { x: 30, y: 196, w: 116, h: 46 },
-  entry: { x: 424, y: 128, w: 110, h: 46 },
-  "entry-ticket": { x: 574, y: 128, w: 116, h: 46 },
-  payments: { x: 186, y: 380, w: 110, h: 46 },
-  acl: { x: 186, y: 470, w: 110, h: 46 },
-  catalogue: { x: 424, y: 330, w: 110, h: 46 },
-  psp: { x: 171, y: 574, w: 140, h: 40 },
+const contexts: Record<string, Box> = {
+  psp: { x: 8, y: 2, w: 134, h: 34 },
+  client: { x: 244, y: 2, w: 122, h: 36 },
+  scanner: { x: 490, y: 2, w: 110, h: 36 },
+  acl: { x: 8, y: 76, w: 196, h: 90 },
+  payments: { x: 8, y: 202, w: 88, h: 40 },
+  sales: { x: 244, y: 76, w: 136, h: 42 },
+  ticket: { x: 296, y: 154, w: 164, h: 126 },
+  entry: { x: 540, y: 76, w: 172, h: 42 },
+  "entry-ticket": { x: 500, y: 154, w: 164, h: 126 },
 };
+
+const seatPlan: Box = { x: 8, y: 490, w: 516, h: 72 };
 
 const stores: Record<string, Box> = {
-  "sales-db": { x: 30, y: 84, w: 96, h: 56 },
-  "entry-db": { x: 452, y: 214, w: 96, h: 56 },
-  "pay-db": { x: 26, y: 426, w: 86, h: 54 },
-  "cat-db": { x: 430, y: 430, w: 96, h: 56 },
+  "pay-db": { x: 8, y: 312, w: 196, h: 134 },
+  "sales-db": { x: 244, y: 312, w: 216, h: 134 },
+  "entry-db": { x: 500, y: 312, w: 212, h: 134 },
+  "cat-db": { x: 560, y: 490, w: 152, h: 72 },
 };
 
-const regions: Record<string, RegionPlace> = {
-  "r-sales": { x: 16, y: 56, w: 290, h: 234 },
-  "r-entry": { x: 414, y: 56, w: 290, h: 234 },
-  "r-pay": { x: 16, y: 318, w: 290, h: 230, labelAt: "bottom" },
-  "r-cat": { x: 414, y: 318, w: 290, h: 230, labelAt: "bottom" },
+const owned = { ...contexts, ...stores, catalogue: seatPlan, money: { x: 150, y: 246, w: 112, h: 38 } };
+
+const across: RegionPlace = { x: 0, y: 464, w: 720, h: 106 };
+
+const columns = (h: number): Record<string, RegionPlace> => ({
+  "r-pay": { x: 0, y: 54, w: 212, h },
+  "r-sales": { x: 236, y: 54, w: 232, h },
+  "r-entry": { x: 492, y: 54, w: 228, h, label: "end" },
+  "r-cat": across,
+});
+
+const hub: Record<string, Route> = {
+  "c-client-sales": { out: "bottom", in: "top", outAt: 0.36, inAt: 0.44 },
+  "c-scanner-entry": { out: "bottom", in: "top", outAt: 0.89, inAt: 0.107 },
+  "c-sales-ticket": { out: "right", in: "left", inAt: 0.167 },
+  "d-sales-ticket": { out: "right", in: "left", inAt: 0.167 },
+  "c-entry-ticket": { out: "left", in: "right", inAt: 0.167 },
+  "d-entry-ticket": { out: "left", in: "right", inAt: 0.167 },
+  "d-cat-ticket": { out: "left", in: "right", inAt: 0.525 },
+  "c-sales-pay": { out: "bottom", in: "top" },
+  "d-sales-pay": { out: "bottom", in: "top" },
+  "c-sales-db": { out: "left", in: "left" },
+  "c-entry-db": { out: "right", in: "right" },
+};
+
+const services = {
+  "sales-db": "Sales database",
+  "entry-db": "Entry database",
+  "pay-db": "Payments database",
+  "cat-db": "Seat database",
 };
 
 export const blueprint: Blueprint = {
@@ -45,7 +71,7 @@ export const blueprint: Blueprint = {
   summary: "How a backend is split into parts that each keep their own model, and how far apart those parts are kept in data and deployment.",
   topics: ["domain", "structure"],
   order: 3,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 570 },
   intro: [
     "A bounded context is a part of a system inside which one model applies, and each term of its ubiquitous language (the vocabulary its people and its code share) has one meaning. Bounded contexts are the central pattern of strategic domain-driven design, which lets each context model only what it needs and translate at its edges when it talks to another. Implementations range from one shared model with no boundary, through separate classes over shared tables and modules with their own schemas, to services with their own databases.",
     "The example is a venue's ticketing backend with four contexts: Catalogue schedules shows and owns the seat plans, Sales sells seats, Payments charges cards through a payment provider, and Entry scans tickets at the door.",
@@ -54,18 +80,18 @@ export const blueprint: Blueprint = {
     { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
     { id: "scanner", label: "Door scanner", sub: "handheld", shape: "actor" },
     { id: "sales", label: "Sales", sub: "module" },
-    { id: "ticket", label: "Ticket", sub: "seat, price", shape: "core" },
+    { id: "ticket", label: "Ticket", shape: "core", sheet: true },
     { id: "entry", label: "Entry", sub: "module" },
-    { id: "entry-ticket", label: "Ticket", sub: "barcode, used", shape: "core" },
+    { id: "entry-ticket", label: "Ticket", shape: "core", sheet: true },
     { id: "payments", label: "Payments", sub: "module" },
-    { id: "acl", label: "Provider ACL", sub: "translation" },
-    { id: "money", label: "Money", sub: "amount, currency", shape: "core" },
-    { id: "catalogue", label: "Catalogue", sub: "module" },
-    { id: "db", label: "Database", shape: "store" },
-    { id: "sales-db", label: "Schema", shape: "store" },
-    { id: "entry-db", label: "Schema", shape: "store" },
-    { id: "pay-db", label: "Schema", shape: "store" },
-    { id: "cat-db", label: "Schema", shape: "store" },
+    { id: "acl", label: "Provider ACL", sheet: true },
+    { id: "money", label: "Money", sub: "shared kernel", shape: "core" },
+    { id: "catalogue", label: "Catalogue", sheet: true },
+    { id: "db", label: "Database", shape: "store", sheet: true },
+    { id: "sales-db", label: "Sales schema", shape: "store", sheet: true },
+    { id: "entry-db", label: "Entry schema", shape: "store", sheet: true },
+    { id: "pay-db", label: "Payments schema", shape: "store", sheet: true },
+    { id: "cat-db", label: "Seat schema", shape: "store", sheet: true },
     { id: "psp", label: "Payment provider", shape: "external" },
   ],
   regions: [
@@ -75,45 +101,46 @@ export const blueprint: Blueprint = {
     { id: "r-cat", label: "Catalogue" },
   ],
   arrows: [
-    { id: "c-client-sales", from: "client", to: "sales", kind: "call", label: "HTTP" },
-    { id: "c-scanner-entry", from: "scanner", to: "entry", kind: "call", label: "scan" },
-    { id: "c-sales-ticket", from: "sales", to: "ticket", kind: "call" },
+    { id: "c-client-sales", from: "client", to: "sales", kind: "call", route: { out: "bottom", in: "top", outAt: 0.5, inAt: 0.449 } },
+    { id: "c-scanner-entry", from: "scanner", to: "entry", kind: "call", route: { out: "bottom", in: "top", outAt: 0.75, inAt: 0.189 } },
+    { id: "c-sales-ticket", from: "sales", to: "ticket", kind: "call", route: { out: "bottom", in: "top", outAt: 0.7, inAt: 0.263 } },
+    { id: "c-pay-ticket", from: "payments", to: "ticket", kind: "call", route: { out: "right", in: "left", inAt: 0.525 } },
     { id: "c-entry-ticket", from: "entry", to: "ticket", kind: "call" },
-    { id: "c-entry-eticket", from: "entry", to: "entry-ticket", kind: "call" },
-    { id: "c-sales-pay", from: "sales", to: "payments", kind: "call" },
-    { id: "c-sales-cat", from: "sales", to: "catalogue", kind: "call" },
-    { id: "c-pay-psp", from: "payments", to: "psp", kind: "call" },
-    { id: "c-pay-acl", from: "payments", to: "acl", kind: "call" },
-    { id: "c-acl-psp", from: "acl", to: "psp", kind: "call" },
-    { id: "c-sales-db", from: "sales", to: "db", kind: "call" },
-    { id: "c-entry-db", from: "entry", to: "db", kind: "call" },
-    { id: "c-pay-db", from: "payments", to: "db", kind: "call" },
-    { id: "c-cat-db", from: "catalogue", to: "db", kind: "call" },
-    { id: "c-sales-sdb", from: "sales", to: "sales-db", kind: "call" },
-    { id: "c-entry-edb", from: "entry", to: "entry-db", kind: "call" },
-    { id: "c-pay-pdb", from: "payments", to: "pay-db", kind: "call" },
-    { id: "c-cat-cdb", from: "catalogue", to: "cat-db", kind: "call" },
+    { id: "c-entry-eticket", from: "entry", to: "entry-ticket", kind: "call", route: { out: "bottom", in: "top", outAt: 0.4, inAt: 0.663 } },
+    { id: "c-sales-pay", from: "sales", to: "payments", kind: "call", route: { out: "left", in: "right", outAt: 0.6, mid: 0.11 } },
+    { id: "c-sales-cat", from: "sales", to: "catalogue", kind: "call", route: { out: "right", in: "top", outAt: 0.9, inAt: 0.915 } },
+    { id: "c-pay-psp", from: "payments", to: "psp", kind: "call", route: { out: "bottom", in: "top", inAt: 0.373 } },
+    { id: "c-pay-acl", from: "payments", to: "acl", kind: "call", route: { out: "top", in: "bottom", inAt: 0.224 } },
+    { id: "c-acl-psp", from: "acl", to: "psp", kind: "call", route: { out: "top", in: "bottom", outAt: 0.342 } },
+    { id: "c-sales-db", from: "sales", to: "db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.19, inAt: 0.375 } },
+    { id: "c-entry-db", from: "entry", to: "db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.86, inAt: 0.9554 } },
+    { id: "c-pay-db", from: "payments", to: "db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.4, inAt: 0.06 } },
+    { id: "c-cat-db", from: "catalogue", to: "db", kind: "call", route: { out: "top", in: "bottom", outAt: 0.915, inAt: 0.9058 } },
+    { id: "c-sales-sdb", from: "sales", to: "sales-db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.19, inAt: 0.12 } },
+    { id: "c-entry-edb", from: "entry", to: "entry-db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.86, inAt: 0.887 } },
+    { id: "c-pay-pdb", from: "payments", to: "pay-db", kind: "call", route: { out: "bottom", in: "top", outAt: 0.4, inAt: 0.18 } },
+    { id: "c-cat-cdb", from: "catalogue", to: "cat-db", kind: "call", route: { out: "right", in: "left" } },
 
-    { id: "e-sales-entry", from: "sales", to: "entry", kind: "event", label: "TicketSold", bend: 22 },
+    { id: "e-sales-entry", from: "sales", to: "entry", kind: "event", label: "TicketSold", route: { out: "right", in: "left", outAt: 0.1, inAt: 0.1, mid: 0 } },
 
-    { id: "d-sales-ticket", from: "sales", to: "ticket", kind: "depends" },
+    { id: "d-sales-ticket", from: "sales", to: "ticket", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.7, inAt: 0.263 } },
     { id: "d-entry-ticket", from: "entry", to: "ticket", kind: "depends" },
-    { id: "d-pay-ticket", from: "payments", to: "ticket", kind: "depends" },
+    { id: "d-pay-ticket", from: "payments", to: "ticket", kind: "depends", route: { out: "right", in: "left", inAt: 0.525 } },
     { id: "d-cat-ticket", from: "catalogue", to: "ticket", kind: "depends" },
-    { id: "d-entry-eticket", from: "entry", to: "entry-ticket", kind: "depends" },
-    { id: "d-sales-pay", from: "sales", to: "payments", kind: "depends" },
-    { id: "d-sales-supplier", from: "sales", to: "payments", kind: "depends", label: "customer-supplier" },
-    { id: "d-sales-cat", from: "sales", to: "catalogue", kind: "depends", label: "conformist" },
-    { id: "d-entry-sales", from: "entry", to: "sales", kind: "depends", label: "published language", bend: 22 },
-    { id: "d-pay-psp", from: "payments", to: "psp", kind: "depends" },
-    { id: "d-pay-acl", from: "payments", to: "acl", kind: "depends" },
-    { id: "d-acl-psp", from: "acl", to: "psp", kind: "depends" },
-    { id: "d-ticket-money", from: "ticket", to: "money", kind: "depends", label: "shared kernel" },
-    { id: "d-pay-money", from: "payments", to: "money", kind: "depends" },
-    { id: "d-sales-db", from: "sales", to: "db", kind: "depends" },
-    { id: "d-entry-db", from: "entry", to: "db", kind: "depends", label: "Sales' tables" },
-    { id: "d-pay-db", from: "payments", to: "db", kind: "depends" },
-    { id: "d-cat-db", from: "catalogue", to: "db", kind: "depends" },
+    { id: "d-entry-eticket", from: "entry", to: "entry-ticket", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.4, inAt: 0.663 } },
+    { id: "d-sales-pay", from: "sales", to: "payments", kind: "depends", route: { out: "left", in: "right", outAt: 0.6, mid: 0.11 } },
+    { id: "d-sales-supplier", from: "sales", to: "payments", kind: "depends", label: "customer-supplier", route: { out: "left", in: "right", outAt: 0.6, mid: 0.11 } },
+    { id: "d-sales-cat", from: "sales", to: "catalogue", kind: "depends", label: "conformist", route: { out: "right", in: "top", outAt: 0.9, inAt: 0.915 } },
+    { id: "d-entry-sales", from: "entry", to: "sales", kind: "depends", label: "published language", route: { out: "left", in: "right", outAt: 0.62, inAt: 0.62, mid: 0 } },
+    { id: "d-pay-psp", from: "payments", to: "psp", kind: "depends", route: { out: "bottom", in: "top", inAt: 0.373 } },
+    { id: "d-pay-acl", from: "payments", to: "acl", kind: "depends", route: { out: "top", in: "bottom", inAt: 0.224 } },
+    { id: "d-acl-psp", from: "acl", to: "psp", kind: "depends", route: { out: "top", in: "bottom", outAt: 0.342 } },
+    { id: "d-ticket-money", from: "ticket", to: "money", kind: "depends", route: { out: "left", in: "right", outAt: 0.88, inAt: 0.5 } },
+    { id: "d-pay-money", from: "payments", to: "money", kind: "depends", route: { out: "bottom", in: "left", outAt: 0.8 } },
+    { id: "d-sales-db", from: "sales", to: "db", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.19, inAt: 0.375 } },
+    { id: "d-entry-db", from: "entry", to: "db", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.86, inAt: 0.9554 } },
+    { id: "d-pay-db", from: "payments", to: "db", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.4, inAt: 0.06 } },
+    { id: "d-cat-db", from: "catalogue", to: "db", kind: "depends", route: { out: "top", in: "bottom", outAt: 0.915, inAt: 0.9058 } },
   ],
   variants: [
     {
@@ -121,8 +148,7 @@ export const blueprint: Blueprint = {
       label: "One model",
       pieces: one,
       regions: {},
-      labels: { ticket: "Ticket" },
-      subs: { ticket: "price, barcode, refund" },
+      routes: hub,
       arrows: [
         "c-client-sales",
         "c-scanner-entry",
@@ -132,8 +158,7 @@ export const blueprint: Blueprint = {
         "c-pay-psp",
         "c-sales-db",
         "c-entry-db",
-        "c-pay-db",
-        "c-cat-db",
+        "c-pay-ticket",
         "d-sales-ticket",
         "d-entry-ticket",
         "d-pay-ticket",
@@ -145,8 +170,8 @@ export const blueprint: Blueprint = {
     {
       id: "shared",
       label: "Shared database",
-      pieces: { ...ctx, db: { x: 312, y: 280, w: 96, h: 62 }, catalogue: { x: 424, y: 380, w: 110, h: 46 } },
-      regions,
+      pieces: { ...contexts, db: { x: 0, y: 294, w: 720, h: 162 }, catalogue: { x: 8, y: 490, w: 704, h: 72 } },
+      regions: columns(232),
       arrows: [
         "c-client-sales",
         "c-scanner-entry",
@@ -173,8 +198,8 @@ export const blueprint: Blueprint = {
     {
       id: "modules",
       label: "Modular monolith",
-      pieces: { ...ctx, ...stores, money: { x: 30, y: 284, w: 124, h: 40 } },
-      regions,
+      pieces: owned,
+      regions: columns(400),
       arrows: [
         "c-client-sales",
         "c-scanner-entry",
@@ -203,10 +228,10 @@ export const blueprint: Blueprint = {
     {
       id: "services",
       label: "Services",
-      pieces: { ...ctx, ...stores, money: { x: 30, y: 284, w: 124, h: 40 } },
-      regions,
-      labels: { "sales-db": "Database", "entry-db": "Database", "pay-db": "Database", "cat-db": "Database", money: "Money" },
-      subs: { sales: "service", entry: "service", payments: "service", catalogue: "service", money: "package" },
+      pieces: { ...owned, "sales-db": { x: 244, y: 294, w: 216, h: 152 } },
+      regions: columns(400),
+      labels: services,
+      subs: { sales: "service", entry: "service", payments: "service" },
       arrows: [
         "c-client-sales",
         "c-scanner-entry",
@@ -234,10 +259,11 @@ export const blueprint: Blueprint = {
     },
   ],
   scenarios: [
-    { id: "sell", label: "Sell a ticket", tone: "write" },
-    { id: "scan", label: "Scan at the door", tone: "read" },
-    { id: "refund", label: "Refund an order", tone: "write" },
+    { id: "sell", label: "Sell", tone: "write" },
+    { id: "scan", label: "Scan", tone: "read" },
+    { id: "refund", label: "Refund", tone: "write" },
     { id: "refund-scan", label: "Refund, then scan", tone: "write" },
+    { id: "rename", label: "Rename a column", tone: "write", variants: ["shared", "modules", "services"] },
   ],
   sections: [
     {
@@ -292,7 +318,7 @@ export const blueprint: Blueprint = {
       variant: "shared",
       lens: "calls",
       focus: ["entry", "entry-ticket", "db", "c-entry-db"],
-      play: "scan",
+      play: "refund-scan",
       body: [
         "[[c-entry-db|Entry's query]] reads Sales' ticket table directly, so the meaning of every column in that table is part of the contract between Sales and Entry, whether anyone wrote it down or not.",
         "When Sales adds refunds as a new status column, Entry's query, written before the column existed, keeps admitting refunded tickets. A renamed column would make the query fail, but a new one breaks nothing that compiles, and no test in Sales covers a query that lives in Entry.",

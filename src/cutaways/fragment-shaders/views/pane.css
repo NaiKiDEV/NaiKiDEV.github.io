@@ -1,0 +1,131 @@
+.fr-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 14.2rem) minmax(0, 10rem) minmax(0, 1fr);
+  gap: 0 1.1rem;
+  height: 100%;
+}
+
+.fr-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1.35rem minmax(0, 1fr);
+  gap: 0.45rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fr-part.is-detail {
+  display: none;
+}
+
+.fr-modes,
+.fr-parts {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+}
+
+.fr-parts {
+  display: none;
+}
+
+.fr-modes .cw-tab {
+  padding-block: 0.1rem 0.25rem;
+  font-size: 0.75rem;
+}
+
+.fr-name {
+  display: flex;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35rem;
+  white-space: nowrap;
+}
+
+.fr-name strong {
+  margin-right: 0.5rem;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 560;
+}
+
+.fr-name span {
+  flex: 1;
+  min-width: 0;
+  height: 1.35rem;
+}
+
+.fr-slot {
+  min-height: 0;
+}
+
+.fr-pane .shd-read {
+  --shd-read-label: 4.7rem;
+  --shd-read-color: 0.9rem;
+
+  gap: 0.45rem;
+}
+
+.fr-pane .shd-read-lead {
+  display: none;
+}
+
+.fr-pane .shd-read-head,
+.fr-pane .shd-read-title,
+.fr-pane .shd-read-side {
+  height: 1.35rem;
+  line-height: 1.35rem;
+}
+
+@container shd (width < 40rem) {
+  .fr-pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1.3rem minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .fr-parts {
+    display: flex;
+    justify-content: flex-start;
+    gap: 1.1rem;
+  }
+
+  .fr-parts .cw-tab {
+    padding-block: 0.1rem 0.2rem;
+    font-size: 0.75rem;
+  }
+
+  .fr-part,
+  .fr-part.is-detail {
+    display: grid;
+    grid-area: 2 / 1;
+    visibility: hidden;
+  }
+
+  .fr-part.is-shown {
+    visibility: inherit;
+  }
+
+  .fr-part.is-layers,
+  .fr-part.is-values,
+  .fr-part.is-detail {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .fr-part.is-layers .fr-name,
+  .fr-pane .shd-read-head {
+    display: none;
+  }
+
+  .fr-modes {
+    justify-content: flex-start;
+    gap: 1rem;
+  }
+
+  .fr-pane .shd-read-row {
+    height: 1.12rem;
+  }
+}

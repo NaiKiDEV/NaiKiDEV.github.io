@@ -1,9 +1,13 @@
-import type { QueryId } from "./queries";
+import { Plot } from "../ramp/Plot";
+import { Band, Name, Wedge } from "../ramp/Strip";
+import { joined, trackOf } from "../ramp/track";
+import { duration } from "./decide";
+import type { QueryDef } from "./queries";
 import type { Mark, Sample } from "./recorder";
-import { dataPhase, fetchPhase, pct, runs, span, watchPhase } from "./timeline";
+import { anchor, pct } from "./timeline";
 
 interface TrackProps {
-  readonly id: QueryId;
+  readonly def: QueryDef;
   readonly samples: readonly Sample[];
   readonly marks: readonly Mark[];
   readonly now: number;
@@ -12,66 +16,78 @@ interface TrackProps {
   readonly grid: readonly number[];
 }
 
-const H = 36;
+const PLOT_H = 88;
+const AGE_MAX = 16_000;
 const GLOBAL = new Set(["focus", "blur", "online", "offline"]);
 
-export function Track({ id, samples, marks, now, start, length, grid }: TrackProps) {
-  const data = runs(samples, id, dataPhase, now);
-  const fetches = runs(samples, id, fetchPhase, now);
-  const watch = runs(samples, id, watchPhase, now);
-  const own = marks.filter((m) => m.query === id && m.kind !== "fetch");
-  const global = marks.filter((m) => GLOBAL.has(m.kind));
+export function Track({ def, samples, marks, now, start, length, grid }: TrackProps) {
+  const own = marks.filter((m) => m.query === def.id);
+  const track = trackOf(
+    samples.map((s) => ({ t: s.t, staleTime: s.staleTime, snap: s.snaps[def.id] })),
+    def.parts,
+    own.map((m) => m.t),
+    now,
+  );
+  const limit = track.limits[track.limits.length - 1];
   const at = (t: number) => {
     const p = pct(t, start, length);
     return p === null ? null : `${p}%`;
   };
-  const nowX = at(now) ?? "100%";
+  const frame = { start, length };
 
   return (
-    <svg className="tq-track" width="100%" height={H} aria-hidden="true">
-      {grid.map((t) => {
-        const x = at(t);
-        return x && <line key={`g${t}`} className="tq-grid" x1={x} x2={x} y1={0} y2={H} />;
-      })}
-      {global.map((m) => {
-        const x = at(m.t);
-        return x && <line key={`e${m.t}${m.kind}`} className="tq-global" data-kind={m.kind} x1={x} x2={x} y1={0} y2={H} />;
-      })}
-      {fetches.map((r) => {
-        const s = span(r.from, r.to, start, length);
-        return s && <rect key={`f${r.from}`} className="tq-fetch" data-v={r.value} x={s.x} width={s.width} y={0} height={4} />;
-      })}
-      {data.map((r) => {
-        const s = span(r.from, r.to, start, length);
-        return s && <rect key={`d${r.from}`} className="tq-data" data-v={r.value} x={s.x} width={s.width} y={7} height={13} />;
-      })}
-      {watch.map((r) => {
-        const s = span(r.from, r.to, start, length);
-        if (!s) return null;
-        if (r.value === 0) return <rect key={`w${r.from}`} className="tq-watch is-idle" x={s.x} width={s.width} y={24} height={8} />;
-        return (
-          <g key={`w${r.from}`} className="tq-watch">
-            <rect x={s.x} width={s.width} y={r.value === 1 ? 27 : 25} height={1.5} />
-            {r.value > 1 && <rect x={s.x} width={s.width} y={29} height={1.5} />}
-          </g>
-        );
-      })}
-      {own.map((m) => {
-        const x = at(m.t);
-        if (!x) return null;
-        return (
-          <g key={`m${m.t}${m.kind}`} className="tq-mark" data-kind={m.kind}>
-            <line x1={x} x2={x} y1={m.kind === "removed" ? 0 : 2} y2={m.kind === "removed" ? H : 21} />
-            {m.kind === "invalidate" && <circle cx={x} cy={2.5} r={2.5} />}
-            {m.kind === "removed" && (
-              <text x={x} dx={4} y={31}>
-                x
+    <div className="rp tq-track" aria-hidden="true">
+      <svg className="rp-guides" width="100%" height="100%" data-floating>
+        {grid.map((t) => {
+          const x = at(t);
+          return x && <line key={`g${t}`} className="rp-grid" x1={x} x2={x} y1="0" y2="100%" />;
+        })}
+        {marks.map((m) => {
+          const x = GLOBAL.has(m.kind) && at(m.t);
+          return x && <line key={`e${m.t}${m.kind}`} className="rp-global" data-kind={m.kind} x1={x} x2={x} y1="0" y2="100%" />;
+        })}
+        <line className="rp-now" x1={at(now) ?? "100%"} x2={at(now) ?? "100%"} y1="0" y2="100%" />
+      </svg>
+      <Plot
+        track={track}
+        {...frame}
+        now={now}
+        height={PLOT_H}
+        ageMax={AGE_MAX}
+        limits={limit && limit.to >= now ? [{ ms: limit.ms, text: `staleTime ${duration(limit.ms ?? Infinity)}` }] : []}
+      />
+      <div className="tq-watch">
+        {def.parts.map((name) => {
+          const mine = track.watching.filter((w) => w.name === name);
+          return (
+            <div key={name} className="rp-strip">
+              {mine.map((w) => (
+                <Band key={w.from} {...w} {...frame} tone={w.stale ? "accent" : "ok"} />
+              ))}
+              {joined(mine).map((m, i, all) =>
+                m.to > start ? <Name key={m.from} from={m.from} to={all[i + 1]?.from ?? start + length} {...frame} text={name} /> : null,
+              )}
+            </div>
+          );
+        })}
+        {track.gc.map((g) => (
+          <Wedge key={g.from} {...g} {...frame} />
+        ))}
+      </div>
+      <svg className="rp-guides" width="100%" height="100%" data-floating>
+        {own.map((m) => {
+          const x = at(m.t);
+          if (!x || (m.kind !== "invalidate" && m.kind !== "removed")) return null;
+          return (
+            <g key={`${m.t}${m.kind}`} className="rp-mark" data-kind={m.kind}>
+              <line x1={x} x2={x} y1={m.kind === "removed" ? PLOT_H : 13} y2={m.kind === "removed" ? "100%" : PLOT_H} />
+              <text x={x} dx={m.kind === "removed" ? 5 : 0} y={m.kind === "removed" ? PLOT_H + 21 : 10} textAnchor={m.kind === "removed" ? "start" : anchor((pct(m.t, start, length) ?? 0) / 2)}>
+                {m.kind}
               </text>
-            )}
-          </g>
-        );
-      })}
-      <line className="tq-now" x1={nowX} x2={nowX} y1={0} y2={H} />
-    </svg>
+            </g>
+          );
+        })}
+      </svg>
+    </div>
   );
 }

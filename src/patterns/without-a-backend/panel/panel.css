@@ -2,7 +2,6 @@
   --ok: #8fd19e;
   --off: #f28b82;
   --sg-pad: 14px;
-  container-type: inline-size;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: 100%;
@@ -63,183 +62,174 @@
   animation: sg-flash 900ms ease-out;
 }
 
-.sg-body {
+.sg-stage {
+  position: relative;
   min-height: 0;
-  overflow-y: auto;
-  padding: 4px 0 8px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
-
-.sg-family {
-  padding: 10px var(--sg-pad) 4px;
-}
-
-.sg-family + .sg-family {
-  border-top: 1px solid var(--line);
-}
-
-.sg-family-head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 12px;
-  margin-bottom: 4px;
-}
-
-.sg-family-head h3 {
-  margin: 0;
-  color: var(--text);
-  font-family: var(--mono);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.sg-rules {
   overflow: hidden;
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.sg-count {
-  color: var(--muted);
+.sg-stage svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  font-family: var(--mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
+}
+
+.sg-name {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.sg-count,
+.sg-caption {
+  fill: var(--muted);
+  font-family: var(--sans);
 }
 
 .sg-count.is-full {
-  color: var(--accent);
+  fill: var(--accent);
 }
 
-.sg-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.sg-caption.is-fresh {
+  fill: var(--ok);
 }
 
-.sg-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 4.5rem 3rem 3.6rem 4.2rem;
-  align-items: center;
-  gap: 10px;
-  height: 28px;
-  border-top: 1px solid rgb(255 255 255 / 0.04);
-  font-variant-numeric: tabular-nums;
-  animation: sg-in 260ms ease-out;
+.sg-caption.is-stale {
+  fill: var(--accent);
+}
+
+.sg-caption.is-out {
+  fill: var(--off);
+}
+
+#sg-live circle {
+  fill: rgb(143 209 158 / 0.24);
+}
+
+#sg-stale circle {
+  fill: rgb(255 178 62 / 0.3);
+}
+
+#sg-out circle {
+  fill: rgb(242 139 130 / 0.34);
+}
+
+.sg-zone.is-live {
+  fill: url(#sg-live);
+}
+
+.sg-zone.is-stale {
+  fill: url(#sg-stale);
+}
+
+.sg-zone.is-out {
+  fill: url(#sg-out);
+}
+
+.sg-shelf {
+  stroke: color-mix(in srgb, var(--line-strong) 55%, transparent);
+}
+
+.sg-shelf.is-last {
+  stroke: var(--line-strong);
+}
+
+.sg-axis {
+  fill: none;
+  stroke: var(--ok);
+}
+
+.sg-axis.is-stale {
+  stroke: var(--accent);
+  stroke-dasharray: 3 3;
+}
+
+.sg-axis.is-out {
+  stroke: var(--off);
+}
+
+.sg-entry {
+  --state: var(--ok);
+  transition: transform 420ms var(--ease-out);
+  animation: sg-in 200ms ease-out;
+}
+
+.sg-entry.is-stale {
+  --state: var(--accent);
+}
+
+.sg-entry:is(.is-dropped, .is-expired) {
+  --state: var(--off);
+}
+
+.sg-entry.is-memory {
+  --state: var(--muted);
 }
 
 .sg-key {
-  overflow: hidden;
-  color: var(--text);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  fill: var(--text);
 }
 
-.sg-age,
-.sg-size {
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 11px;
-  text-align: right;
+.is-memory .sg-key {
+  fill: var(--muted);
 }
 
-.sg-state {
-  font-size: 11px;
-  text-align: right;
-}
-
-.sg-track {
-  position: relative;
-  height: 9px;
-  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 50% / 100% 1px no-repeat;
-}
-
-.sg-track::before,
-.sg-track::after {
-  content: "";
-  position: absolute;
-  top: 1px;
-  width: 1px;
-  height: 7px;
-  background: var(--line-strong);
-}
-
-.sg-track::before {
-  left: 0;
-}
-
-.sg-track::after {
-  right: 0;
-  background: var(--off);
-}
-
-.sg-tick {
-  position: absolute;
-  top: 2px;
-  left: calc(var(--tick) * 100%);
-  width: 1px;
-  height: 5px;
-  background: var(--accent);
-}
-
-.sg-mark {
-  position: absolute;
-  top: 50%;
-  left: calc(var(--at) * 100%);
-  width: 7px;
-  height: 7px;
-  margin: -3.5px 0 0 -3.5px;
-  border-radius: 50%;
-  background: var(--ok);
-  transition: left 420ms var(--ease-out), background-color 200ms ease;
-}
-
-.sg-row.is-fresh .sg-state {
-  color: var(--ok);
-}
-
-.sg-row.is-stale .sg-state {
-  color: var(--accent);
-}
-
-.sg-row.is-stale .sg-mark {
-  background: var(--accent);
-}
-
-.sg-row.is-expired .sg-state,
-.sg-row.is-dropped .sg-state {
-  color: var(--off);
-}
-
-.sg-row.is-expired .sg-mark,
-.sg-row.is-dropped .sg-mark {
-  background: var(--off);
-}
-
-.sg-row.is-dropped .sg-key {
-  color: var(--muted);
+:is(.is-dropped, .is-expired) .sg-key {
+  fill: var(--muted);
   text-decoration: line-through;
-  text-decoration-color: rgb(242 139 130 / 0.6);
 }
 
-.sg-row.is-memory .sg-key,
-.sg-row.is-memory .sg-state {
-  color: var(--muted);
+.sg-block {
+  transition: transform 520ms cubic-bezier(0.5, 0, 0.2, 1);
 }
 
-.sg-row.is-memory .sg-mark {
-  background: var(--muted);
+.sg-block circle {
+  fill: var(--state);
+  transition: fill 200ms ease;
 }
 
-.sg-none {
-  height: 28px;
-  border-top: 1px solid rgb(255 255 255 / 0.04);
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 28px;
+.is-dropped .sg-block circle {
+  fill: var(--surface);
+  stroke: var(--off);
+  stroke-width: 0.9;
+}
+
+.sg-block text {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+  fill: var(--text-soft);
+  white-space: pre;
+}
+
+.sg-block .sg-detail {
+  fill: var(--muted);
+}
+
+.is-dropped .sg-block :is(text, tspan) {
+  fill: var(--off);
+}
+
+.sg-link {
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-dasharray: 1 1;
+  transition: stroke-dashoffset 420ms var(--ease-out);
+}
+
+.sg-held {
+  fill: none;
+  stroke: var(--line-strong);
+  transition: fill 200ms ease, stroke 200ms ease;
+}
+
+.sg-held.is-on {
+  fill: var(--text-soft);
+  stroke: var(--text-soft);
+  transition-delay: 260ms;
 }
 
 .sg-restore {
@@ -266,26 +256,6 @@
 @keyframes sg-flash {
   from {
     color: var(--accent);
-  }
-}
-
-@container (max-width: 460px) {
-  .sg-row {
-    grid-template-columns: minmax(0, 1fr) 3.2rem 4.4rem;
-  }
-
-  .sg-size,
-  .sg-track {
-    display: none;
-  }
-
-  .sg-family-head {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .sg-rules {
-    grid-column: 1 / -1;
-    grid-row: 2;
   }
 }
 

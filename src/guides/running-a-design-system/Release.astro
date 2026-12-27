@@ -4,13 +4,16 @@ import Choices from "../kit/Choices.astro";
 import {
   API_SLOTS,
   CONTROLS,
+  CURRENT,
   CURRENT_VERSION,
+  LANES,
   LEVEL_LABEL,
   LOG_SLOTS,
   POLICY,
   START,
   api,
   changelog,
+  digits,
   examples,
   levelOf,
   nextVersion,
@@ -20,6 +23,8 @@ import {
 const rows = api(START);
 const log = changelog(START);
 const next = nextVersion(START);
+const digit = digits(START);
+const laneOf = (name: (typeof CONTROLS)[number]["name"]) => LANES.findIndex((lane) => lane.id === levelOf(name, START));
 const level = (name: (typeof CONTROLS)[number]["name"]) => {
   const l = levelOf(name, START);
   return l ? LEVEL_LABEL[l] : "";
@@ -34,32 +39,49 @@ const level = (name: (typeof CONTROLS)[number]["name"]) => {
 >
   <div class="rl-layout">
     <div class="rl-side">
-      <p class="gd-zone">Changes in this release</p>
-      <div class="rl-changes">
+      <div class="rl-head">
+        <p class="gd-zone">Changes in this release</p>
+        <div class="rl-lanes rl-lane-names" aria-hidden="true">
+          {LANES.map((lane) => <span>{lane.label}</span>)}
+        </div>
+      </div>
+      <dl class="rl-version">
+        <dt>Current version</dt>
+        <dd>
+          <span class="rl-sr">{CURRENT_VERSION}</span>
+          <span class="rl-lanes rl-digits" aria-hidden="true">
+            {CURRENT.map((n) => <span>{n}</span>)}
+          </span>
+        </dd>
+      </dl>
+      <div class="rl-changes" data-changes>
+        <div class="rl-lanes rl-tracks" data-tracks aria-hidden="true">
+          {LANES.map((lane) => <span class="rl-track" data-track={lane.id} />)}
+        </div>
         {
           CONTROLS.map((c) => (
             <div class="rl-change">
               <Choices name={c.name} label={c.label} options={c.options} value={START[c.name]} />
-              <span class="rl-level" data-level={c.name}>
-                {level(c.name)}
+              <span class="rl-level" data-mark={c.name} data-on={laneOf(c.name) < 0 ? undefined : ""} style={`--lane:${Math.max(0, laneOf(c.name))}`}>
+                <span class="rl-sr" data-level={c.name}>{level(c.name)}</span>
               </span>
             </div>
           ))
         }
-      </div>
-      <p class="gd-zone rl-policy-zone">Release policy</p>
-      <div class="rl-change">
-        <Choices name={POLICY.name} label={POLICY.label} options={POLICY.options} value={START.policy} />
+        <p class="gd-zone rl-policy-zone">Release policy</p>
+        <div class="rl-change">
+          <Choices name={POLICY.name} label={POLICY.label} options={POLICY.options} value={START.policy} />
+        </div>
       </div>
       <dl class="rl-version" aria-live="polite">
-        <div>
-          <dt>Current version</dt>
-          <dd>{CURRENT_VERSION}</dd>
-        </div>
-        <div>
-          <dt>Next version</dt>
-          <dd data-next>{next ?? "None"}</dd>
-        </div>
+        <dt>Next version</dt>
+        <dd>
+          <span class="rl-sr" data-next>{next ?? "None"}</span>
+          <span class="rl-lanes rl-digits" data-digits aria-hidden="true">
+            {LANES.map((_, i) => <span data-role={digit[i]?.role}>{digit[i]?.text ?? ""}</span>)}
+          </span>
+          <span class="rl-none" data-none hidden={next !== null} aria-hidden="true">None</span>
+        </dd>
       </dl>
     </div>
 

@@ -1,29 +1,18 @@
-import type { Blueprint } from "../kit/types";
+import type { Blueprint, Box, RegionPlace } from "../kit/types";
 
-const client = { x: 290, y: 4, w: 140, h: 32 };
-const api = { x: 280, y: 70, w: 160, h: 46 };
+const client: Box = { x: 0, y: 0, w: 412, h: 90 };
+const api: Box = { x: 478, y: 28, w: 134, h: 34 };
+const cmd: Box = { x: 8, y: 124, w: 136, h: 34 };
+const order: Box = { x: 8, y: 192, w: 136, h: 34 };
+const repo: Box = { x: 178, y: 124, w: 164, h: 102 };
+const query: Box = { x: 378, y: 124, w: 334, h: 102 };
+const oneDatabase: Box = { x: 0, y: 306, w: 720, h: 240 };
 
-const cmd = { x: 110, y: 180, w: 160, h: 46 };
-const query = { x: 450, y: 180, w: 160, h: 46 };
-const order = { x: 40, y: 290, w: 120, h: 46 };
-const repo = { x: 190, y: 290, w: 150, h: 46 };
+const side = (x: number, h: number): RegionPlace => ({ x, y: 100, w: 350, h });
+const store = (x: number, y: number, h: number): Box => ({ x, y, w: 334, h });
 
-const writeTop = { x: 20, y: 150, w: 340, h: 210 };
-const readTop = { x: 380, y: 150, w: 320, h: 210 };
-const writeTall = { x: 20, y: 150, w: 340, h: 370 };
-const readTall = { x: 380, y: 150, w: 320, h: 370 };
-
-const asyncPieces = {
-  client,
-  api,
-  cmd,
-  query,
-  order,
-  repo,
-  db: { x: 40, y: 430, w: 140, h: 62 },
-  readdb: { x: 470, y: 430, w: 130, h: 62 },
-  projector: { x: 290, y: 540, w: 140, h: 46 },
-};
+const handlers = { client, api, cmd, order, repo, query };
+const lagging = { ...handlers, db: store(8, 260, 148), readdb: store(378, 260, 148), projector: { x: 0, y: 444, w: 720, h: 102 } };
 
 export const blueprint: Blueprint = {
   slug: "cqrs",
@@ -31,21 +20,21 @@ export const blueprint: Blueprint = {
   summary: "Separate models for changing state and for reading it, from split handlers on one database to an event-sourced write side.",
   topics: ["structure", "domain"],
   order: 2,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 546 },
   intro: [
     "CQRS (command query responsibility segregation) uses one model to change state and a different model to read it. Commands go through the domain model that enforces the rules, and queries read a read model, data kept in the shape a screen asks for. The variants differ in how far apart the two sides are: separate handlers over shared tables, separate tables in one database, a separate store updated asynchronously, or an event store as the write side.",
     "The examples use a ticket-sales service with two operations: buying a seat, which must never sell the same seat twice, and reading the seat map, which lists every seat in the hall.",
   ],
   pieces: [
-    { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
+    { id: "client", label: "Box office app", shape: "actor", sheet: true },
     { id: "api", label: "Tickets API", sub: "HTTP endpoints" },
-    { id: "cmd", label: "Buy seat handler", sub: "command" },
-    { id: "query", label: "Seat map handler", sub: "query" },
+    { id: "cmd", label: "Buy seat handler", sheet: true },
+    { id: "query", label: "Seat map handler", sheet: true },
     { id: "order", label: "Order", sub: "seat rules", shape: "core" },
-    { id: "repo", label: "Order repository", sub: "entities" },
-    { id: "db", label: "Database", sub: "orders, seats", shape: "store" },
-    { id: "readdb", label: "Read store", sub: "seat map", shape: "store" },
-    { id: "projector", label: "Projector", sub: "background worker" },
+    { id: "repo", label: "Order repository", sheet: true },
+    { id: "db", label: "Database", shape: "store", sheet: true },
+    { id: "readdb", label: "Read store", shape: "store", sheet: true },
+    { id: "projector", label: "Projector", sheet: true },
   ],
   regions: [
     { id: "write", label: "Write side" },
@@ -53,19 +42,19 @@ export const blueprint: Blueprint = {
     { id: "dbr", label: "One database, one transaction" },
   ],
   arrows: [
-    { id: "c-client-api", from: "client", to: "api", kind: "call", label: "HTTP" },
-    { id: "c-api-cmd", from: "api", to: "cmd", kind: "call" },
-    { id: "c-api-query", from: "api", to: "query", kind: "call" },
-    { id: "c-cmd-order", from: "cmd", to: "order", kind: "call" },
-    { id: "c-cmd-repo", from: "cmd", to: "repo", kind: "call" },
-    { id: "c-repo-db", from: "repo", to: "db", kind: "call" },
-    { id: "c-query-db", from: "query", to: "db", kind: "call" },
-    { id: "c-query-read", from: "query", to: "readdb", kind: "call" },
-    { id: "c-repo-read", from: "repo", to: "readdb", kind: "call" },
-    { id: "c-db-read", from: "db", to: "readdb", kind: "call", bend: 50 },
-    { id: "e-db-proj", from: "db", to: "projector", kind: "event" },
-    { id: "c-proj-read", from: "projector", to: "readdb", kind: "call" },
-    { id: "c-proj-db", from: "projector", to: "db", kind: "call", bend: -50 },
+    { id: "c-client-api", from: "client", to: "api", kind: "call", label: "HTTP", route: { out: "right", in: "left" } },
+    { id: "c-api-cmd", from: "api", to: "cmd", kind: "call", route: { out: "bottom", in: "top", outAt: 0.2, mid: 0.54 } },
+    { id: "c-api-query", from: "api", to: "query", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-cmd-order", from: "cmd", to: "order", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-cmd-repo", from: "cmd", to: "repo", kind: "call", route: { out: "right", in: "left", inAt: 0.167 } },
+    { id: "c-repo-db", from: "repo", to: "db", kind: "call", route: { out: "bottom", in: "top", inAt: 0.754 } },
+    { id: "c-query-db", from: "query", to: "db", kind: "call", route: { out: "bottom", in: "top", inAt: 0.757 } },
+    { id: "c-query-read", from: "query", to: "readdb", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-repo-read", from: "repo", to: "readdb", kind: "call", route: { out: "bottom", in: "top", outAt: 0.86, inAt: 0.14, mid: 0.32 } },
+    { id: "c-db-read", from: "db", to: "readdb", kind: "call", route: { out: "right", in: "left" } },
+    { id: "e-db-proj", from: "db", to: "projector", kind: "event", route: { out: "bottom", in: "top", outAt: 0.25, inAt: 0.127 } },
+    { id: "c-proj-read", from: "projector", to: "readdb", kind: "call", route: { out: "top", in: "bottom", outAt: 0.757 } },
+    { id: "c-proj-db", from: "projector", to: "db", kind: "call", route: { out: "top", in: "bottom", outAt: 0.29, inAt: 0.601 } },
   ],
   variants: [
     {
@@ -74,65 +63,51 @@ export const blueprint: Blueprint = {
       pieces: {
         client,
         api,
-        cmd: { x: 280, y: 180, w: 160, h: 46 },
-        order: { x: 500, y: 180, w: 130, h: 46 },
-        repo: { x: 280, y: 290, w: 160, h: 46 },
-        db: { x: 295, y: 410, w: 130, h: 62 },
+        cmd: { x: 0, y: 124, w: 446, h: 140 },
+        order: { x: 484, y: 124, w: 150, h: 34 },
+        repo: { x: 484, y: 172, w: 236, h: 92 },
+        db: oneDatabase,
       },
       regions: {},
       labels: { cmd: "Booking service" },
-      subs: { cmd: "buy, seat map" },
       arrows: ["c-client-api", "c-api-cmd", "c-cmd-order", "c-cmd-repo", "c-repo-db"],
+      routes: {
+        "c-cmd-order": { out: "right", in: "left", outAt: 0.121 },
+        "c-cmd-repo": { out: "right", in: "left", outAt: 0.671 },
+        "c-repo-db": { out: "bottom", in: "top", inAt: 0.836 },
+      },
     },
     {
       id: "split",
       label: "Split handlers",
-      pieces: {
-        client,
-        api,
-        cmd,
-        query,
-        order,
-        repo,
-        db: { x: 295, y: 440, w: 130, h: 62 },
-      },
-      regions: { write: writeTop, read: readTop },
+      pieces: { ...handlers, query: { ...query, h: 140 }, db: oneDatabase },
+      regions: { write: side(0, 134), read: side(370, 172) },
       arrows: ["c-client-api", "c-api-cmd", "c-api-query", "c-cmd-order", "c-cmd-repo", "c-repo-db", "c-query-db"],
+      routes: { "c-repo-db": { out: "bottom", in: "top", inAt: 0.361 } },
     },
     {
       id: "same-tx",
       label: "Read tables",
-      pieces: {
-        client,
-        api,
-        cmd,
-        query,
-        order,
-        repo,
-        db: { x: 110, y: 450, w: 130, h: 62 },
-        readdb: { x: 400, y: 450, w: 130, h: 62 },
-      },
-      regions: { write: writeTop, read: readTop, dbr: { x: 70, y: 415, w: 590, h: 140 } },
+      pieces: { ...handlers, db: store(8, 290, 248), readdb: store(378, 290, 248) },
+      regions: { write: side(0, 134), read: side(370, 134), dbr: { x: 0, y: 262, w: 720, h: 284 } },
       labels: { db: "Write tables", readdb: "Read table" },
-      subs: { readdb: "seat map" },
       arrows: ["c-client-api", "c-api-cmd", "c-api-query", "c-cmd-order", "c-cmd-repo", "c-repo-db", "c-repo-read", "c-query-read", "c-db-read"],
+      routes: { "c-repo-db": { out: "bottom", in: "top", outAt: 0.4, inAt: 0.705 } },
     },
     {
       id: "read-store",
       label: "Read store",
-      pieces: asyncPieces,
-      regions: { write: writeTall, read: readTall },
+      pieces: lagging,
+      regions: { write: side(0, 316), read: side(370, 316) },
       labels: { db: "Write database" },
-      subs: { db: "orders, outbox" },
       arrows: ["c-client-api", "c-api-cmd", "c-api-query", "c-cmd-order", "c-cmd-repo", "c-repo-db", "c-query-read", "e-db-proj", "c-proj-read", "c-proj-db"],
     },
     {
       id: "sourced",
       label: "Event sourced",
-      pieces: asyncPieces,
-      regions: { write: writeTall, read: readTall },
+      pieces: lagging,
+      regions: { write: side(0, 316), read: side(370, 316) },
       labels: { db: "Event store" },
-      subs: { db: "append-only", repo: "replays streams" },
       arrows: ["c-client-api", "c-api-cmd", "c-api-query", "c-cmd-order", "c-cmd-repo", "c-repo-db", "c-query-read", "e-db-proj", "c-proj-read"],
     },
   ],
@@ -140,14 +115,16 @@ export const blueprint: Blueprint = {
     { id: "buy", label: "Buy a seat", tone: "write" },
     { id: "map", label: "Open the seat map", tone: "read" },
     { id: "buy-map", label: "Buy, then open the map", tone: "write" },
-    { id: "rebuild", label: "Rebuild the read model", tone: "event" },
+    { id: "wait", label: "Map waits for the sale", tone: "read", variants: ["read-store", "sourced"] },
+    { id: "stale", label: "Sell from a stale map", tone: "fail", variants: ["read-store", "sourced"] },
+    { id: "rebuild", label: "Rebuild the read model", tone: "event", variants: ["same-tx", "read-store", "sourced"] },
   ],
   sections: [
     {
       id: "one-model",
       title: "One model",
       variant: "one-model",
-      focus: ["cmd", "repo", "order"],
+      focus: ["cmd", "repo", "order", "db"],
       play: "map",
       body: [
         "Without CQRS, one [[cmd|Booking service]] and one [[repo|Order repository]] serve both operations. A purchase loads the seat as an entity, asks [[order|Order]] whether it can be sold and saves the order. The seat map loads every seat through the same repository and maps the entities to the response. With one model there is one place to change and nothing to keep in sync, so for a service with a handful of screens I would leave it there.",
@@ -157,7 +134,7 @@ export const blueprint: Blueprint = {
       id: "two-jobs",
       title: "Two different jobs",
       variant: "one-model",
-      focus: ["order", "db"],
+      focus: ["cmd", "order", "db"],
       play: "buy",
       body: [
         "A purchase touches one seat and has to be correct. [[order|Order]] checks that the seat is free, and the transaction, with a unique constraint or a version check, stops two clerks selling the same seat at the same moment. The data involved is small and the code is mostly rules.",
@@ -211,7 +188,7 @@ export const blueprint: Blueprint = {
       id: "eventual",
       title: "Eventual consistency",
       variant: "read-store",
-      focus: ["client", "db", "readdb"],
+      focus: ["client", "db", "readdb", "projector"],
       play: "buy-map",
       body: [
         "Eventual consistency means a committed write reaches the read store after a delay. Normally the delay is the projector's polling interval plus a few milliseconds. If the projector stops, the delay lasts until it restarts and works through the backlog.",
@@ -222,7 +199,8 @@ export const blueprint: Blueprint = {
       id: "hiding-the-lag",
       title: "Hiding the lag",
       variant: "read-store",
-      focus: ["client", "c-client-api"],
+      focus: ["query", "readdb", "projector", "client", "c-client-api"],
+      play: "wait",
       body: [
         "Most mitigations target the user who made the change. The cheapest is to return the new state of the seat from the command, so the app can update its own copy of the map. The app can also keep a list of its pending changes and draw them over whatever the read store returns until the read store agrees.",
         "When a reload is unavoidable, the query can serve that user from the write side for a few seconds, or wait for the projector. Waiting needs an event position, the outbox row id or the event's sequence number in the event store. The command returns it, and the query waits, up to a timeout, until the projector has applied that position. Other clerks see the sale when the projector catches up. For a seat map that is usually acceptable, because the purchase itself is always checked on the write side.",
@@ -232,7 +210,8 @@ export const blueprint: Blueprint = {
       id: "command-results",
       title: "What a command returns",
       variant: "read-store",
-      focus: ["cmd", "c-api-cmd"],
+      focus: ["client", "cmd", "order", "repo", "c-api-cmd"],
+      play: "stale",
       body: [
         "The textbook rule, taken from Bertrand Meyer's command-query separation, is that a command returns nothing and the caller queries for the result. Over HTTP that means a POST followed by a GET, and with a lagging read store the GET can miss the write.",
         "I let commands return what the caller needs to continue: the order number, the new state of the seat, the version or event position, and the reason on failure. The split stays intact as long as the command only reports facts about its own write. Once it returns a full read model, the command handler has to build read shapes too, and the two sides are coupled again.",
@@ -254,7 +233,7 @@ export const blueprint: Blueprint = {
       id: "rebuild",
       title: "Rebuilding a read model",
       variant: "sourced",
-      focus: ["projector", "readdb", "e-db-proj"],
+      focus: ["db", "projector", "readdb", "e-db-proj", "c-proj-read"],
       play: "rebuild",
       body: [
         "Because every event is kept, a read model can be rebuilt by replaying the event store from the first event. A new screen gets its own read model the same way, and a bug in the projector is fixed by correcting the code and replaying.",

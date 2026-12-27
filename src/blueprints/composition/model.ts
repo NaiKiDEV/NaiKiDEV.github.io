@@ -1,187 +1,93 @@
-import type { Tone } from "../kit/types";
+import type { Method, Variant } from "./scene";
+import { discount, dispatch, money, pieceOf, Refused, register, seatText, superTotal } from "./trace";
+import type { Sellable, Trace } from "./trace";
 
 export const LIMIT = 6;
 export const MEMBER_PERCENT = 10;
 export const SEAT_PRICE = 4500;
 
-export type Step =
-  | { kind: "hop"; from: string; to: string; text: string; tone: Tone }
-  | { kind: "note"; text: string; tone: Tone }
-  | { kind: "mark"; piece: string; text: string; tone?: Tone };
-
-export class Trace {
-  readonly steps: Step[] = [];
-  private muted = false;
-
-  hop(from: string, to: string, text: string, tone: Tone = "write"): void {
-    if (!this.muted && from !== to) this.steps.push({ kind: "hop", from, to, text, tone });
-  }
-
-  note(text: string, tone: Tone = "write"): void {
-    if (!this.muted) this.steps.push({ kind: "note", text, tone });
-  }
-
-  mark(piece: string, text: string, tone?: Tone): void {
-    this.steps.push({ kind: "mark", piece, text, tone });
-  }
-
-  quietly<T>(fn: () => T): T {
-    this.muted = true;
-    try {
-      return fn();
-    } finally {
-      this.muted = false;
-    }
-  }
-}
-
-export class Refused extends Error {}
-
-export const money = (cents: number): string => (cents / 100).toFixed(2);
-
-export const seatText = (seats: readonly string[]): string =>
-  seats.length > 2 ? `${seats[0]} to ${seats[seats.length - 1]}` : seats.join(" and ");
-
-export const discount = (cents: number, percent: number): number => cents - Math.round((cents * percent) / 100);
-
-export interface Sellable {
-  readonly id: number;
-  readonly seats: readonly string[];
-  add(seat: string): void;
-  addAll(seats: readonly string[]): void;
-  total(): number;
-}
-
-const PIECES = new Map<object, string>();
-
-export function pieceOf(obj: object): string {
-  const piece = PIECES.get(Object.getPrototypeOf(obj) as object);
-  if (!piece) throw new Error("Object has no piece");
-  return piece;
-}
-
-function chainOf(obj: object): string[] {
-  const out: string[] = [];
-  let proto = Object.getPrototypeOf(obj) as object | null;
-  while (proto && PIECES.has(proto)) {
-    out.push(PIECES.get(proto)!);
-    proto = Object.getPrototypeOf(proto) as object | null;
-  }
-  return out;
-}
-
-function definer(obj: object, method: string, from = 0): string {
-  let proto = Object.getPrototypeOf(obj) as object | null;
-  let at = 0;
-  while (proto && PIECES.has(proto)) {
-    if (at >= from && Object.prototype.hasOwnProperty.call(proto, method)) return PIECES.get(proto)!;
-    proto = Object.getPrototypeOf(proto) as object | null;
-    at++;
-  }
-  throw new Error(`No class defines ${method}`);
-}
-
-export function walk(t: Trace, obj: object, from: string, to: string, text: string, tone: Tone = "write", tag = false): void {
-  const chain = chainOf(obj);
-  const node = (i: number): string => (i < 0 ? "checkout" : chain[i]!);
-  const index = (piece: string): number => {
-    if (piece === "checkout") return -1;
-    const at = chain.indexOf(piece);
-    if (at < 0) throw new Error(`${piece} is not in the chain`);
-    return at;
-  };
-  let i = index(from);
-  const end = index(to);
-  while (i !== end) {
-    const next = i < end ? i + 1 : i - 1;
-    const suffix = !tag || i < 0 ? "" : next > i ? ", inherited" : ", overridden";
-    t.hop(node(i), node(next), `${text}${suffix}`, tone);
-    i = next;
-  }
-}
-
-export function dispatch(t: Trace, obj: object, at: string, method: string, text: string, tone: Tone = "write"): string {
-  const target = definer(obj, method);
-  walk(t, obj, at, target, text, tone, true);
-  return target;
-}
-
-function superTarget(obj: object, at: string, method: string): string {
-  return definer(obj, method, chainOf(obj).indexOf(at) + 1);
-}
-
 export class Order implements Sellable {
+  readonly id: number;
   readonly seats: string[] = [];
+  protected readonly t: Trace;
+  private readonly oneStep: boolean;
 
-  constructor(
-    readonly id: number,
-    protected readonly t: Trace,
-    private readonly oneStep = false,
-  ) {}
+  constructor(id: number, t: Trace, oneStep = false) {
+    this.id = id;
+    this.t = t;
+    this.oneStep = oneStep;
+  }
 
   add(seat: string): void {
+    this.t.call("order", "add");
     this.seats.push(seat);
-    this.t.mark("order", `${this.id}: ${this.seats.length} seats`, "write");
+    this.t.do((s) => s.store([seat]));
   }
 
   addAll(seats: readonly string[]): void {
+    this.t.call("order", "addAll");
     if (this.oneStep) {
       this.seats.push(...seats);
-      this.t.note(`Order: ${seatText(seats)} added in one step`, "write");
-      this.t.mark("order", `${this.id}: ${this.seats.length} seats`, "write");
+      this.t.wait(300);
+      this.t.do((s) => s.store(seats));
+      this.t.wait(300);
       return;
     }
     for (const seat of seats) {
-      dispatch(this.t, this, "order", "add", `add ${seat}`);
+      if (dispatch(this.t, this, "order", "add", `add ${seat}`) === "order") this.t.wait(120);
       this.add(seat);
     }
   }
 
   total(): number {
-    return this.seats.length * SEAT_PRICE;
+    const sum = this.seats.length * SEAT_PRICE;
+    this.t.call("order", "total");
+    this.t.value("order", "total", money(sum));
+    return sum;
   }
 }
 
 export class OnlineOrder extends Order {
   override add(seat: string): void {
     const n = this.seats.length + 1;
+    this.t.call("online", "add");
+    this.t.value("online", "add", `${n} of ${LIMIT}`, n > LIMIT ? "fail" : undefined);
     if (n > LIMIT) {
-      this.t.note(`Online order: ${seat} would be seat ${n} of ${LIMIT}, refused`, "fail");
-      throw new Refused(`refused at ${seat}, ${this.seats.length} seats kept`);
+      this.t.do((s) => s.refuse([seat]));
+      this.t.wait(300);
+      throw new Refused(`refused at ${seat}, ${this.seats.length} seats kept`, `refused at ${seat}`);
     }
-    this.t.hop("online", "order", `${seat} is seat ${n} of ${LIMIT}, store it`, "write");
+    this.t.hop("online", "order", `${seat} is seat ${n} of ${LIMIT}, store it`, "write", `super.add(${seat})`);
     super.add(seat);
   }
 }
 
 export class MemberOrder extends Order {
   override total(): number {
-    walk(this.t, this, "member", superTarget(this, "member", "total"), "subtotal", "read");
-    const sub = super.total();
-    walk(this.t, this, superTarget(this, "member", "total"), "member", money(sub), "read");
-    const total = discount(sub, MEMBER_PERCENT);
-    this.t.note(`Member order: ${MEMBER_PERCENT}% off ${money(sub)} is ${money(total)}`, "write");
+    this.t.call("member", "total");
+    const total = discount(superTotal(this.t, this, "member", () => super.total()), MEMBER_PERCENT);
+    this.t.value("member", "total", money(total));
     return total;
   }
 }
 
 export class OnlineMemberOrder extends OnlineOrder {
   override total(): number {
-    const base = superTarget(this, "onlineMember", "total");
-    walk(this.t, this, "onlineMember", base, "subtotal", "read");
-    const sub = super.total();
-    walk(this.t, this, base, "onlineMember", money(sub), "read");
-    const total = discount(sub, MEMBER_PERCENT);
-    this.t.note(`Online member order: ${MEMBER_PERCENT}% off ${money(sub)} is ${money(total)}, code copied from Member order`, "write");
+    this.t.call("onlineMember", "total");
+    const total = discount(superTotal(this.t, this, "onlineMember", () => super.total()), MEMBER_PERCENT);
+    this.t.value("onlineMember", "total", money(total));
     return total;
   }
 }
 
 export class SeatLimit implements Sellable {
-  constructor(
-    private readonly inner: Sellable,
-    private readonly t: Trace,
-  ) {}
+  private readonly inner: Sellable;
+  private readonly t: Trace;
+
+  constructor(inner: Sellable, t: Trace) {
+    this.inner = inner;
+    this.t = t;
+  }
 
   get id(): number {
     return this.inner.id;
@@ -192,41 +98,47 @@ export class SeatLimit implements Sellable {
   }
 
   add(seat: string): void {
-    this.check([seat]);
-    this.t.hop("online", pieceOf(this.inner), `add ${seat}`, "write");
+    this.check("add", [seat]);
+    this.t.hop("online", pieceOf(this.inner), `add ${seat}`);
     this.inner.add(seat);
   }
 
   addAll(seats: readonly string[]): void {
-    this.check(seats);
-    this.t.hop("online", pieceOf(this.inner), `add ${seatText(seats)}`, "write");
+    this.check("addAll", seats);
+    this.t.hop("online", pieceOf(this.inner), `add ${seatText(seats)}`);
     this.inner.addAll(seats);
   }
 
   total(): number {
     const to = pieceOf(this.inner);
+    this.t.call("online", "total");
     this.t.hop("online", to, "total", "read");
     const total = this.inner.total();
     this.t.hop(to, "online", money(total), "read");
+    this.t.value("online", "total", money(total));
     return total;
   }
 
-  private check(seats: readonly string[]): void {
-    const held = this.seats.length;
-    const after = held + seats.length;
-    if (after > LIMIT) {
-      this.t.note(`Seat limit: ${held} + ${seats.length} is ${after} of ${LIMIT}, refused`, "fail");
-      throw new Refused(`refused, ${held} seats kept`);
-    }
-    this.t.note(`Seat limit: ${held} + ${seats.length} is ${after} of ${LIMIT}, allowed`, "ok");
+  private check(method: Method, seats: readonly string[]): void {
+    const after = this.seats.length + seats.length;
+    this.t.call("online", method);
+    this.t.value("online", method, `${after} of ${LIMIT}`, after > LIMIT ? "fail" : undefined);
+    this.t.wait(300);
+    if (after <= LIMIT) return;
+    this.t.do((s) => s.refuse(seats));
+    this.t.wait(300);
+    throw new Refused(`refused, ${this.seats.length} seats kept`);
   }
 }
 
 export class MemberPrice implements Sellable {
-  constructor(
-    private readonly inner: Sellable,
-    private readonly t: Trace,
-  ) {}
+  private readonly inner: Sellable;
+  private readonly t: Trace;
+
+  constructor(inner: Sellable, t: Trace) {
+    this.inner = inner;
+    this.t = t;
+  }
 
   get id(): number {
     return this.inner.id;
@@ -237,22 +149,25 @@ export class MemberPrice implements Sellable {
   }
 
   add(seat: string): void {
-    this.t.hop("member", pieceOf(this.inner), `add ${seat}`, "write");
+    this.t.call("member", "add");
+    this.t.hop("member", pieceOf(this.inner), `add ${seat}`);
     this.inner.add(seat);
   }
 
   addAll(seats: readonly string[]): void {
-    this.t.hop("member", pieceOf(this.inner), `add ${seatText(seats)}`, "write");
+    this.t.call("member", "addAll");
+    this.t.hop("member", pieceOf(this.inner), `add ${seatText(seats)}`);
     this.inner.addAll(seats);
   }
 
   total(): number {
     const to = pieceOf(this.inner);
+    this.t.call("member", "total");
     this.t.hop("member", to, "total", "read");
     const sub = this.inner.total();
     this.t.hop(to, "member", money(sub), "read");
     const total = discount(sub, MEMBER_PERCENT);
-    this.t.note(`Member price: ${MEMBER_PERCENT}% off ${money(sub)} is ${money(total)}`, "write");
+    this.t.value("member", "total", money(total));
     return total;
   }
 }
@@ -266,7 +181,11 @@ export interface Pricing {
 }
 
 export class SeatLimitRule implements SeatRule {
-  constructor(readonly max: number) {}
+  readonly max: number;
+
+  constructor(max: number) {
+    this.max = max;
+  }
 
   allows(held: number, adding: number): boolean {
     return held + adding <= this.max;
@@ -280,7 +199,11 @@ export class StandardPricing implements Pricing {
 }
 
 export class MemberPricing implements Pricing {
-  constructor(readonly percent: number) {}
+  readonly percent: number;
+
+  constructor(percent: number) {
+    this.percent = percent;
+  }
 
   total(subtotal: number): number {
     return discount(subtotal, this.percent);
@@ -288,64 +211,93 @@ export class MemberPricing implements Pricing {
 }
 
 export class ComposedOrder implements Sellable {
+  readonly id: number;
   readonly seats: string[] = [];
+  private readonly rules: readonly SeatRule[];
+  private pricing: Pricing;
+  private readonly t: Trace;
+  private readonly oneStep: boolean;
 
-  constructor(
-    readonly id: number,
-    private readonly rules: readonly SeatRule[],
-    private pricing: Pricing,
-    private readonly t: Trace,
-    private readonly oneStep = false,
-  ) {}
+  constructor(id: number, rules: readonly SeatRule[], pricing: Pricing, t: Trace, oneStep = false) {
+    this.id = id;
+    this.oneStep = oneStep;
+    this.rules = rules;
+    this.pricing = pricing;
+    this.t = t;
+  }
 
   add(seat: string): void {
-    this.addAll([seat]);
+    this.t.call("order", "add");
+    this.join([seat]);
   }
 
   addAll(seats: readonly string[]): void {
-    const held = this.seats.length;
-    for (const rule of this.rules) {
-      const piece = pieceOf(rule);
-      this.t.hop("order", "rule", `${held} held, add ${seats.length}?`, "read");
-      this.t.hop("rule", piece, `${held} held, add ${seats.length}?`, "read");
-      const ok = rule.allows(held, seats.length);
-      const answer = ok ? "allowed" : `refused, over ${rule instanceof SeatLimitRule ? rule.max : "the limit"}`;
-      this.t.hop(piece, "rule", answer, ok ? "ok" : "fail");
-      this.t.hop("rule", "order", answer, ok ? "ok" : "fail");
-      if (!ok) throw new Refused(`refused, ${held} seats kept`);
-    }
-    if (this.oneStep) {
-      this.seats.push(...seats);
-      this.t.note(`Order: ${seatText(seats)} added in one step`, "write");
-    } else {
-      for (const seat of seats) this.seats.push(seat);
-    }
-    this.t.mark("order", `${this.id}: ${this.seats.length} seats`, "write");
+    this.t.call("order", "addAll");
+    this.join(seats);
   }
 
   use(pricing: Pricing): void {
     this.pricing = pricing;
+    this.t.do((s) => void (s.pricing = pieceOf(pricing)));
   }
 
   total(): number {
     const sub = this.seats.length * SEAT_PRICE;
     const piece = pieceOf(this.pricing);
-    this.t.hop("order", "pricing", `price ${money(sub)}`, "read");
-    this.t.hop("pricing", piece, `price ${money(sub)}`, "read");
+    this.t.call("order", "total");
+    this.t.hop("order", "pricing", `price ${money(sub)}`, "read", `total(${money(sub)})`);
+    this.t.hop("pricing", piece, `price ${money(sub)}`, "read", `total(${money(sub)})`);
     const total = this.pricing.total(sub);
+    this.t.do((s) => void (s.priced = { piece, sub: money(sub), total: money(total) }));
+    this.t.wait(300);
     this.t.hop(piece, "pricing", money(total), "read");
     this.t.hop("pricing", "order", money(total), "read");
+    this.t.value("order", "total", money(total));
     return total;
+  }
+
+  private join(seats: readonly string[]): void {
+    const held = this.seats.length;
+    for (const rule of this.rules) {
+      const piece = pieceOf(rule);
+      const question = `allows(${held}, ${seats.length})?`;
+      this.t.hop("order", "rule", `${held} held, add ${seats.length}?`, "read", question);
+      this.t.hop("rule", piece, `${held} held, add ${seats.length}?`, "read", question);
+      const ok = rule.allows(held, seats.length);
+      this.t.do((s) => void (s.check = { held, adding: seats.length, ok }));
+      this.t.wait(300);
+      const answer = ok ? "allowed" : "refused";
+      this.t.hop(piece, "rule", answer, ok ? "ok" : "fail");
+      this.t.hop("rule", "order", answer, ok ? "ok" : "fail");
+      if (!ok) {
+        this.t.do((s) => s.refuse(seats));
+        this.t.wait(300);
+        throw new Refused(`refused, ${held} seats kept`);
+      }
+    }
+    if (this.oneStep) {
+      this.seats.push(...seats);
+      this.t.do((s) => s.store(seats));
+      this.t.wait(300);
+      return;
+    }
+    for (const seat of seats) {
+      this.seats.push(seat);
+      this.t.do((s) => s.store([seat]));
+      this.t.wait(140);
+    }
   }
 }
 
-PIECES.set(Order.prototype, "order");
-PIECES.set(OnlineOrder.prototype, "online");
-PIECES.set(MemberOrder.prototype, "member");
-PIECES.set(OnlineMemberOrder.prototype, "onlineMember");
-PIECES.set(SeatLimit.prototype, "online");
-PIECES.set(MemberPrice.prototype, "member");
-PIECES.set(ComposedOrder.prototype, "order");
-PIECES.set(SeatLimitRule.prototype, "online");
-PIECES.set(StandardPricing.prototype, "standard");
-PIECES.set(MemberPricing.prototype, "member");
+const CLASSES: Readonly<Record<Variant, Readonly<Record<string, { readonly prototype: object }>>>> = {
+  inherit: { onlineMember: OnlineMemberOrder, online: OnlineOrder, member: MemberOrder, order: Order },
+  wrap: { member: MemberPrice, online: SeatLimit, order: Order },
+  parts: { order: ComposedOrder, online: SeatLimitRule, standard: StandardPricing, member: MemberPricing },
+};
+
+for (const classes of Object.values(CLASSES)) for (const [piece, type] of Object.entries(classes)) register(piece, type);
+
+export const defines = (variant: Variant, piece: string, method: Method): boolean => {
+  const type = CLASSES[variant][piece];
+  return Boolean(type && Object.hasOwn(type.prototype, method));
+};

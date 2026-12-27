@@ -18,9 +18,17 @@ export class World {
   tick = 1;
   iterating = 0;
 
-  constructor(kind: StorageKind, types: readonly ComponentType[]) {
+  constructor(kind: StorageKind, types: readonly ComponentType[], storage: Storage = createStorage(kind, types)) {
     this.types = types;
-    this.storage = createStorage(kind, types);
+    this.storage = storage;
+  }
+
+  fork(): World {
+    const next = new World(this.kind, this.types, this.storage.fork());
+    next.entities = this.entities.copy();
+    next.pending = new Set(this.pending);
+    next.tick = this.tick;
+    return next;
   }
 
   get kind(): StorageKind {

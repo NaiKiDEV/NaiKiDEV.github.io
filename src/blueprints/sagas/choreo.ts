@@ -1,176 +1,134 @@
 import type { RunContext } from "../kit/types";
-import { HOP, PAUSE, QUICK, type Flow, type Scenario } from "./common";
-import { AMOUNT, CALL_TIMEOUT, Entry, HOLD_SECONDS, LATE_ANSWER, ORDER, Payments, Provider, SEATS, Sales, clock, seatList, type ProviderMode } from "./model";
+import { HOP, LOST, PAUSE, markProvider, type Flow } from "./common";
+import { AMOUNT, CALL_TIMEOUT, HOLD_SECONDS, LATE_ANSWER, ORDER, SEATS, clock, seatList } from "./model";
+import { subscribers } from "./rules";
+import { ChoreoWorld, type Context, type Trigger } from "./world";
 
-class World {
-  readonly sales = new Sales();
-  readonly payments = new Payments();
-  readonly entry = new Entry();
-  readonly provider: Provider;
-  now = 0;
+const wanted = seatList(SEATS);
 
-  constructor(mode: ProviderMode) {
-    this.provider = new Provider(mode);
-  }
+const SOURCES: Readonly<Record<Trigger, Context | "scheduler">> = {
+  "order placed": "sales",
+  "order expired": "sales",
+  "payment captured": "payments",
+  "payment declined": "payments",
+  "tickets issued": "entry",
+  deadline: "scheduler",
+};
+
+const ROUTES: Readonly<Record<string, string>> = {
+  "sales: payments": "e-sales-pay",
+  "sales: entry": "e-sales-entry",
+  "payments: sales": "e-pay-sales",
+  "payments: entry": "e-pay-entry",
+  "entry: sales": "e-entry-sales",
+  "scheduler: sales": "e-sched-sales",
+};
+
+type Handler = (ctx: RunContext, w: ChoreoWorld) => Promise<void>;
+
+export const HANDLERS: Readonly<Record<string, Handler>> = {
+  "payments: order placed": charge,
+  "payments: order expired": async (ctx, w) => {
+    w.commit("payments", "ended", "expiry noted", () => w.payments.endOrder(ORDER));
+    if (w.payments.records.get(ORDER)?.status === "captured") await refund(ctx, w);
+  },
+  "entry: order placed": async (_ctx, w) => {
+    w.commit("entry", "noted", "seats noted", () => w.entry.expect(ORDER, SEATS));
+  },
+  "entry: payment captured": async (ctx, w) => {
+    const issued = w.commit("entry", "tickets", `${SEATS.length} tickets issued`, () => w.entry.issue(ORDER, w.entry.waiting.get(ORDER)));
+    if (issued) await publish(ctx, w, "tickets issued");
+    else ctx.mark("entry", "already issued", "read");
+  },
+  "sales: tickets issued": async (ctx, w) => {
+    if (w.commit("sales", "confirmed", "order confirmed", () => w.sales.confirm(ORDER))) ctx.mark("client", `${ORDER} confirmed`, "ok");
+  },
+  "sales: payment declined": async (ctx, w) => {
+    if (w.commit("sales", "cancelled", "order cancelled", () => w.sales.cancel(ORDER, "cancelled"), { undoes: "placed" })) ctx.mark("client", `${ORDER} cancelled`, "fail");
+  },
+  "sales: deadline": async (ctx, w) => {
+    const expired = w.commit("sales", "expired", "order expired", () => w.sales.cancel(ORDER, "expired"), { undoes: "placed" });
+    if (!expired) return ctx.mark("sales", "deadline ignored", "read");
+    ctx.mark("client", `${ORDER} expired`, "fail");
+    await publish(ctx, w, "order expired");
+  },
+};
+
+async function publish(ctx: RunContext, w: ChoreoWorld, event: Trigger): Promise<void> {
+  await Promise.all(
+    subscribers(event).map(async (context) => {
+      await ctx.hop(ROUTES[`${SOURCES[event]}: ${context}`]!, `${event}, order ${ORDER}`, { ms: HOP, tone: "event", carry: event });
+      w.fired.add(`${context}: ${event}`);
+      await HANDLERS[`${context}: ${event}`]!(ctx, w);
+    }),
+  );
 }
 
-let w = new World("approve");
-
-const modes: Record<Scenario, ProviderMode> = { order: "approve", declined: "decline", timeout: "lose-answer", twice: "approve" };
-
-function marks(): Record<string, string> {
-  return {
-    client: "",
-    sales: w.sales.mark(),
-    payments: w.payments.mark(),
-    entry: w.entry.mark(),
-    provider: w.provider.mark(),
-  };
-}
-
-async function place(ctx: RunContext): Promise<void> {
-  await ctx.hop("c-client-sales", `POST /orders  ${seatList(SEATS)}`, { ms: HOP, tone: "write" });
-  const order = w.sales.place(ORDER, SEATS, w.now);
-  ctx.mark("sales", w.sales.mark(), "write");
-  await ctx.hop("c-client-sales", `202 Accepted, order ${ORDER} pending`, { back: true, ms: HOP, tone: "write" });
-  ctx.mark("client", `202, order ${ORDER} pending`, "write");
-  ctx.note(`Sales holds ${seatList(SEATS)} until ${clock(order.holdUntil)}`, "write");
-}
-
-async function charge(ctx: RunContext): Promise<"captured" | "declined" | "unknown"> {
-  const payment = w.payments.start(ORDER);
-  ctx.mark("payments", w.payments.mark(), "write");
-  await ctx.hop("c-pay-prov", `charge ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "write" });
+async function charge(ctx: RunContext, w: ChoreoWorld): Promise<void> {
+  if (!w.commit("payments", "started", "charge started", () => w.payments.start(ORDER))) return;
+  await ctx.hop("c-pay-prov", `charge ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "write", carry: `charge ${AMOUNT}` });
   const result = w.provider.charge(ORDER);
-  if (!w.provider.answers()) {
-    await ctx.hop("c-pay-prov", `no answer after ${CALL_TIMEOUT} s`, { back: true, ms: HOP * 2, tone: "fail" });
-    payment.status = "unknown";
-    ctx.mark("payments", w.payments.mark(), "fail");
-    ctx.note(`charge for ${ORDER} recorded as unknown`, "fail");
-    return "unknown";
+  markProvider(ctx, w);
+  if (!w.provider.answers) {
+    await ctx.hop("c-pay-prov", `no answer after ${CALL_TIMEOUT} s`, { back: true, ms: LOST, tone: "fail", carry: `no answer after ${CALL_TIMEOUT} s` });
+    w.commit("payments", "unknown", "no answer, unknown", () => w.payments.set(ORDER, "unknown"), { failed: true });
+    return;
   }
-  await ctx.hop("c-pay-prov", result, { back: true, ms: HOP, tone: result === "captured" ? "write" : "fail" });
-  payment.status = result;
-  ctx.mark("payments", w.payments.mark(), result === "captured" ? "write" : "fail");
-  ctx.mark("provider", w.provider.mark(), result === "captured" ? "write" : "fail");
-  return result;
-}
-
-async function placedEvents(ctx: RunContext): Promise<"captured" | "declined" | "unknown"> {
-  const [, result] = await Promise.all([
-    (async () => {
-      await ctx.hop("e-sales-entry", `order placed, ${seatList(SEATS)}`, { ms: HOP, tone: "event" });
-      w.entry.expect(ORDER, SEATS);
-      ctx.mark("entry", w.entry.mark(), "event");
-    })(),
-    (async () => {
-      await ctx.hop("e-sales-pay", `order placed, ${AMOUNT}`, { ms: HOP, tone: "event" });
-      return charge(ctx);
-    })(),
-  ]);
-  return result;
-}
-
-async function capturedAtEntry(ctx: RunContext, again = false): Promise<boolean> {
-  await ctx.hop("e-pay-entry", again ? "payment captured, delivered again" : "payment captured", { ms: HOP, tone: "event" });
-  const r = w.entry.issue(ORDER);
-  if (!r.issued) {
-    ctx.note(`Entry already issued tickets for ${ORDER}, ignored`, "read");
-    return false;
-  }
-  ctx.mark("entry", w.entry.mark(), "ok");
-  return true;
-}
-
-async function ticketsAtSales(ctx: RunContext): Promise<void> {
-  await ctx.hop("e-entry-sales", `tickets issued for ${ORDER}`, { ms: HOP, tone: "event" });
-  if (w.sales.confirm(ORDER)) {
-    ctx.mark("sales", w.sales.mark(), "ok");
-    ctx.note(`order ${ORDER} confirmed`, "ok");
+  await ctx.hop("c-pay-prov", result, { back: true, ms: HOP, tone: result === "captured" ? "write" : "fail", carry: result });
+  if (result === "captured") {
+    w.commit("payments", "captured", "payment captured", () => w.payments.set(ORDER, "captured"));
+    await publish(ctx, w, "payment captured");
   } else {
-    ctx.note(`order ${ORDER} is ${w.sales.status(ORDER)}, ignored`, "read");
+    w.commit("payments", "declined", "card declined", () => w.payments.set(ORDER, "declined"), { failed: true });
+    await publish(ctx, w, "payment declined");
   }
 }
 
-async function deadline(ctx: RunContext): Promise<string[]> {
+async function refund(ctx: RunContext, w: ChoreoWorld): Promise<void> {
+  await ctx.hop("c-pay-prov", `refund ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "read", carry: `refund ${AMOUNT}` });
+  if (!w.provider.refund(ORDER)) return;
+  markProvider(ctx, w);
+  await ctx.hop("c-pay-prov", "refunded", { back: true, ms: HOP, tone: "read", carry: "refunded" });
+  w.commit("payments", "refunded", "payment refunded", () => w.payments.set(ORDER, "refunded"), { undoes: "captured" });
+}
+
+async function place(ctx: RunContext, w: ChoreoWorld): Promise<void> {
+  await ctx.hop("c-client-sales", `buy ${wanted}`, { ms: HOP, tone: "write", carry: `buy ${wanted}` });
+  w.commit("sales", "placed", "order placed", () => w.sales.place(ORDER, SEATS, w.now));
+  ctx.mark("scheduler", `${ORDER} due ${clock(HOLD_SECONDS)}`, "event");
+  ctx.mark("client", `${ORDER} pending`, "write");
+  await publish(ctx, w, "order placed");
+}
+
+async function deadline(ctx: RunContext, w: ChoreoWorld): Promise<void> {
+  await ctx.wait(PAUSE);
   w.now = HOLD_SECONDS;
-  await ctx.hop("e-sched-sales", `${clock(w.now)}, hold deadline for ${ORDER}`, { ms: HOP, tone: "event" });
-  const status = w.sales.status(ORDER);
-  const released = w.sales.cancel(ORDER, "expired");
-  if (released.length === 0) {
-    ctx.note(`order ${ORDER} is ${status}, deadline ignored`, "read");
-    return [];
-  }
-  ctx.mark("sales", w.sales.mark(), "fail");
-  ctx.note(`order ${ORDER} expired, ${seatList(released)} released`, "fail");
-  return released;
+  ctx.mark("scheduler", "");
+  await publish(ctx, w, "deadline");
 }
 
-async function happy(ctx: RunContext, twice: boolean): Promise<void> {
-  await place(ctx);
-  const result = await placedEvents(ctx);
-  if (result !== "captured") return;
-  await capturedAtEntry(ctx);
-  if (twice) {
-    await ctx.wait(QUICK);
-    await capturedAtEntry(ctx, true);
-  }
-  await ticketsAtSales(ctx);
-  if (twice) return;
-  await ctx.wait(PAUSE);
-  await deadline(ctx);
-}
-
-async function declined(ctx: RunContext): Promise<void> {
-  await place(ctx);
-  const result = await placedEvents(ctx);
-  if (result !== "declined") return;
-  await ctx.hop("e-pay-sales", "payment declined", { ms: HOP, tone: "event" });
-  const released = w.sales.cancel(ORDER, "cancelled");
-  ctx.mark("sales", w.sales.mark(), "fail");
-  ctx.note(`order ${ORDER} cancelled, ${seatList(released)} released`, "fail");
-  if (w.entry.waiting.has(ORDER)) {
-    ctx.note(`Entry still waits for a payment for ${ORDER}`, "fail");
-    ctx.mark("entry", w.entry.mark(), "fail");
-  }
-}
-
-async function timeout(ctx: RunContext): Promise<void> {
-  await place(ctx);
-  const result = await placedEvents(ctx);
-  if (result !== "unknown") return;
-  await ctx.wait(PAUSE);
-  const released = await deadline(ctx);
-  if (released.length === 0) return;
-  await ctx.hop("e-sales-pay", "order expired", { ms: HOP, tone: "event" });
-  const payment = w.payments.records.get(ORDER)!;
-  payment.orderEnded = true;
-  ctx.note(`Payments notes ${ORDER} expired, charge ${payment.status}`, "read");
+async function lateCapture(ctx: RunContext, w: ChoreoWorld): Promise<void> {
   await ctx.wait(PAUSE);
   w.now = LATE_ANSWER;
-  await ctx.hop("e-prov-pay", `${clock(w.now)}, captured ${AMOUNT}, key ${ORDER}`, { ms: HOP * 2, tone: "event" });
-  payment.status = "captured";
-  ctx.mark("payments", w.payments.mark(), "event");
-  ctx.mark("provider", w.provider.mark(), "fail");
-  if (!payment.orderEnded) return;
-  await ctx.hop("c-pay-prov", `refund ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "write" });
-  const ok = w.provider.refund(ORDER);
-  await ctx.hop("c-pay-prov", ok ? "refunded" : "refund refused", { back: true, ms: HOP, tone: ok ? "ok" : "fail" });
-  if (ok) payment.status = "refunded";
-  ctx.mark("payments", w.payments.mark(), ok ? "ok" : "fail");
-  ctx.mark("provider", w.provider.mark(), ok ? "ok" : "fail");
-  ctx.note(`${ORDER} expired, so Payments refunds it`, "ok");
+  await ctx.hop("e-prov-pay", `captured ${AMOUNT}, key ${ORDER}`, { ms: LOST, tone: "event", carry: `captured ${AMOUNT}` });
+  w.commit("payments", "captured", "payment captured", () => w.payments.set(ORDER, "captured"));
+  if (w.payments.records.get(ORDER)?.orderEnded) await refund(ctx, w);
+  else await publish(ctx, w, "payment captured");
 }
 
-export const choreo: Flow = {
-  reset(scenario) {
-    w = new World(modes[scenario]);
+export const choreo: Flow<ChoreoWorld> = {
+  start: (scenario) => new ChoreoWorld(scenario),
+  async run(ctx, w, scenario) {
+    await place(ctx, w);
+    if (scenario === "order") await deadline(ctx, w);
+    if (scenario === "twice") {
+      await ctx.wait(PAUSE);
+      await publish(ctx, w, "payment captured");
+    }
+    if (scenario === "timeout") {
+      await deadline(ctx, w);
+      await lateCapture(ctx, w);
+    }
+    if (w.entry.waiting.has(ORDER)) ctx.mark("entry", "never told", "fail");
   },
-  async run(ctx, scenario) {
-    if (scenario === "order") await happy(ctx, false);
-    else if (scenario === "twice") await happy(ctx, true);
-    else if (scenario === "declined") await declined(ctx);
-    else await timeout(ctx);
-  },
-  marks,
 };

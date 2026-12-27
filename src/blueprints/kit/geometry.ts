@@ -1,8 +1,11 @@
-import type { Arrow, Box, PieceShape, RegionPlace, Variant } from "./types";
+import type { Arrow, Box, Piece, PieceShape, RegionPlace, Route, Side, Variant } from "./types.ts";
 
 export const CYL = 7;
 const CUT = 7;
 const GAP = 4;
+const CORNER = 9;
+const STUB = 16;
+export const PAD = 12;
 
 export interface Point {
   x: number;
@@ -74,7 +77,25 @@ export function regionLabel(p: RegionPlace): Point & { anchor: "start" | "middle
   return { x, y, anchor };
 }
 
-export function pieceText(b: Box, hasSub: boolean): { label: Point; sub: Point } {
+export function headHeight(shape: PieceShape, hasSub: boolean): number {
+  return (hasSub ? 46 : 33) + (shape === "store" ? CYL * 2 - 2 : 0);
+}
+
+export function isSheet(piece: Piece, b: Box): boolean {
+  return Boolean(piece.sheet) && b.h >= headHeight(piece.shape ?? "box", Boolean(piece.sub)) + 20;
+}
+
+export function sheetBox(shape: PieceShape, b: Box, hasSub: boolean): Box {
+  const top = headHeight(shape, hasSub);
+  const foot = shape === "store" ? CYL + 3 : 6;
+  return { x: b.x + PAD, y: b.y + top, w: Math.max(0, b.w - PAD * 2), h: Math.max(0, b.h - top - foot) };
+}
+
+export function pieceText(b: Box, hasSub: boolean, shape: PieceShape = "box", sheet = false): { label: Point; sub: Point } {
+  if (sheet) {
+    const top = b.y + (shape === "store" ? CYL * 2 - 2 : 0);
+    return { label: { x: b.x + PAD, y: top + 19 }, sub: { x: b.x + PAD, y: top + 33 } };
+  }
   const cy = b.y + b.h / 2;
   return {
     label: { x: b.x + 12, y: hasSub ? cy - 2 : cy + 4.5 },
@@ -82,8 +103,9 @@ export function pieceText(b: Box, hasSub: boolean): { label: Point; sub: Point }
   };
 }
 
-export function markAt(b: Box): Point {
-  return { x: b.x + b.w + 8, y: b.y + b.h / 2 + 3.5 };
+export function markAt(b: Box, shape: PieceShape = "box", sheet = false): Point & { anchor: "start" | "end" } {
+  if (sheet) return { x: b.x + b.w - PAD, y: b.y + (shape === "store" ? CYL * 2 - 2 : 0) + 19, anchor: "end" };
+  return { x: b.x + b.w + 8, y: b.y + b.h / 2 + 3.5, anchor: "start" };
 }
 
 function clip(b: Box, toward: Point): Point {
@@ -105,6 +127,90 @@ export interface ArrowGeometry {
   mid: Point;
   start: Point;
   end: Point;
+}
+
+const NORMAL: Readonly<Record<Side, Point>> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+};
+
+function port(b: Box, side: Side, at: number): Point {
+  if (side === "top") return { x: b.x + b.w * at, y: b.y - GAP };
+  if (side === "bottom") return { x: b.x + b.w * at, y: b.y + b.h + GAP };
+  if (side === "left") return { x: b.x - GAP, y: b.y + b.h * at };
+  return { x: b.x + b.w + GAP, y: b.y + b.h * at };
+}
+
+function corners(start: Point, end: Point, r: Route): Point[] {
+  const a = NORMAL[r.out];
+  const b = NORMAL[r.in];
+  const mid = r.mid ?? 0.5;
+  if (a.x !== 0 && b.x !== 0) {
+    if (a.x !== b.x) {
+      const x = lerp(start.x, end.x, mid);
+      return [{ x, y: start.y }, { x, y: end.y }];
+    }
+    const x = a.x > 0 ? Math.max(start.x, end.x) + STUB : Math.min(start.x, end.x) - STUB;
+    return [{ x, y: start.y }, { x, y: end.y }];
+  }
+  if (a.y !== 0 && b.y !== 0) {
+    if (a.y !== b.y) {
+      const y = lerp(start.y, end.y, mid);
+      return [{ x: start.x, y }, { x: end.x, y }];
+    }
+    const y = a.y > 0 ? Math.max(start.y, end.y) + STUB : Math.min(start.y, end.y) - STUB;
+    return [{ x: start.x, y }, { x: end.x, y }];
+  }
+  return a.x !== 0 ? [{ x: end.x, y: start.y }] : [{ x: start.x, y: end.y }];
+}
+
+function rounded(points: readonly Point[]): string {
+  const first = points[0]!;
+  let d = `M${n(first.x)} ${n(first.y)}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const p = points[i]!;
+    const before = points[i - 1]!;
+    const after = points[i + 1]!;
+    const la = Math.hypot(p.x - before.x, p.y - before.y);
+    const lb = Math.hypot(after.x - p.x, after.y - p.y);
+    const r = Math.min(CORNER, la / 2, lb / 2);
+    if (r < 0.5) {
+      d += `L${n(p.x)} ${n(p.y)}`;
+      continue;
+    }
+    d += `L${n(p.x + ((before.x - p.x) / la) * r)} ${n(p.y + ((before.y - p.y) / la) * r)}`;
+    d += `Q${n(p.x)} ${n(p.y)} ${n(p.x + ((after.x - p.x) / lb) * r)} ${n(p.y + ((after.y - p.y) / lb) * r)}`;
+  }
+  const last = points[points.length - 1]!;
+  return `${d}L${n(last.x)} ${n(last.y)}`;
+}
+
+export function routeGeometry(a: Box, b: Box, r: Route): ArrowGeometry {
+  const start = port(a, r.out, r.outAt ?? 0.5);
+  const end = port(b, r.in, r.inAt ?? 0.5);
+  const points = [start, ...corners(start, end, r), end];
+  let longest = 0;
+  let mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+  let from = start;
+  let to = end;
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1]!;
+    const q = points[i]!;
+    const length = Math.hypot(q.x - p.x, q.y - p.y);
+    if (length <= longest) continue;
+    longest = length;
+    mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    from = p;
+    to = q;
+  }
+  return { d: rounded(points), mid, start: from, end: to };
+}
+
+export function geometryOf(arrow: Arrow, variant: Variant, a: Box, b: Box): ArrowGeometry {
+  const route = variant.routes?.[arrow.id] ?? arrow.route;
+  return route ? routeGeometry(a, b, route) : arrowGeometry(a, b, arrow.bend);
 }
 
 export function arrowGeometry(a: Box, b: Box, bend = 0): ArrowGeometry {

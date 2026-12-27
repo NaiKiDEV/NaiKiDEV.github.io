@@ -1,9 +1,11 @@
 import { emitTrace, type Exchange } from "../../../pattern-kit/bus";
 import { demoSnapshot, requestEnded, requestStarted } from "./demo";
+import { causeFor, noteLatest } from "./tracing";
 import { dailyFor, datesBetween, datesFrom, isoDate, UNITS } from "./weather";
 
 interface Endpoint {
   readonly name: string;
+  readonly family: string;
   readonly latency: number;
   readonly dates: (params: URLSearchParams) => string[];
 }
@@ -16,11 +18,13 @@ interface Registry {
 const ENDPOINTS: Readonly<Record<string, Endpoint>> = {
   "api.open-meteo.com/v1/forecast": {
     name: "forecast",
+    family: "forecasts",
     latency: 520,
     dates: (params) => datesFrom(isoDate(new Date()), Number(params.get("forecast_days") ?? "7")),
   },
   "archive-api.open-meteo.com/v1/archive": {
     name: "archive",
+    family: "climate",
     latency: 260,
     dates: (params) => datesBetween(params.get("start_date") ?? "", params.get("end_date") ?? ""),
   },
@@ -84,17 +88,19 @@ async function handle(url: URL): Promise<Response> {
   const places = numbers(url.searchParams.get("latitude")).length;
   const sent: Exchange = { method: "GET", url: decodeURIComponent(url.href) };
   if (!endpoint) return new Response(null, { status: 404 });
+  const from = causeFor(endpoint.family);
   if (!demoSnapshot().online) {
-    emitTrace({ layer: "server", piece: "api", label: `${endpoint.name}: refused, offline`, tone: "error" });
+    emitTrace({ layer: "server", piece: "api", label: `${endpoint.name}: refused, offline`, tone: "error", from });
     throw new TypeError("Failed to fetch");
   }
-  emitTrace({ layer: "server", piece: "api", label: `GET ${endpoint.name}, ${plural(places, "place")}`, http: sent });
+  const asked = emitTrace({ layer: "server", piece: "api", label: `GET ${endpoint.name}, ${plural(places, "place")}`, http: sent, from });
   requestStarted();
   try {
     await sleep(endpoint.latency);
     const text = JSON.stringify(body(endpoint, url.searchParams));
     const http: Exchange = { ...sent, status: 200, responseType: JSON_TYPE, responseBody: text };
-    emitTrace({ layer: "server", piece: "api", label: `200, ${plural(places, "location")}`, tone: "return", http });
+    const answer = emitTrace({ layer: "server", piece: "api", label: `200, ${plural(places, "location")}`, tone: "return", http, from: asked.id });
+    noteLatest(endpoint.family, answer.id);
     return new Response(text, { status: 200, headers: { "Content-Type": JSON_TYPE } });
   } finally {
     requestEnded();

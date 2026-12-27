@@ -1,7 +1,7 @@
 import { BUFFER, STAGE, TEXTURE, mapped, rowPitch, staging, type Gpu } from "./gpu.ts";
 import { DEPTH_FORMAT, type Program } from "./program.ts";
-import { FLOATS_PER_VERTEX, UNIFORM_SIZE, VERTEX_LAYOUT, frameValues, packFrame, type FrameValues, type Groups, type Scene } from "./scene.ts";
-import { mirrorModule, rasterProbeModule, type Field, type MirrorPlan } from "./wgsl-shape.ts";
+import { UNIFORM_SIZE, VERTEX_LAYOUT, frameValues, packFrame, type FrameValues, type Groups, type Scene } from "./scene.ts";
+import { rasterProbeModule, type Field } from "./wgsl-shape.ts";
 
 export interface PassTimes {
   readonly compute: number | null;
@@ -32,49 +32,33 @@ export interface Raster {
   readonly hitCount: number;
 }
 
-export interface VertexRun {
-  readonly outputs: MirrorPlan["outputs"];
-  readonly ids: readonly number[];
-  value(vertex: number, output: number): Float32Array;
-}
-
 interface Tools {
   raster: { pipeline: GPURenderPipeline; plan: ReturnType<typeof rasterProbeModule> } | null | undefined;
   shade: GPURenderPipeline | null | undefined;
-  mirror: { pipeline: GPUComputePipeline; plan: MirrorPlan } | null | undefined;
 }
 
 const HIT_SLOTS = 16;
+const UNTOUCHED = -12345;
 const tools = new WeakMap<Program, Tools>();
-const layouts = new WeakMap<Scene, { raster: GPUBindGroupLayout; mirror: GPUBindGroupLayout }>();
+const layouts = new WeakMap<Scene, GPUBindGroupLayout>();
 
-function sceneLayouts(scene: Scene): { raster: GPUBindGroupLayout; mirror: GPUBindGroupLayout } {
+function rasterLayout(scene: Scene): GPUBindGroupLayout {
   let l = layouts.get(scene);
   if (!l) {
-    const device = scene.device;
-    l = {
-      raster: device.createBindGroupLayout({
-        entries: [
-          { binding: 0, visibility: STAGE.FRAGMENT, buffer: { type: "uniform", hasDynamicOffset: true } },
-          { binding: 1, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
-          { binding: 2, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
-          { binding: 3, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
-        ],
-      }),
-      mirror: device.createBindGroupLayout({
-        entries: [
-          { binding: 0, visibility: STAGE.COMPUTE, buffer: { type: "read-only-storage" } },
-          { binding: 1, visibility: STAGE.COMPUTE, buffer: { type: "read-only-storage" } },
-          { binding: 2, visibility: STAGE.COMPUTE, buffer: { type: "storage" } },
-        ],
-      }),
-    };
+    l = scene.device.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: STAGE.FRAGMENT, buffer: { type: "uniform", hasDynamicOffset: true } },
+        { binding: 1, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
+        { binding: 2, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
+        { binding: 3, visibility: STAGE.FRAGMENT, buffer: { type: "storage" } },
+      ],
+    });
     layouts.set(scene, l);
   }
   return l;
 }
 
-async function tryAsync<T>(device: GPUDevice, make: () => Promise<T>): Promise<T | null> {
+export async function tryAsync<T>(device: GPUDevice, make: () => Promise<T>): Promise<T | null> {
   device.pushErrorScope("validation");
   try {
     const out = await make();
@@ -86,7 +70,7 @@ async function tryAsync<T>(device: GPUDevice, make: () => Promise<T>): Promise<T
   }
 }
 
-async function compiles(module: GPUShaderModule): Promise<boolean> {
+export async function compiles(module: GPUShaderModule): Promise<boolean> {
   const info = await module.getCompilationInfo();
   return !info.messages.some((m) => m.type === "error");
 }
@@ -101,6 +85,7 @@ export function encodeFrame(
   timing: GPUQuerySet | null,
   base = 0,
   compute = true,
+  vertices = Infinity,
 ): void {
   const s = program.scene;
   if (compute && program.compute && s.compute) {
@@ -117,13 +102,13 @@ export function encodeFrame(
     depthStencilAttachment: { view: depth, depthLoadOp: "clear", depthStoreOp: "store", depthClearValue: 1, stencilLoadOp: "clear", stencilStoreOp: "store", stencilClearValue: 0 },
     ...(timing ? { timestampWrites: { querySet: timing, beginningOfPassWriteIndex: base + 2, endOfPassWriteIndex: base + 3 } } : {}),
   });
-  if (program.render && scene.mesh) {
+  if (program.render && scene.mesh && vertices > 0) {
     pass.setPipeline(program.render);
     pass.setBindGroup(0, groups.g0);
     pass.setBindGroup(1, groups.empty);
     pass.setBindGroup(2, groups.g2);
     pass.setVertexBuffer(0, scene.mesh.buffer);
-    pass.draw(scene.mesh.count, s.instances);
+    pass.draw(Math.min(vertices, scene.mesh.count), s.instances);
   }
   pass.end();
 }
@@ -179,6 +164,12 @@ export class Probe {
     const t = this.device.createTexture({ size: [this.width, this.height], format, usage });
     this.owned.push(t);
     return t;
+  }
+
+  bind(pass: GPURenderPassEncoder): void {
+    pass.setBindGroup(0, this.groups.g0);
+    pass.setBindGroup(1, this.groups.empty);
+    pass.setBindGroup(2, this.groups.g2);
   }
 
   destroy(): void {
@@ -249,7 +240,7 @@ export class Probe {
   private tools(): Tools {
     let t = tools.get(this.program);
     if (!t) {
-      t = { raster: undefined, shade: undefined, mirror: undefined };
+      t = { raster: undefined, shade: undefined };
       tools.set(this.program, t);
     }
     return t;
@@ -259,7 +250,7 @@ export class Probe {
     const t = this.tools();
     if (t.raster !== undefined) return t.raster;
     const { device, scene, program } = this;
-    const layout = device.createPipelineLayout({ bindGroupLayouts: [scene.g0Layout, scene.emptyLayout, scene.g2Layout, sceneLayouts(scene).raster] });
+    const layout = device.createPipelineLayout({ bindGroupLayouts: [scene.g0Layout, scene.emptyLayout, scene.g2Layout, rasterLayout(scene)] });
     for (const withVaryings of [true, false]) {
       const plan = rasterProbeModule(program.source.code, withVaryings);
       const module = device.createShaderModule({ code: plan.code });
@@ -302,7 +293,7 @@ export class Probe {
     const hits = this.buffer(16, BUFFER.STORAGE | BUFFER.COPY_SRC);
     const values = this.buffer(HIT_SLOTS * tool.plan.stride * 16, BUFFER.STORAGE | BUFFER.COPY_SRC);
     const g3 = device.createBindGroup({
-      layout: sceneLayouts(scene).raster,
+      layout: rasterLayout(scene),
       entries: [
         { binding: 0, resource: { buffer: drawBuf, size: 16 } },
         { binding: 1, resource: { buffer: counts } },
@@ -369,7 +360,7 @@ export class Probe {
     return t.shade;
   }
 
-  async shade(triangles: readonly number[]): Promise<Float32Array[] | null> {
+  async shade(triangles: readonly number[]): Promise<(Float32Array | null)[] | null> {
     if (!this.pick || !triangles.length || !this.program.render || !this.mesh) return null;
     const pipeline = await this.shadeTool();
     if (!pipeline) return null;
@@ -379,7 +370,7 @@ export class Probe {
     const out = staging(device, triangles.length * 256);
     const encoder = device.createCommandEncoder();
     triangles.forEach((tri, k) => {
-      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 0 } }] });
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target.createView(), loadOp: "clear", storeOp: "store", clearValue: { r: UNTOUCHED, g: UNTOUCHED, b: UNTOUCHED, a: UNTOUCHED } }] });
       pass.setPipeline(pipeline);
       pass.setBindGroup(0, this.groups.g0);
       pass.setBindGroup(1, this.groups.empty);
@@ -392,63 +383,10 @@ export class Probe {
     });
     device.queue.submit([encoder.finish()]);
     const data = new Float32Array(await mapped(out));
-    return triangles.map((_, k) => data.slice(k * 64, k * 64 + 4));
-  }
-
-  private async mirrorTool(): Promise<Tools["mirror"]> {
-    const t = this.tools();
-    if (t.mirror !== undefined) return t.mirror;
-    const { device, scene, program } = this;
-    const plan = mirrorModule(program.source.code, FLOATS_PER_VERTEX);
-    t.mirror = null;
-    if (!plan) return null;
-    const module = device.createShaderModule({ code: plan.code });
-    if (!(await compiles(module))) return null;
-    const layout = device.createPipelineLayout({ bindGroupLayouts: [scene.g0Layout, scene.emptyLayout, scene.g2Layout, sceneLayouts(scene).mirror] });
-    const pipeline = await tryAsync(device, () => device.createComputePipelineAsync({ layout, compute: { module, entryPoint: "mirror_main" } }));
-    t.mirror = pipeline ? { pipeline, plan } : null;
-    return t.mirror;
-  }
-
-  async vertices(ids: readonly number[]): Promise<VertexRun | null> {
-    if (!ids.length || !this.mesh) return null;
-    const tool = await this.mirrorTool();
-    if (!tool) return null;
-    const { device, scene } = this;
-    const slots = tool.plan.outputs.length;
-    const idBuf = this.buffer(ids.length * 4, BUFFER.STORAGE | BUFFER.COPY_DST);
-    device.queue.writeBuffer(idBuf, 0, new Uint32Array(ids));
-    const outBuf = this.buffer(ids.length * slots * 16, BUFFER.STORAGE | BUFFER.COPY_SRC);
-    const g3 = device.createBindGroup({
-      layout: sceneLayouts(scene).mirror,
-      entries: [
-        { binding: 0, resource: { buffer: this.mesh!.buffer } },
-        { binding: 1, resource: { buffer: idBuf, size: ids.length * 4 } },
-        { binding: 2, resource: { buffer: outBuf } },
-      ],
+    return triangles.map((_, k) => {
+      const v = data.slice(k * 64, k * 64 + 4);
+      return v.every((x) => x === UNTOUCHED) ? null : v;
     });
-    const encoder = device.createCommandEncoder();
-    const pass = encoder.beginComputePass();
-    pass.setPipeline(tool.pipeline);
-    pass.setBindGroup(0, this.groups.g0);
-    pass.setBindGroup(1, this.groups.empty);
-    pass.setBindGroup(2, this.groups.g2);
-    pass.setBindGroup(3, g3);
-    pass.dispatchWorkgroups(Math.ceil(ids.length / 64));
-    pass.end();
-    const out = staging(device, ids.length * slots * 16);
-    encoder.copyBufferToBuffer(outBuf, 0, out, 0, ids.length * slots * 16);
-    device.queue.submit([encoder.finish()]);
-    const data = new Float32Array(await mapped(out));
-    return {
-      outputs: tool.plan.outputs,
-      ids,
-      value(vertex, output) {
-        const at = ids.indexOf(vertex);
-        if (at < 0) return new Float32Array(4);
-        return data.slice((at * slots + output) * 4, (at * slots + output) * 4 + 4);
-      },
-    };
   }
 
   async readTexture(texture: GPUTexture, bytesPerPixel: number, rect: { x: number; y: number; width: number; height: number }): Promise<Uint8Array> {
@@ -461,13 +399,5 @@ export class Probe {
     const packed = new Uint8Array(rect.width * rect.height * bytesPerPixel);
     for (let y = 0; y < rect.height; y++) packed.set(raw.subarray(y * pitch, y * pitch + rect.width * bytesPerPixel), y * rect.width * bytesPerPixel);
     return packed;
-  }
-
-  async readBuffer(buffer: GPUBuffer, size: number, offset = 0): Promise<ArrayBuffer> {
-    const out = staging(this.device, size);
-    const encoder = this.device.createCommandEncoder();
-    encoder.copyBufferToBuffer(buffer, offset, out, 0, size);
-    this.device.queue.submit([encoder.finish()]);
-    return mapped(out);
   }
 }

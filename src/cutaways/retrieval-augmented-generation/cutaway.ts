@@ -22,7 +22,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "A RAG system runs two pipelines. The [[corpus|indexing pipeline]] runs when documents change. It splits each document into chunks, passages short enough to be retrieved on their own. An embedding model turns each chunk into a vector, a list of numbers that represents its meaning, and the vectors go into a vector index, a store that is searched by similarity. The [[query|query pipeline]] runs once per question. It embeds the question with the same model, searches the index for the closest chunks, selects the ones that fit, and builds the [[prompt|prompt]] the language model reads.",
         "The split keeps the expensive work off the request path. The corpus needs one embedding per chunk, computed once per change, while a question costs one embedding and a search. The cost is that the index is a copy of the documents, so an edited document is answered from its old text until it is indexed again.",
       ],
-      preset: { question: "doors", panel: "corpus" },
+      preset: { question: "doors", emphasis: "path" },
     },
     {
       id: "chunks",
@@ -58,7 +58,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "The selected chunks go into the [[prompt|prompt]] with the [[instructions|instructions]] and the [[question|question]]. Each chunk becomes a numbered [[sources|source]], usually with its document title, so the answer can cite the number and a reader can check each claim against the passage behind it. The instructions usually ask for an answer from the sources only, and for a plain statement when they don't contain one, because a model left to itself fills gaps from its training data without saying which parts came from where.",
         "Everything in the prompt counts against the model's context window, the amount of text it can read at once, and is paid for on every question, so the prompt has a [[budget|token budget]]. Chunks are added in rank order, and a chunk that doesn't fit is [[left-out|left out]]. More sources make it more likely that the answer is present but don't make the model use it. Liu et al. found that several models used information at the start and end of a long context better than information in the middle.",
       ],
-      preset: { question: "carer", emphasis: "prompt" },
+      preset: { question: "carer", budget: 300, emphasis: "prompt" },
     },
     {
       id: "missed-passages",
@@ -94,7 +94,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Retrieval can be measured apart from the answer, which matters because a wrong answer has two possible causes: the passage never reached the prompt, or the model misread it. The measurement needs a set of questions, each labelled with the passages that answer it. Labels are best kept as character spans in the source documents rather than chunk ids, so that the same labels still hold after the chunking changes.",
         "[[recall|Recall@k]] is the share of a question's relevant passages that the top k chunks contain, and its average over the set says how often the model receives what it needs. The [[first-relevant|rank of the first relevant chunk]] shows how far a miss fell below the cut-off, and its reciprocal averaged over the set, the mean reciprocal rank, rewards systems that rank the answer near the top. Answer quality is judged separately, for example by checking that each claim in the answer follows from the sources the model was given.",
       ],
-      preset: { question: "money-back", k: 3 },
+      preset: { question: "money-back", k: 3, emphasis: "path" },
     },
   ],
   related: [{ label: "RAG cheat sheet", href: "/sheets/retrieval-augmented-generation/" }],

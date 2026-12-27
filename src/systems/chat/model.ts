@@ -51,13 +51,15 @@ const QUEUE_WAIT = 3600;
 const HOT_USE = 0.9;
 const HOT_QUEUE = 8;
 
+export const SIZES = { db: DB_SIZE, broker: BROKER_SIZE, presence: PRESENCE_SIZE };
+
 export const POOLS: readonly PoolDef[] = [
-  { id: "db", piece: "store", size: DB_SIZE, pile: "side" },
-  { id: "broker", piece: "broker", size: BROKER_SIZE, pile: "side" },
+  { id: "db", piece: "store", size: DB_SIZE },
+  { id: "broker", piece: "broker", size: BROKER_SIZE },
   { id: "presence", piece: "presence", size: PRESENCE_SIZE },
-  { id: "app-a.push", piece: "app-a", size: PUSH_CALLS, lamps: true, pile: "side" },
-  { id: "app-b.push", piece: "app-b", size: PUSH_CALLS, lamps: true, pile: "side" },
-  { id: "pushers", piece: "queue", size: PUSH_WORKERS, pile: "top" },
+  { id: "app-a.push", piece: "app-a", size: PUSH_CALLS },
+  { id: "app-b.push", piece: "app-b", size: PUSH_CALLS },
+  { id: "pushers", piece: "queue", size: PUSH_WORKERS },
 ];
 
 const app = (s: Server): string => `app-${s}`;
@@ -139,7 +141,7 @@ function* enqueue(ctx: SimContext, s: Server): Moves {
 function* relay(setup: Setup, from: Server, to: Server, cost: number, paint: Paint, small: boolean): Generator<Step, boolean, void> {
   if (!setup.broker) {
     if (from === to) return true;
-    yield work(app(from), 0.01, MISSED);
+    yield move(app(from), app(to), 0.01, MISSED, small);
     return false;
   }
   yield move(app(from), "broker", HOP, paint, small);
@@ -209,6 +211,11 @@ function sources(setup: Setup, people: number): Source[] {
   ];
 }
 
+function counts(setup: Setup, people: number): Record<string, number> {
+  const sockets = people / setup.servers;
+  return { people, "sockets-a": sockets, "sockets-b": setup.servers === 2 ? sockets : 0 };
+}
+
 function layout(setup: Setup): Layout {
   const servers: Server[] = setup.servers === 2 ? ["a", "b"] : ["a"];
   const pieces = ["people", "offline", "store", "push", ...servers.map(app)];
@@ -218,6 +225,7 @@ function layout(setup: Setup): Layout {
     for (const s of servers) wires.push([app(s), target]);
   };
   each("store");
+  if (setup.servers === 2 && !setup.broker) wires.push(["app-a", "app-b"]);
   if (setup.broker) {
     pieces.push("broker");
     each("broker");
@@ -244,7 +252,7 @@ function server(s: Server): (snap: Snapshot, setup: Setup, people: number) => Re
     const calls = snap.pools[`${app(s)}.push`];
     if (!calls) return [];
     return [
-      { label: "push", text: `${Math.round(calls.use * calls.size)}/${calls.size}`, fill: calls.use, tone: busy(calls.use, calls.waiting) ? "hot" : PUSH },
+      { label: "push", text: `${Math.round(calls.use * calls.size)}/${calls.size}`, tone: busy(calls.use, calls.waiting) ? "hot" : PUSH },
       { label: "sockets", text: count(people / setup.servers) },
     ];
   };
@@ -277,6 +285,7 @@ export const model: Model<Setup> = {
   seed: 20_261_206,
   pools: POOLS,
   sources,
+  counts,
   layout,
   readings: {
     "app-a": server("a"),
@@ -291,7 +300,7 @@ export const model: Model<Setup> = {
     workers: (snap) => {
       const pool = snap.pools.pushers;
       if (!pool) return [];
-      return [{ label: "calls", text: `${Math.round(pool.use * pool.size)}/${pool.size}`, fill: pool.use, tone: PUSH }];
+      return [{ label: "calls", text: `${Math.round(pool.use * pool.size)}/${pool.size}`, tone: PUSH }];
     },
   },
 };

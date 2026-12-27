@@ -1,19 +1,6 @@
-import type { BlueprintRuntime, RunContext } from "../kit/types";
-import {
-  CHECKOUT,
-  HttpCache,
-  MANIFEST_PATH,
-  SEAT_PAGE,
-  Tab,
-  Tally,
-  World,
-  entryPath,
-  match,
-  nextMinor,
-  type Origin,
-  type PartId,
-  type VariantId,
-} from "./model";
+import type { BlueprintRuntime, RunContext, Tone } from "../kit/types";
+import { CHECKOUT, MANIFEST_PATH, SEAT_PAGE, Tab, World, entryPath, match, type Job, type Origin, type Outcome, type PartId, type VariantId } from "./model";
+import { view } from "./view";
 
 const TIMEOUT_MS = 1300;
 
@@ -33,22 +20,32 @@ function world(variant: string): World {
   return w;
 }
 
-function paint(r: Run): void {
-  for (const [piece, m] of Object.entries(r.w.marks())) r.ctx.mark(piece, m.text, m.tone);
+function begin(ctx: RunContext): Run {
+  const w = new World(ctx.variant as VariantId);
+  worlds.set(ctx.variant, w);
+  return { ctx, w };
 }
 
-const STATUS = { fetched: "200 OK", "not-modified": "304 Not Modified", missing: "404 Not Found", cached: "" } as const;
+function unseen(r: Run): Run {
+  const ctx: RunContext = { variant: r.ctx.variant, signal: r.ctx.signal, hop: async () => {}, mark() {}, wait: async () => {} };
+  return { ctx, w: r.w };
+}
 
-async function get(r: Run, arrow: string, origin: Origin, path: string, tally: Tally): Promise<string | null> {
+const STATUS: Readonly<Record<Outcome, string>> = { fetched: "200 OK", "not-modified": "304 Not Modified", missing: "404 Not Found", cached: "" };
+
+const short = (path: string): string => (path.length > 22 ? path.slice(path.lastIndexOf("/") + 1) : path);
+
+async function get(r: Run, arrow: string, origin: Origin, path: string): Promise<string | null> {
   const held = r.w.cache.lookup(path);
   if (held !== null) {
-    tally.add("cached");
+    r.w.outcomes.set(path, "cached");
     return held;
   }
-  await r.ctx.hop(arrow, `GET ${path}`, { ms: 300 });
+  await r.ctx.hop(arrow, `GET ${path}`, { ms: 320, tone: "read", carry: short(path) });
   const res = r.w.cache.request(origin, path);
-  tally.add(res.outcome);
-  await r.ctx.hop(arrow, STATUS[res.outcome], { back: true, ms: 300, tone: res.outcome === "missing" ? "fail" : undefined });
+  const tone: Tone = res.outcome === "missing" ? "fail" : "read";
+  await r.ctx.hop(arrow, STATUS[res.outcome], { back: true, ms: 320, tone, carry: STATUS[res.outcome].slice(0, 3) });
+  r.w.outcomes.set(path, res.outcome);
   return res.body;
 }
 
@@ -56,245 +53,239 @@ function versionIn(body: string): string {
   return body.split("@")[1] ?? body;
 }
 
-async function mountOne(r: Run, tab: Tab, part: PartId, tally: Tally): Promise<void> {
+function giveUp(r: Run, tab: Tab, part: PartId): void {
+  tab.loading.delete(part);
+  tab.mounted.set(part, "fallback");
+  r.ctx.mark(part, "", "fail");
+}
+
+async function start(r: Run, tab: Tab, part: PartId, version: string): Promise<void> {
+  const first = !tab.calls.get(part)?.bootstrap;
+  await r.ctx.hop(`c-shell-${part}`, first ? "bootstrap, then mount" : "mount", { ms: 280, tone: "read", carry: first ? "bootstrap, mount" : "mount" });
+  if (first) tab.count(part, "bootstrap");
+  tab.count(part, "mount");
+  tab.loading.delete(part);
+  tab.mounted.set(part, version);
+}
+
+async function mountOne(r: Run, tab: Tab, part: PartId): Promise<void> {
   const { ctx, w } = r;
   if (w.variant === "build") {
-    await ctx.hop(`c-shell-${part}`, "mount", { ms: 260 });
-    tab.mounted.set(part, tab.bundle?.[part] ?? "fallback");
-    paint(r);
+    await start(r, tab, part, tab.bundle![part]);
     return;
   }
   const version = tab.manifest?.[part];
   if (!version) throw new Error(`The tab has no manifest entry for ${part}`);
   const path = entryPath(w.variant, part, version);
+  tab.loading.add(part);
   if (w.variant === "client") {
-    const body = await get(r, "c-shell-cdn", w.cdn, path, tally);
-    if (body === null) {
-      tab.mounted.set(part, "fallback");
-      paint(r);
-      return;
-    }
-    await ctx.hop(`c-shell-${part}`, "mount", { ms: 260 });
-    tab.mounted.set(part, versionIn(body));
-    paint(r);
+    const body = await get(r, "c-shell-cdn", w.cdn, path);
+    if (body === null) giveUp(r, tab, part);
+    else await start(r, tab, part, versionIn(body));
     return;
   }
-  await ctx.hop(`c-shell-${part}`, "set the frame source", { ms: 260 });
-  const body = await get(r, `c-${part}-cdn`, w.cdn, path, tally);
+  await ctx.hop(`c-shell-${part}`, `add a frame for ${path}`, { ms: 280, tone: "read", carry: "add frame" });
+  const body = await get(r, `c-${part}-cdn`, w.cdn, path);
   if (body === null) {
     await ctx.wait(TIMEOUT_MS);
-    tab.mounted.set(part, "fallback");
-    paint(r);
+    giveUp(r, tab, part);
     return;
   }
-  await ctx.hop(`c-shell-${part}`, "ready", { back: true, ms: 260 });
+  await ctx.hop(`c-shell-${part}`, "ready", { back: true, ms: 280, tone: "read", carry: "ready" });
+  tab.loading.delete(part);
   tab.mounted.set(part, versionIn(body));
-  paint(r);
-}
-
-async function mountAll(r: Run, tab: Tab, parts: readonly PartId[], tally: Tally): Promise<void> {
-  await Promise.all(parts.map((p) => mountOne(r, tab, p, tally)));
 }
 
 async function fragment(r: Run, part: PartId, version: string): Promise<string | null> {
   const { ctx, w } = r;
-  await ctx.hop(`c-shell-${part}`, `fragment ${part}`, { ms: 280 });
-  const up = w.down !== part && w.services[part].has(version);
-  if (!up) {
+  await ctx.hop(`c-shell-${part}`, `GET the ${part} fragment`, { ms: 300, tone: "read", carry: `GET ${part}` });
+  if (w.down === part || !w.services[part].has(version)) {
     await ctx.wait(TIMEOUT_MS);
+    ctx.mark(part, "", "fail");
     return null;
   }
-  await ctx.hop(`c-shell-${part}`, "HTML", { back: true, ms: 280 });
+  await ctx.hop(`c-shell-${part}`, "HTML", { back: true, ms: 300, tone: "read", carry: `${part} HTML` });
   return version;
 }
 
-async function serverPage(r: Run, tab: Tab, tally: Tally): Promise<void> {
+async function serverPage(r: Run, tab: Tab): Promise<void> {
   const { ctx, w } = r;
-  await ctx.hop("c-browser-shell", `GET ${tab.path}`, { ms: 340 });
-  await ctx.hop("c-shell-manifest", "read", { ms: 240 });
-  const lookup = w.manifest.snapshot();
-  await ctx.hop("c-shell-manifest", "entries", { back: true, ms: 240 });
+  w.response = null;
+  await ctx.hop("c-browser-shell", `GET ${tab.path}`, { ms: 360, tone: "read", carry: tab.path });
   const parts = tab.route.parts;
-  const html = await Promise.all(parts.map((p) => fragment(r, p, lookup[p])));
-  parts.forEach((p, i) => tab.mounted.set(p, html[i] ?? "fallback"));
-  await ctx.hop("c-browser-shell", "HTML", { back: true, ms: 340 });
-  tally.add("fetched");
-  paint(r);
+  const response = { parts, html: new Map<PartId, string>(), sent: false };
+  w.response = response;
+  await ctx.hop("c-shell-manifest", "read", { ms: 280, tone: "read", carry: `${parts.length === 1 ? parts[0] : `${parts.length} parts`}?` });
+  const lookup = w.manifest.snapshot();
+  await ctx.hop("c-shell-manifest", "addresses", { back: true, ms: 280, tone: "read", carry: "addresses" });
   await Promise.all(
-    parts.map(async (p, i) => {
-      const version = html[i];
-      if (version) await get(r, "c-browser-cdn", w.cdn, entryPath("server", p, version), tally);
+    parts.map(async (p) => {
+      response.html.set(p, (await fragment(r, p, lookup[p])) ?? "fallback");
+    }),
+  );
+  await ctx.hop("c-browser-shell", "the whole page as HTML", { back: true, ms: 420, tone: "read", carry: "whole page" });
+  response.sent = true;
+  tab.ready = true;
+  for (const [p, version] of response.html) tab.mounted.set(p, version);
+  await Promise.all(
+    parts.map(async (p) => {
+      const version = response.html.get(p)!;
+      if (version !== "fallback") await get(r, "c-browser-cdn", w.cdn, entryPath("server", p, version));
     }),
   );
 }
 
-async function load(r: Run, prefix = ""): Promise<void> {
+async function load(r: Run): Promise<void> {
   const { w } = r;
   const tab = new Tab(SEAT_PAGE);
-  w.tab = tab;
-  w.lastLoad = "";
-  paint(r);
-  const tally = new Tally();
-  if (w.variant === "server") {
-    await serverPage(r, tab, tally);
+  w.tabs.push(tab);
+  w.outcomes.clear();
+  if (w.variant === "server") return serverPage(r, tab);
+  const index = await get(r, "c-browser-cdn", w.cdn, "/index.html");
+  if (index === null) throw new Error("The page itself is missing");
+  if (w.variant === "build") {
+    const app = await get(r, "c-browser-cdn", w.cdn, `/app.${index}.js`);
+    if (app === null) throw new Error("The bundle is missing");
+    tab.bundle = JSON.parse(app) as Record<PartId, string>;
+    tab.ready = true;
   } else {
-    const index = await get(r, "c-browser-cdn", w.cdn, "/index.html", tally);
-    if (index === null) throw new Error("The page itself is missing");
-    if (w.variant === "build") {
-      const app = await get(r, "c-browser-cdn", w.cdn, `/app.${index}.js`, tally);
-      if (app === null) throw new Error("The bundle is missing");
-      tab.bundle = JSON.parse(app) as Record<PartId, string>;
-    } else {
-      await get(r, "c-browser-cdn", w.cdn, index, tally);
-      const manifest = await get(r, "c-shell-manifest", w.manifest, MANIFEST_PATH, tally);
-      if (manifest === null) throw new Error("The manifest is missing");
-      tab.manifest = JSON.parse(manifest) as Record<PartId, string>;
-    }
-    await mountAll(r, tab, tab.route.parts, tally);
+    await get(r, "c-browser-cdn", w.cdn, index);
+    tab.ready = true;
+    const manifest = await get(r, "c-shell-manifest", w.manifest, MANIFEST_PATH);
+    if (manifest === null) throw new Error("The manifest is missing");
+    tab.manifest = JSON.parse(manifest) as Record<PartId, string>;
   }
-  w.lastLoad = prefix + tally.text();
-  paint(r);
+  await Promise.all(tab.route.parts.map((p) => mountOne(r, tab, p)));
 }
 
 async function loadPage(ctx: RunContext): Promise<void> {
-  await load({ ctx, w: world(ctx.variant) });
+  await load(begin(ctx));
+}
+
+async function again(ctx: RunContext): Promise<void> {
+  const r = begin(ctx);
+  await load(unseen(r));
+  r.w.tabs.pop();
+  await load(r);
 }
 
 async function checkout(ctx: RunContext): Promise<void> {
-  const r = { ctx, w: world(ctx.variant) };
+  const r = begin(ctx);
   const { w } = r;
-  if (!w.tab || w.tab.path !== SEAT_PAGE) await load(r);
-  await ctx.wait(500);
-  const tally = new Tally();
+  await load(unseen(r));
+  w.outcomes.clear();
+  await ctx.wait(300);
   if (w.variant === "server") {
+    w.tabs.pop();
     const tab = new Tab(CHECKOUT);
-    w.tab = tab;
-    paint(r);
-    await serverPage(r, tab, tally);
-  } else {
-    const tab = w.tab!;
-    const next = match(CHECKOUT);
-    const leaving = [...tab.mounted.keys()].filter((p) => !next.parts.includes(p));
-    await Promise.all(
-      leaving.map(async (p) => {
-        await ctx.hop(`c-shell-${p}`, "unmount", { ms: 260 });
-        tab.mounted.delete(p);
-        paint(r);
-      }),
-    );
-    tab.path = CHECKOUT;
-    paint(r);
-    await mountAll(
-      r,
-      tab,
-      next.parts.filter((p) => !tab.mounted.has(p)),
-      tally,
-    );
+    w.tabs.push(tab);
+    return serverPage(r, tab);
   }
-  w.lastLoad = tally.text() || "no requests";
-  paint(r);
+  const tab = w.tab!;
+  const next = match(CHECKOUT);
+  await Promise.all(
+    [...tab.mounted.keys()]
+      .filter((p) => !next.parts.includes(p))
+      .map(async (p) => {
+        const word = w.variant === "iframe" ? "remove frame" : "unmount";
+        await ctx.hop(`c-shell-${p}`, word, { ms: 300, tone: "read", carry: word });
+        tab.count(p, "unmount");
+        tab.mounted.delete(p);
+      }),
+  );
+  tab.path = CHECKOUT;
+  await Promise.all(next.parts.map((p) => mountOne(r, tab, p)));
 }
 
-async function release(r: Run): Promise<string> {
+function job(w: World, title: string, version: string, steps: readonly string[]): Job {
+  const created = { title, version, steps: steps.map((name) => ({ name, done: false })) };
+  w.job = created;
+  return created;
+}
+
+async function step(r: Run, j: Job, i: number, arrow: string, label: string, carry: string, apply: () => void, ms = 380): Promise<void> {
+  await r.ctx.hop(arrow, label, { ms, tone: "write", carry });
+  apply();
+  await r.ctx.hop(arrow, "done", { back: true, ms: 260, tone: "write", carry: "ok" });
+  j.steps[i]!.done = true;
+}
+
+async function deployBundle(r: Run, label: string, apply: () => void): Promise<void> {
+  await r.ctx.hop("c-shell-cdn", label, { ms: 420, tone: "write", carry: label });
+  apply();
+  await r.ctx.hop("c-shell-cdn", "stored", { back: true, ms: 280, tone: "write", carry: "ok" });
+}
+
+async function release(r: Run): Promise<void> {
   const { ctx, w } = r;
-  if (!w.tab || w.tab.path !== SEAT_PAGE) {
-    await load(r);
-    await ctx.wait(500);
-  }
-  const version = nextMinor(w.newest("seats"));
-  w.released.seats.push(version);
-  w.releasing = `seats ${version}`;
-  paint(r);
+  const version = w.release;
+  const name = `seats ${version}`;
+  w.fresh.add(`seats@${version}`);
   if (w.variant === "build") {
-    await ctx.hop("c-pipeline-registry", `publish seats ${version}`, { ms: 320 });
-    w.registry.publish("seats", version);
-    paint(r);
-    await ctx.hop("c-pipeline-registry", "published", { back: true, ms: 320 });
+    const j = job(w, "release", version, ["publish the package"]);
+    await step(r, j, 0, "c-pipeline-registry", `publish ${name}`, name, () => w.registry.publish("seats", version));
     await ctx.wait(400);
-    await ctx.hop("c-shell-registry", "install", { ms: 320 });
+    await ctx.hop("c-shell-registry", "install", { ms: 320, tone: "write", carry: `seats ${w.shell.ranges.seats}` });
     const bundle = w.shell.build(w.registry);
-    await ctx.hop("c-shell-registry", `seats ${bundle.parts.seats}`, { back: true, ms: 320 });
-    await ctx.hop("c-shell-cdn", "deploy the bundle", { ms: 360 });
-    w.shell.deploy(w.cdn, bundle);
-    paint(r);
-    await ctx.hop("c-shell-cdn", "stored", { back: true, ms: 360 });
-    return version;
+    await ctx.hop("c-shell-registry", `seats ${bundle.parts.seats}`, { back: true, ms: 320, tone: "write", carry: `seats ${bundle.parts.seats}` });
+    w.shell.installed = bundle;
+    await ctx.wait(300);
+    await deployBundle(r, "deploy the bundle", () => w.shell.deploy(w.cdn, bundle));
+    return;
   }
-  if (w.variant === "server") {
-    await ctx.hop("c-pipeline-seats", `deploy service ${version}`, { ms: 340 });
-    w.services.seats.add(version);
-    await ctx.hop("c-pipeline-seats", "running", { back: true, ms: 340 });
-  }
-  await ctx.hop("c-pipeline-cdn", `upload seats ${version}`, { ms: 340 });
-  w.upload("seats", version);
-  paint(r);
-  await ctx.hop("c-pipeline-cdn", "stored", { back: true, ms: 340 });
-  await ctx.hop("c-pipeline-manifest", `seats to ${version}`, { ms: 320 });
-  w.manifest.point("seats", version);
-  paint(r);
-  await ctx.hop("c-pipeline-manifest", "updated", { back: true, ms: 320 });
-  return version;
+  const service = w.variant === "server";
+  const j = job(w, "release", version, [...(service ? ["start the service"] : []), "upload the files", "change the manifest"]);
+  let at = 0;
+  if (service) await step(r, j, at++, "c-pipeline-seats", `start service ${version}`, name, () => w.services.seats.add(version));
+  await step(r, j, at++, "c-pipeline-cdn", `upload ${entryPath(w.variant, "seats", version)}`, name, () => w.upload("seats", version));
+  await step(r, j, at, "c-pipeline-manifest", `seats is now ${version}`, name, () => w.manifest.point("seats", version));
 }
 
 async function releaseSeats(ctx: RunContext): Promise<void> {
-  await release({ ctx, w: world(ctx.variant) });
+  const r = begin(ctx);
+  await load(unseen(r));
+  r.w.outcomes.clear();
+  await ctx.wait(200);
+  await release(r);
+  await ctx.wait(600);
+  await load(r);
 }
 
 async function rollback(ctx: RunContext): Promise<void> {
-  const r = { ctx, w: world(ctx.variant) };
+  const r = begin(ctx);
   const { w } = r;
+  const quiet = unseen(r);
+  await load(quiet);
+  w.tabs.pop();
+  await release(quiet);
+  await load(quiet);
+  w.outcomes.clear();
+  w.fresh.clear();
+  await ctx.wait(200);
   if (w.variant === "build") {
-    if (w.shell.live < 1) {
-      await release(r);
-      await ctx.wait(500);
-    }
     const previous = w.shell.bundles[w.shell.live - 1]!;
-    w.releasing = `back to seats ${previous.parts.seats}`;
-    paint(r);
-    await ctx.hop("c-shell-cdn", "redeploy the previous bundle", { ms: 360 });
-    w.shell.deploy(w.cdn, previous);
-    paint(r);
-    await ctx.hop("c-shell-cdn", "stored", { back: true, ms: 360 });
+    w.fresh.add(`seats@${previous.parts.seats}`);
+    w.job = null;
+    w.shell.installed = previous;
+    await deployBundle(r, "deploy the old bundle", () => w.shell.deploy(w.cdn, previous));
   } else {
-    if (w.manifest.history.seats.length === 0) {
-      await release(r);
-      await ctx.wait(500);
-    }
     const target = w.manifest.history.seats.at(-1)!;
-    w.releasing = `back to seats ${target}`;
-    paint(r);
-    await ctx.hop("c-pipeline-manifest", `seats to ${target}`, { ms: 320 });
-    w.manifest.rollback("seats");
-    paint(r);
-    await ctx.hop("c-pipeline-manifest", "updated", { back: true, ms: 320 });
+    w.fresh.add(`seats@${target}`);
+    const j = job(w, "roll back to", target, ["change the manifest"]);
+    await step(r, j, 0, "c-pipeline-manifest", `seats back to ${target}`, `seats ${target}`, () => w.manifest.rollback("seats"));
   }
-  await ctx.wait(500);
+  await ctx.wait(600);
   await load(r);
 }
 
 async function fail(ctx: RunContext): Promise<void> {
-  const r = { ctx, w: world(ctx.variant) };
-  const { w } = r;
-  const files = w.variant === "client" || w.variant === "iframe";
-  if (files) {
-    w.cache = new HttpCache();
-    w.cdn.blocked = "/seats/";
-  }
-  if (w.variant === "server") w.down = "seats";
-  try {
-    await load(r, files ? "new visitor: " : "");
-  } finally {
-    w.cdn.blocked = null;
-    w.down = null;
-  }
-  if (w.variant === "build") ctx.mark("seats", "bundled", "ok");
+  const r = begin(ctx);
+  if (r.w.variant === "server") r.w.down = "seats";
+  else r.w.cdn.blocked = "/seats/";
+  await load(r);
 }
 
 export const runtime: BlueprintRuntime = {
-  scenarios: { load: loadPage, checkout, release: releaseSeats, rollback, fail },
-  marks: (variant) => {
-    const out: Record<string, string> = {};
-    for (const [piece, m] of Object.entries(world(variant).marks())) out[piece] = m.text;
-    return out;
-  },
+  scenarios: { load: loadPage, again, checkout, release: releaseSeats, rollback, fail },
+  view: (variant) => view(world(variant)),
 };

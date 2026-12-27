@@ -1,6 +1,6 @@
-import { contrast, ratio } from "../kit/color";
-import type { Overrides, Resolved } from "../kit/resolve";
-import type { Mode } from "../kit/tokens";
+import { contrast, ratio } from "../kit/color.ts";
+import type { Overrides, Resolved } from "../kit/resolve.ts";
+import type { Mode } from "../kit/tokens.ts";
 
 export type Hue = "red" | "teal" | "indigo" | "gold";
 

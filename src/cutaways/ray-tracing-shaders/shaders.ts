@@ -305,7 +305,7 @@ fn test_triangle(tri: Triangle, ray: Ray) {
   let v = dot(ray.direction, q) / det;
   let t = dot(e2, q) / det;
   let inside = det != 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0;
-@@  probe_event(4u, candidate.instance, candidate.primitive, u32(inside && t >= ray.t_min && t < committed.t), vec4f(t, 0.0, 0.0, 0.0));
+@@  probe_event(4u, candidate.instance, candidate.primitive, u32(inside && t >= ray.t_min && t < committed.t), vec4f(t, u, v, 0.0));
   if (!inside || t < ray.t_min || t >= committed.t) {
     return;
   }
@@ -418,7 +418,9 @@ fn trace_ray(flags: u32, mask: u32, ray_contribution: u32, geometry_multiplier: 
 @@    probe_event(5u, MISS_SHADERS[miss_index], 0xffffffffu, miss_index, vec4f(0.0));
     call_miss(MISS_SHADERS[miss_index], payload, ray);
   }
-@@  probe_event(7u, u32(has_hit), committed.instance, committed.primitive, vec4f(committed.t, f32(hit_group_index(committed.instance, ray_contribution, geometry_multiplier)), 0.0, 0.0));
+@P  probe_event(9u, u32((*payload).missed), 0u, 0u, vec4f((*payload).color, (*payload).t));
+@P  probe_event(10u, 0u, 0u, 0u, vec4f((*payload).normal, (*payload).reflectance));
+@@  probe_event(7u, u32(has_hit), committed.instance, committed.primitive, vec4f(committed.t, f32(hit_group_index(committed.instance, ray_contribution, geometry_multiplier)), committed.barycentrics));
 }
 
 @compute @workgroup_size(8, 8)
@@ -475,15 +477,66 @@ fn probe_main() {
 }
 `;
 
-const MARK = "@@";
+const SURVEY_ENTRY = `
+struct ProbeCount {
+  work: u32,
+  reach: f32,
+}
 
-export const TRAVERSAL = TRAVERSAL_TEMPLATE.split("\n")
-  .filter((l) => !l.startsWith(MARK))
-  .join("\n");
+@group(3) @binding(0) var<storage, read_write> probe_counts: array<ProbeCount>;
 
-export const TRAVERSAL_PROBE =
-  TRAVERSAL_TEMPLATE.split("\n")
-    .map((l) => (l.startsWith(MARK) ? l.slice(MARK.length) : l))
-    .join("\n") + PROBE_ENTRY;
+var<private> probe_boxes: u32;
+var<private> probe_tests: u32;
+var<private> probe_calls: u32;
+var<private> probe_reach: f32;
+var<private> probe_traced: bool;
 
-export const FILE_IDS = { raygen: "raygen", hit: "hit", miss: "miss", traversal: "traversal" } as const;
+fn probe_event(kind: u32, a: u32, b: u32, c: u32, v: vec4f) {
+  if (kind == 3u) {
+    probe_boxes++;
+  } else if (kind == 4u) {
+    probe_tests++;
+  } else if (kind == 5u) {
+    probe_calls++;
+  } else if (kind == 7u && !probe_traced) {
+    probe_traced = true;
+    probe_reach = select(-1.0, v.x, a == 1u);
+  }
+}
+
+@compute @workgroup_size(8, 8)
+fn probe_main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(render_target);
+  if (id.x >= size.x || id.y >= size.y) {
+    return;
+  }
+  ray_gen(id.xy, size);
+  probe_counts[id.y * size.x + id.x] = ProbeCount(probe_boxes | (probe_tests << 11u) | (probe_calls << 22u), probe_reach);
+}
+`;
+
+const EVENTS = "@@";
+const PAYLOADS = "@P";
+
+function keep(...marks: string[]): string {
+  return TRAVERSAL_TEMPLATE.split("\n")
+    .flatMap((line) => (/^@[@P]/.test(line) ? (marks.includes(line.slice(0, 2)) ? [line.slice(2)] : []) : [line]))
+    .join("\n");
+}
+
+export const TRAVERSAL = keep();
+
+export function probeTraversal(payloads: boolean): string {
+  return keep(EVENTS, ...(payloads ? [PAYLOADS] : [])) + PROBE_ENTRY;
+}
+
+export function surveyTraversal(): string {
+  return keep(EVENTS) + SURVEY_ENTRY;
+}
+
+export const FILES = [
+  { id: "raygen", label: "raygen.wgsl", code: RAYGEN },
+  { id: "hit", label: "hit.wgsl", code: HIT },
+  { id: "miss", label: "miss.wgsl", code: MISS },
+  { id: "traversal", label: "traversal.wgsl", code: TRAVERSAL, locked: true },
+];

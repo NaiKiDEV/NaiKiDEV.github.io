@@ -1,4 +1,4 @@
-import { varName } from "../kit/resolve";
+import { varName } from "../kit/resolve.ts";
 
 export type SizeId = "small" | "medium" | "large";
 
@@ -115,18 +115,27 @@ export const API: readonly ApiRow[] = [
   { name: "state", part: "api-state", values: "default, hover, focus, active", fallback: "default", kit: "Choice", library: "From the browser" },
 ];
 
+export const LAYER_NAMES = [
+  { id: "primitive", label: "Primitive" },
+  { id: "styled", label: "Styled component" },
+  { id: "pattern", label: "Pattern" },
+] as const;
+
 export const LAYERS = [
   {
+    layers: ["styled"],
     publishes: "Styled components",
     applications: "Use the system's look through one API.",
     cost: "A different look can't reuse the behaviour, because it lives inside the styled components.",
   },
   {
+    layers: ["primitive", "styled"],
     publishes: "Primitives and styled components",
     applications: "Build a different look on the same keyboard and focus behaviour.",
     cost: "Two APIs to design, document and version.",
   },
   {
+    layers: ["primitive", "styled", "pattern"],
     publishes: "Primitives, styled components and patterns",
     applications: "Reuse whole flows, such as choosing tickets and paying.",
     cost: "Patterns follow product decisions, so the library changes and releases more often.",

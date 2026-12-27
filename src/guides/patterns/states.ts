@@ -1,5 +1,5 @@
-import { choiceValues, onChoice } from "../kit/client";
-import { SCENARIOS, STATE_NAMES, body, load, type Indicator, type Loaded } from "./orders";
+import { choiceValues, onChoice } from "../kit/client.ts";
+import { SCENARIOS, STATE_NAMES, body, load, type Indicator, type Loaded } from "./orders.ts";
 
 const root = document.querySelector<HTMLElement>('[data-specimen="states"]');
 

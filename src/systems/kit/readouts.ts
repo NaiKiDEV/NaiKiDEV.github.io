@@ -1,4 +1,5 @@
 import { formatSeconds, formatShare } from "./format";
+import { createSim } from "./sim";
 import type { Reading, Snapshot, SystemDef } from "./types";
 
 const FAILING = 0.005;
@@ -6,7 +7,6 @@ const FAILING = 0.005;
 interface Row {
   el: HTMLElement;
   key: HTMLElement;
-  meter: HTMLElement;
   value: HTMLElement;
   last: string;
 }
@@ -14,6 +14,7 @@ interface Row {
 export interface Readouts<Setup> {
   setSetup(setup: Setup, people: number): void;
   update(snap: Snapshot): Set<string>;
+  describe(present: ReadonlySet<string>): string;
 }
 
 function makeRow(host: HTMLElement): Row {
@@ -21,13 +22,11 @@ function makeRow(host: HTMLElement): Row {
   el.className = "sys-read";
   const key = document.createElement("span");
   key.className = "sys-read-k";
-  const meter = document.createElement("span");
-  meter.className = "sys-meter";
   const value = document.createElement("span");
   value.className = "sys-read-v";
-  el.append(key, meter, value);
+  el.append(key, value);
   host.append(el);
-  return { el, key, meter, value, last: "" };
+  return { el, key, value, last: "" };
 }
 
 function setText(el: HTMLElement, text: string): void {
@@ -35,23 +34,35 @@ function setText(el: HTMLElement, text: string): void {
 }
 
 function paintRow(row: Row, reading: Reading): void {
-  const signature = `${reading.label ?? ""}|${reading.text}|${reading.tone ?? ""}|${reading.fill?.toFixed(2) ?? ""}`;
+  const signature = `${reading.label ?? ""}|${reading.text}|${reading.tone ?? ""}`;
   if (signature === row.last) return;
   row.last = signature;
   setText(row.key, reading.label ?? "");
   setText(row.value, reading.text);
   row.el.dataset.tone = reading.tone ?? "";
-  row.meter.hidden = reading.fill === undefined;
-  if (reading.fill !== undefined) row.meter.style.setProperty("--fill", Math.min(Math.max(reading.fill, 0), 1).toFixed(3));
 }
 
 export function createReadouts<Setup>(root: HTMLElement, def: SystemDef<Setup>, tags: ReadonlyMap<string, HTMLElement>): Readouts<Setup> {
   const rows = new Map<string, Row[]>();
+  const said = new Map<string, string>();
   let setup: Setup | null = null;
   let people = 0;
 
   const cells = new Map<string, HTMLElement>();
   root.querySelectorAll<HTMLElement>("[data-cell]").forEach((el) => cells.set(el.dataset.cell ?? "", el));
+  const blank = createSim(def.model.seed, def.model.pools).snapshot();
+
+  function rowsFor(id: string, snap: Snapshot): { readings: readonly Reading[]; list: Row[] } | null {
+    const read = def.model.readings[id];
+    const host = tags.get(id)?.querySelector<HTMLElement>("[data-reads]");
+    if (!read || !host || setup === null) return null;
+    const readings = read(snap, setup, people);
+    const list = rows.get(id) ?? [];
+    while (list.length < readings.length) list.push(makeRow(host));
+    rows.set(id, list);
+    list.forEach((row, i) => (row.el.hidden = readings[i] === undefined));
+    return { readings, list };
+  }
 
   function ledger(snap: Snapshot): void {
     for (const row of def.ledger) {
@@ -76,28 +87,30 @@ export function createReadouts<Setup>(root: HTMLElement, def: SystemDef<Setup>, 
     setSetup(next, count) {
       setup = next;
       people = count;
+      for (const id of tags.keys()) {
+        const found = rowsFor(id, blank);
+        found?.readings.forEach((reading, i) => {
+          const row = found.list[i];
+          if (row.last === "") paintRow(row, reading);
+        });
+      }
     },
     update(snap) {
       const hot = new Set<string>();
       ledger(snap);
-      if (setup === null) return hot;
-      for (const [id, el] of tags) {
-        const read = def.model.readings[id];
-        if (!read) continue;
-        const readings = read(snap, setup, people);
-        const host = el.querySelector<HTMLElement>("[data-reads]");
-        if (!host) continue;
-        const list = rows.get(id) ?? [];
-        while (list.length < readings.length) list.push(makeRow(host));
-        rows.set(id, list);
-        list.forEach((row, i) => {
-          const reading = readings[i];
-          row.el.hidden = reading === undefined;
-          if (reading) paintRow(row, reading);
-        });
+      for (const id of tags.keys()) {
+        const found = rowsFor(id, snap);
+        if (!found) continue;
+        const { readings, list } = found;
+        readings.forEach((reading, i) => paintRow(list[i], reading));
+        said.set(id, readings.map((r) => `${r.label ?? ""} ${r.text}`.trim()).join(", "));
         if (readings.some((r) => r.tone === "hot")) hot.add(id);
       }
       return hot;
+    },
+    describe(present) {
+      const parts = def.drawing.pieces.filter((p) => present.has(p.id));
+      return parts.map((p) => (said.has(p.id) ? `${p.name}: ${said.get(p.id)}` : p.name)).join(". ");
     },
   };
 }

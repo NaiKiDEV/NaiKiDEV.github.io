@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
-import { formatSeconds } from "./Timeline.tsx";
+import { useHead, type Head } from "./head.ts";
+import { seconds } from "./scale.ts";
 import "./tape.css";
 
-export interface TransportProps {
-  readonly t: number;
+export interface TransportTape {
+  readonly head: Head;
   readonly end: number;
   readonly playing: boolean;
-  readonly onToggle: () => void;
-  readonly children?: ReactNode;
+  toggle(): void;
 }
 
-function Icon({ kind }: { kind: "play" | "pause" | "replay" }) {
+const LABELS = { play: "Play", pause: "Pause", replay: "Replay" } as const;
+
+function Icon({ kind }: { kind: keyof typeof LABELS }) {
   return (
     <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
       {kind === "play" && <path d="M4 2.5v11l9-5.5z" fill="currentColor" />}
@@ -29,17 +31,27 @@ function Icon({ kind }: { kind: "play" | "pause" | "replay" }) {
   );
 }
 
-export function Transport({ t, end, playing, onToggle, children }: TransportProps) {
-  const done = !playing && t >= end;
+export function PlayButton({ tape }: { tape: TransportTape }) {
+  const { head, end, playing, toggle } = tape;
+  const done = useHead(head, (t) => t >= end);
   const kind = playing ? "pause" : done ? "replay" : "play";
-  const label = playing ? "Pause" : done ? "Replay" : "Play";
+  return (
+    <button type="button" className="tape-play" onClick={toggle} aria-label={LABELS[kind]} title={LABELS[kind]}>
+      <Icon kind={kind} />
+    </button>
+  );
+}
 
+export function TimeText({ head }: { head: Head }) {
+  const text = useHead(head, seconds);
+  return <span className="tape-time">{text}</span>;
+}
+
+export function Transport({ tape, children }: { tape: TransportTape; children?: ReactNode }) {
   return (
     <div className="tape-transport">
-      <button type="button" className="tape-play" onClick={onToggle} aria-label={label} title={label}>
-        <Icon kind={kind} />
-      </button>
-      <span className="tape-time">{formatSeconds(t)}</span>
+      <PlayButton tape={tape} />
+      <TimeText head={tape.head} />
       {children}
     </div>
   );

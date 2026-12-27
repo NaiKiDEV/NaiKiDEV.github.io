@@ -1,4 +1,4 @@
-import { valueAt, type Frame, type Recording } from "../kit/tape/index.ts";
+import type { Recording } from "../kit/tape/recorder.ts";
 import { ROOT, type Program } from "./program.ts";
 import { keys, type Cause, type Ended } from "./scenario.ts";
 
@@ -17,11 +17,12 @@ export interface Shape {
 
 export interface NodeView extends Placed {
   readonly born: boolean;
+  readonly bornAt: number | null;
   readonly live: boolean;
   readonly cause: Cause | null;
+  readonly endedAt: number | null;
   readonly hop: number;
-  readonly remaining: number | null;
-  readonly fraction: number;
+  readonly deadline: number | null;
   readonly timer: boolean;
   readonly edge: boolean;
   readonly dropped: boolean;
@@ -51,41 +52,54 @@ export function shape(program: Program): Shape {
   return { nodes: placed, slots: Math.max(1, leaves), depth: deepest };
 }
 
-export function view(tree: Shape, frame: Frame, recording: Recording): NodeView[] {
-  const skew = valueAt<number>(frame, keys.skew) ?? 0;
-  const out = new Map<string, NodeView>();
+export function skewAt(recording: Recording, t: number): number {
+  let skew = 0;
+  for (const change of recording.changes) if (change.key === keys.skew && change.at <= t) skew = change.value as number;
+  return skew;
+}
+
+export function viewAt(tree: Shape, recording: Recording, count: number): NodeView[] {
+  const values = new Map<string, unknown>();
+  for (const change of recording.changes.slice(0, count)) values.set(change.key, change.value);
   const tags = new Map(recording.spans.map((span) => [span.lane, span.tags] as const));
+  const out = new Map<string, NodeView>();
 
   for (const node of tree.nodes) {
     const isRoot = node.id === ROOT;
-    const reading = valueAt<number>(frame, keys.born(node.id));
+    const reading = values.get(keys.born(node.id)) as number | undefined;
     const born = isRoot || reading !== undefined;
-    const ended = valueAt<Ended>(frame, keys.ended(node.id)) ?? null;
-    const deadline = valueAt<number | undefined>(frame, keys.deadline(node.id));
-    const live = born && ended === null;
+    const ended = (values.get(keys.ended(node.id)) as Ended | undefined) ?? null;
     const parent = node.parent === null ? undefined : out.get(node.parent);
-    const parentEnded = parent ? valueAt<Ended>(frame, keys.ended(parent.id)) : undefined;
-    const chained = ended !== null && ended.cause !== "done" && parentEnded?.at === ended.at;
-    const remaining = live && deadline !== undefined ? deadline - (frame.t + skew) : null;
-    const total = deadline !== undefined && reading !== undefined ? deadline - reading : 0;
+    const chained = ended !== null && ended.cause !== "done" && parent?.endedAt === ended.at;
 
     out.set(node.id, {
       ...node,
       born,
-      live,
+      bornAt: reading ?? null,
+      live: born && ended === null,
       cause: ended?.cause ?? null,
+      endedAt: ended?.at ?? null,
       hop: chained && parent ? parent.hop + 1 : 0,
-      remaining,
-      fraction: remaining === null || total <= 0 ? 0 : Math.max(0, Math.min(1, remaining / total)),
-      timer: Boolean(valueAt<boolean>(frame, keys.timer(node.id))),
-      edge: Boolean(valueAt<boolean>(frame, keys.edge(node.id))),
-      dropped: Boolean(valueAt<boolean>(frame, keys.dropped(node.id))),
-      listeners: tree.nodes.filter((other) => other.parent === node.id && valueAt<boolean>(frame, keys.edge(other.id))).length,
+      deadline: (values.get(keys.deadline(node.id)) as number | undefined) ?? null,
+      timer: Boolean(values.get(keys.timer(node.id))),
+      edge: Boolean(values.get(keys.edge(node.id))),
+      dropped: Boolean(values.get(keys.dropped(node.id))),
+      listeners: tree.nodes.filter((other) => other.parent === node.id && values.get(keys.edge(other.id))).length,
       tags: tags.get(node.id) ?? [],
     });
   }
 
   return [...out.values()];
+}
+
+export function deadlineOwner(nodes: readonly NodeView[], node: NodeView): string | null {
+  if (node.deadline === null) return null;
+  let owner = node;
+  for (;;) {
+    const parent = nodes.find((other) => other.id === owner.parent);
+    if (!parent || parent.deadline !== node.deadline) return owner.id;
+    owner = parent;
+  }
 }
 
 const SECOND = 1000;

@@ -1,0 +1,153 @@
+.shd-pipe {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.8rem;
+  height: 100%;
+}
+
+.shd-strip {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: 0 0.55rem;
+}
+
+.shd-cell {
+  display: grid;
+  min-width: 0;
+}
+
+.shd-cell-pick {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+  text-align: left;
+  cursor: pointer;
+  transition: color 160ms ease;
+}
+
+.shd-cell-pick:hover {
+  color: var(--text);
+}
+
+.shd-cell-pick[aria-pressed="true"] {
+  color: var(--cw);
+}
+
+.shd-thumb {
+  display: block;
+  aspect-ratio: 1.62;
+}
+
+.shd-cell-name {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.shd-set {
+  height: 1.15rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.6875rem;
+  line-height: 1.1rem;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.shd-set.is-toggle {
+  color: var(--text-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.shd-set.is-toggle:hover:not(:disabled) {
+  color: var(--cw);
+  text-decoration-color: var(--cw);
+}
+
+.shd-set.is-toggle:disabled {
+  text-decoration: none;
+  cursor: default;
+}
+
+.shd-pipe-set {
+  display: none;
+}
+
+.shd-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 1.4rem;
+  min-height: 0;
+}
+
+.shd-detail-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shd-foot {
+  height: 1.1rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container shd (width < 40rem) {
+  .shd-pipe {
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 0.35rem;
+  }
+
+  .shd-strip {
+    gap: 0 0.25rem;
+  }
+
+  .shd-strip .shd-set,
+  .shd-cell-name {
+    display: none;
+  }
+
+  .shd-pipe-set {
+    display: grid;
+    height: 1.3rem;
+  }
+
+  .shd-pipe-set > .shd-set {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+
+  .shd-pipe-set > .shd-set.is-shown {
+    visibility: inherit;
+  }
+
+  .shd-detail {
+    grid-template-columns: minmax(0, 5.6rem) minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+
+  .shd-foot {
+    display: none;
+  }
+}

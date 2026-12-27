@@ -1,41 +1,25 @@
 import type { Blueprint } from "../kit/types";
+import * as at from "./layout";
 
-const client = { x: 110, y: 10, w: 150, h: 36 };
-const psp = { x: 410, y: 10, w: 150, h: 40 };
-const api = { x: 230, y: 78, w: 160, h: 44 };
-const order = { x: 180, y: 182, w: 124, h: 46 };
-const ticket = { x: 48, y: 262, w: 100, h: 44 };
-const seatid = { x: 156, y: 262, w: 100, h: 44 };
-const money = { x: 264, y: 262, w: 100, h: 44 };
-const fee = { x: 372, y: 262, w: 100, h: 44 };
-const performance = { x: 540, y: 172, w: 146, h: 46 };
-const port = { x: 540, y: 262, w: 146, h: 42 };
-const repo = { x: 540, y: 376, w: 146, h: 44 };
-const middle = { x: 300, y: 376, w: 160, h: 44 };
-const left = { x: 48, y: 376, w: 180, h: 44 };
-const tOrders = { x: 30, y: 522, w: 110, h: 60 };
-const tTickets = { x: 255, y: 522, w: 110, h: 60 };
-const tFees = { x: 480, y: 522, w: 110, h: 60 };
-
-const domain = { x: 20, y: 140, w: 680, h: 196, label: "end" as const };
-const aggregate = { x: 34, y: 158, w: 452, h: 166 };
-const infra = { x: 20, y: 348, w: 680, h: 266, label: "end" as const, labelAt: "bottom" as const };
+const domain = { x: 0, y: 73, w: 230, h: 515 };
+const aggregate = { x: 4, y: 170, w: 222, h: 407 };
+const infra = { x: 234, y: 73, w: 486, h: 515, label: "end" as const };
+const regions = { domain, "order-agg": aggregate, infra };
 
 const shared = {
-  client,
-  psp,
-  api,
-  order,
-  ticket,
-  seatid,
-  money,
-  fee,
-  performance,
-  port,
-  repo,
+  client: at.client,
+  psp: at.psp,
+  api: at.api,
+  order: at.order,
+  ticket: at.ticket,
+  seatid: at.seatid,
+  money: at.money,
+  fee: at.fee,
+  performance: at.performance,
+  port: at.port,
 };
 
-const entry = ["c-client-api", "c-psp-api", "c-api-order", "c-api-port", "c-port-repo"];
+const entry = ["c-client-api", "c-psp-api", "c-api-order", "c-api-port", "c-port-repo", "d-api-port", "d-repo-port"];
 
 export const blueprint: Blueprint = {
   slug: "persisting-aggregates",
@@ -43,30 +27,30 @@ export const blueprint: Blueprint = {
   summary: "How an aggregate's entities and value objects are stored as rows or as one document, and how much the storage shapes the domain classes.",
   topics: ["domain", "structure"],
   order: 7,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 590 },
   intro: [
     "Persisting an aggregate means writing its root, its child entities and its value objects to a database in one transaction, and rebuilding the same objects on the next load. With dependencies pointing inward, the domain classes cannot reference the database, yet the tables need things the domain model does not have: a key on every row, a column per stored value, the owner's id on each child row and a version for detecting concurrent writes. The variants differ in where that gap is closed: in the domain classes, mapped by an object-relational mapper (ORM), in separate row classes with a mapper between them, or in one document per aggregate.",
     "The example is an order in a ticketing service, with a priced ticket per seat and a booking fee per ticket.",
   ],
   pieces: [
-    { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
-    { id: "psp", label: "Payment provider", sub: "confirms payments", shape: "external" },
-    { id: "api", label: "Tickets API", sub: "order handlers" },
-    { id: "order", label: "Order", sub: "aggregate root", shape: "core" },
-    { id: "ticket", label: "Ticket", sub: "child entity" },
-    { id: "seatid", label: "SeatId", sub: "value object" },
-    { id: "money", label: "Money", sub: "value object" },
-    { id: "fee", label: "Fee", sub: "list of values" },
-    { id: "performance", label: "Performance", sub: "other aggregate", shape: "core" },
-    { id: "port", label: "Orders", sub: "repository", shape: "port" },
-    { id: "repo", label: "SQL orders", sub: "implements Orders" },
-    { id: "mapping", label: "Mapping", sub: "per class, outside Order" },
-    { id: "tracker", label: "ORM", sub: "tracks loaded objects" },
-    { id: "rows", label: "Row classes", sub: "one per table" },
-    { id: "mapper", label: "Mapper", sub: "rows to Order and back" },
-    { id: "t-orders", label: "orders", sub: "table", shape: "store" },
-    { id: "t-tickets", label: "tickets", sub: "table", shape: "store" },
-    { id: "t-fees", label: "fees", sub: "table", shape: "store" },
+    { id: "client", label: "Box office app", shape: "actor", sheet: true },
+    { id: "psp", label: "Payment provider", shape: "external", sheet: true },
+    { id: "api", label: "Tickets API", sheet: true },
+    { id: "order", label: "Order", shape: "core", sheet: true },
+    { id: "ticket", label: "Ticket", sheet: true },
+    { id: "seatid", label: "SeatId", sheet: true },
+    { id: "money", label: "Money", sheet: true },
+    { id: "fee", label: "Fee", sheet: true },
+    { id: "performance", label: "Performance", shape: "core", sheet: true },
+    { id: "port", label: "Orders", shape: "port", sheet: true },
+    { id: "repo", label: "SQL orders", sheet: true },
+    { id: "mapping", label: "Mapping", sheet: true },
+    { id: "tracker", label: "ORM", sheet: true },
+    { id: "rows", label: "Row classes", sheet: true },
+    { id: "mapper", label: "Mapper", sheet: true },
+    { id: "t-orders", label: "orders", sheet: true },
+    { id: "t-tickets", label: "tickets", sheet: true },
+    { id: "t-fees", label: "fees", sheet: true },
   ],
   regions: [
     { id: "domain", label: "Domain" },
@@ -74,72 +58,72 @@ export const blueprint: Blueprint = {
     { id: "infra", label: "Infrastructure" },
   ],
   arrows: [
-    { id: "c-client-api", from: "client", to: "api", kind: "call" },
-    { id: "c-psp-api", from: "psp", to: "api", kind: "call" },
-    { id: "c-api-order", from: "api", to: "order", kind: "call" },
-    { id: "c-api-port", from: "api", to: "port", kind: "call" },
-    { id: "c-port-repo", from: "port", to: "repo", kind: "call" },
+    { id: "c-client-api", from: "client", to: "api", kind: "call", route: { out: "right", in: "left" } },
+    { id: "c-psp-api", from: "psp", to: "api", kind: "call", route: { out: "left", in: "right" } },
+    { id: "c-api-order", from: "api", to: "order", kind: "call", route: { out: "bottom", in: "top", outAt: 0.1, inAt: 0.5, mid: 0.07 } },
+    { id: "c-api-port", from: "api", to: "port", kind: "call", route: { out: "bottom", in: "top", outAt: 0.22, inAt: 0.5, mid: 0.72 } },
+    { id: "c-port-repo", from: "port", to: "repo", kind: "call", route: { out: "right", in: "left", inAt: 0.38 } },
 
-    { id: "c-repo-tracker", from: "repo", to: "tracker", kind: "call" },
-    { id: "c-tracker-orders", from: "tracker", to: "t-orders", kind: "call" },
-    { id: "c-tracker-tickets", from: "tracker", to: "t-tickets", kind: "call" },
-    { id: "c-tracker-fees", from: "tracker", to: "t-fees", kind: "call" },
+    { id: "c-repo-tracker", from: "repo", to: "tracker", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-tracker-orders", from: "tracker", to: "t-orders", kind: "call", route: { out: "right", in: "left", outAt: 0.045, inAt: 0.12 } },
+    { id: "c-tracker-tickets", from: "tracker", to: "t-tickets", kind: "call", route: { out: "right", in: "left", outAt: 0.532, inAt: 0.21 } },
+    { id: "c-tracker-fees", from: "tracker", to: "t-fees", kind: "call", route: { out: "right", in: "left", outAt: 0.78, inAt: 0.18 } },
 
-    { id: "c-repo-mapper", from: "repo", to: "mapper", kind: "call" },
-    { id: "c-repo-orders", from: "repo", to: "t-orders", kind: "call" },
-    { id: "c-repo-tickets", from: "repo", to: "t-tickets", kind: "call" },
-    { id: "c-repo-fees", from: "repo", to: "t-fees", kind: "call" },
+    { id: "c-repo-mapper", from: "repo", to: "mapper", kind: "call", route: { out: "bottom", in: "top", outAt: 0.08, inAt: 0.5 } },
+    { id: "c-repo-orders", from: "repo", to: "t-orders", kind: "call", route: { out: "bottom", in: "left", outAt: 0.492, inAt: 0.12 } },
+    { id: "c-repo-tickets", from: "repo", to: "t-tickets", kind: "call", route: { out: "bottom", in: "left", outAt: 0.492, inAt: 0.21 } },
+    { id: "c-repo-fees", from: "repo", to: "t-fees", kind: "call", route: { out: "bottom", in: "left", outAt: 0.492, inAt: 0.18 } },
+
+    { id: "d-api-port", from: "api", to: "port", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.1, inAt: 0.5, mid: 0.5 } },
+    { id: "d-repo-port", from: "repo", to: "port", kind: "depends", route: { out: "left", in: "right", outAt: 0.38, inAt: 0.5 } },
+    { id: "d-repo-tracker", from: "repo", to: "tracker", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.7, inAt: 0.7 } },
+    { id: "d-tracker-mapping", from: "tracker", to: "mapping", kind: "depends", route: { out: "right", in: "left", outAt: 0.045, inAt: 0.7 } },
+    { id: "d-mapping-order", from: "mapping", to: "order", kind: "depends", route: { out: "bottom", in: "right", outAt: 0.1, inAt: 0.09 } },
+    { id: "d-mapping-orders", from: "mapping", to: "t-orders", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.6, inAt: 0.6 } },
+    { id: "d-repo-mapper", from: "repo", to: "mapper", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.08, inAt: 0.5 } },
+    { id: "d-mapper-order", from: "mapper", to: "order", kind: "depends", route: { out: "left", in: "right", outAt: 0.12, inAt: 0.175 } },
+    { id: "d-mapper-rows", from: "mapper", to: "rows", kind: "depends", route: { out: "right", in: "left", outAt: 0.12, inAt: 0.12 } },
+    { id: "d-rows-orders", from: "rows", to: "t-orders", kind: "depends", route: { out: "right", in: "left", outAt: 0.12, inAt: 0.32 } },
+    { id: "d-rows-tickets", from: "rows", to: "t-tickets", kind: "depends", route: { out: "right", in: "left", outAt: 0.532, inAt: 0.21 } },
+    { id: "d-rows-fees", from: "rows", to: "t-fees", kind: "depends", route: { out: "right", in: "left", outAt: 0.78, inAt: 0.18 } },
+    { id: "d-mapper-document", from: "mapper", to: "t-orders", kind: "depends", route: { out: "right", in: "left", outAt: 0.12, inAt: 0.12 } },
   ],
   variants: [
     {
       id: "mapped",
       label: "Mapped directly",
-      pieces: {
-        ...shared,
-        mapping: left,
-        tracker: middle,
-        "t-orders": tOrders,
-        "t-tickets": tTickets,
-        "t-fees": tFees,
-      },
-      regions: { domain, "order-agg": aggregate, infra },
-      subs: { order: "root, ORM entity" },
-      arrows: [...entry, "c-repo-tracker", "c-tracker-orders", "c-tracker-tickets", "c-tracker-fees"],
+      pieces: { ...shared, repo: at.repo, mapping: at.mapping, tracker: at.tracker, "t-orders": at.orders, "t-tickets": at.tickets, "t-fees": at.fees },
+      regions,
+      arrows: [...entry, "c-repo-tracker", "c-tracker-orders", "c-tracker-tickets", "c-tracker-fees", "d-repo-tracker", "d-tracker-mapping", "d-mapping-order", "d-mapping-orders"],
     },
     {
       id: "records",
       label: "Persistence model",
-      pieces: {
-        ...shared,
-        rows: left,
-        mapper: middle,
-        "t-orders": tOrders,
-        "t-tickets": tTickets,
-        "t-fees": tFees,
-      },
-      regions: { domain, "order-agg": aggregate, infra },
-      arrows: [...entry, "c-repo-mapper", "c-repo-orders", "c-repo-tickets", "c-repo-fees"],
+      pieces: { ...shared, repo: at.repoWide, mapper: at.mapper, rows: at.rows, "t-orders": at.orders, "t-tickets": at.tickets, "t-fees": at.fees },
+      regions,
+      arrows: [...entry, "c-repo-mapper", "c-repo-orders", "c-repo-tickets", "c-repo-fees", "d-repo-mapper", "d-mapper-order", "d-mapper-rows", "d-rows-orders", "d-rows-tickets", "d-rows-fees"],
     },
     {
       id: "document",
       label: "Document",
-      pieces: {
-        ...shared,
-        mapper: middle,
-        "t-orders": { x: 300, y: 522, w: 160, h: 60 },
-      },
-      regions: { domain, "order-agg": aggregate, infra },
+      pieces: { ...shared, repo: at.repoWide, mapper: at.serializer, "t-orders": at.documents },
+      regions,
       labels: { mapper: "Serializer" },
-      subs: { mapper: "JSON to Order and back", "t-orders": "id, version, JSON" },
-      arrows: [...entry, "c-repo-mapper", "c-repo-orders"],
+      arrows: [...entry, "c-repo-mapper", "c-repo-orders", "d-repo-mapper", "d-mapper-order", "d-mapper-document"],
+      routes: {
+        "c-repo-orders": { out: "bottom", in: "top", outAt: 0.634, inAt: 0.5 },
+        "c-repo-mapper": { out: "bottom", in: "top", outAt: 0.1088, inAt: 0.5 },
+        "d-repo-mapper": { out: "bottom", in: "top", outAt: 0.1088, inAt: 0.5 },
+      },
     },
   ],
   scenarios: [
-    { id: "save", label: "Place an order", tone: "write" },
-    { id: "load", label: "Load an order", tone: "read" },
-    { id: "concession", label: "Concession on a ticket", tone: "write" },
-    { id: "remove", label: "Remove a seat", tone: "write" },
-    { id: "race", label: "Two saves at once", tone: "write" },
+    { id: "save", label: "Place", tone: "write" },
+    { id: "load", label: "Load", tone: "read" },
+    { id: "concession", label: "Concession", tone: "write" },
+    { id: "remove", label: "Remove", tone: "write" },
+    { id: "race", label: "Two saves", tone: "write" },
+    { id: "damaged", label: "Bad row", tone: "read" },
   ],
   sections: [
     {
@@ -157,6 +141,7 @@ export const blueprint: Blueprint = {
       id: "mapped-directly",
       title: "Mapping the domain classes",
       variant: "mapped",
+      lens: "depends",
       focus: ["mapping", "tracker", "order-agg"],
       body: [
         "An ORM can map the domain classes themselves. [[mapping|The mapping]] lives in configuration in the infrastructure layer, so Order carries no database attributes and no reference to the ORM, and the dependency still points inward. Money becomes two columns on its owner's row, SeatId is converted to and from text, and the fees get a table of their own.",
@@ -168,7 +153,7 @@ export const blueprint: Blueprint = {
       title: "What the ORM asks of the domain",
       variant: "mapped",
       focus: ["order", "ticket", "tracker"],
-      play: "load",
+      play: "damaged",
       body: [
         "To build an object from rows, most ORMs create it without calling its factory and then set its fields one by one. Order needs a constructor the ORM can call, often a protected one without parameters, and the rules in the factory never run, so an order whose total no longer matches its tickets loads without complaint. The ORM also wants a version property on the root, a key on every child, collections of a type it can track, and for lazy loading, members it can override.",
         "Newer ORMs can work with private fields and private constructors, which shrinks the leak to a constructor and a property. The model can still only take shapes the ORM can map, so turning a list into a dictionary or nesting one value object inside another depends on what the ORM supports.",
@@ -190,6 +175,7 @@ export const blueprint: Blueprint = {
       title: "Identity and typed ids",
       variant: "records",
       focus: ["order", "ticket", "seatid"],
+      play: "load",
       body: [
         "An entity keeps its identity while its fields change, and two entities with equal fields are still two entities. In tables that identity becomes the key: an order's id keys its row, and a [[ticket|ticket]], whose number is unique only within its order, is keyed by the order id and the number together. A value object has no identity and equals any other with the same fields, so a [[seatid|SeatId]] or a [[money|Money]] price gets no key of its own.",
         "Strongly typed ids such as SeatId exist only in the domain. The database stores the seat as plain text, and the mapper or an ORM converter writes the plain value on save and parses it back on load. Parsing also catches damaged data, because SeatId rejects a seat the hall does not have, so a damaged seat column fails the load.",
@@ -227,6 +213,7 @@ interface TicketRow {
       title: "Lists of value objects",
       variant: "records",
       focus: ["fee", "t-fees"],
+      play: "save",
       body: [
         "A list of value objects cannot go into the owner's row, so the [[fee|fees]] get a [[t-fees|table]] of their own, and every row there needs a primary key although a fee has no identity. A key made of the order id and all of the fee's fields fails on an order with two equal booking fees, because both belong in the list and would need the same key. It also fails when a field may be empty, since key columns cannot hold null, and when the value nests a list of its own, which has no column to put in a key. A value with many fields makes the key as wide as the row.",
         "The usual key is the order id plus the item's position in the list, which also keeps the list's order. A surrogate key generated by the database works as well, but the fee objects do not carry it, so a save cannot match a fee to its old row. A third option stores the whole list as JSON in one column of the owner's row, which removes the key and makes the fees harder to query.",

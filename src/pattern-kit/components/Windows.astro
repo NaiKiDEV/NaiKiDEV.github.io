@@ -2,8 +2,8 @@
 import { Code } from "astro:components";
 import Diagram from "../../components/Diagram.astro";
 import CopyButton from "../../components/CopyButton.astro";
-import CallLog from "../CallLog.tsx";
-import Wire from "../Wire.tsx";
+import CallLanes from "../calls/CallLanes.tsx";
+import Wire from "../wire/Wire.tsx";
 import Window from "./Window.astro";
 import { lessonDiagram, lessonFiles, windowTitles } from "../view";
 import type { WindowId } from "../windows";
@@ -75,7 +75,7 @@ const common = (id: WindowId) => ({ id, place: slots[id], tabs, docked: tabs[0] 
 {
   has("calls") && (
     <Window {...common("calls")}>
-      <CallLog client:only="react" columns={pattern.data.columns} />
+      <CallLanes client:only="react" columns={pattern.data.columns} />
     </Window>
   )
 }

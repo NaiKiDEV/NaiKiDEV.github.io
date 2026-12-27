@@ -1,5 +1,5 @@
 import data from "./places.json";
-import type { Place } from "./search";
+import type { Place } from "./search.ts";
 
 interface PlaceColumns {
   names: string;

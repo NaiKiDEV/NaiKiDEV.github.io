@@ -1,8 +1,11 @@
 export class Money {
-  constructor(
-    readonly amount: number,
-    readonly currency: string,
-  ) {}
+  readonly amount: number;
+  readonly currency: string;
+
+  constructor(amount: number, currency: string) {
+    this.amount = amount;
+    this.currency = currency;
+  }
 
   get minor(): number {
     return Math.round(this.amount * 100);

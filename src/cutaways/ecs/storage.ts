@@ -26,6 +26,7 @@ export interface Cursor {
 
 export interface Storage {
   readonly kind: StorageKind;
+  fork(): Storage;
   insert(entity: Entity, parts: readonly Part[], tick: number): void;
   delete(entity: Entity): void;
   add(entity: Entity, type: ComponentType, values: Values | undefined, tick: number): void;

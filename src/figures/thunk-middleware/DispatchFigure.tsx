@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
-import { setFocus, useFigureState } from "../kit/flags";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useFigureState } from "../kit/flags";
 import { fakeApi } from "./api.ts";
-import { DISPATCH_FIGURE, ORDERS, SLOTS, createRig, type CellKind, type Order, type Rig, type Row, type Stage } from "./trace.ts";
+import { DISPATCH_FIGURE, ORDERS, createRig, type Order, type Rig, type Row } from "./trace.ts";
+import { DispatchTable } from "./DispatchTable.tsx";
 import "../figures.css";
 import "./thunk-middleware.css";
 
@@ -10,13 +11,6 @@ const CYCLE = ["shoes", "bags", "hats", "belts"];
 const ORDER_LABELS: Record<Order, string> = {
   "thunk-first": "thunk first",
   "logger-first": "logger first",
-};
-
-const PARTS: Partial<Record<CellKind, string>> = {
-  called: "call",
-  next: "pass",
-  reduced: "reducer",
-  same: "reducer",
 };
 
 const SCRIPT: readonly { readonly at: number; readonly run: (rig: Rig) => void }[] = [
@@ -63,27 +57,6 @@ export default function DispatchFigure() {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [rig]);
 
-  const hover = (part: string | undefined) =>
-    part
-      ? {
-          onPointerEnter: () => setFocus(DISPATCH_FIGURE, part),
-          onPointerLeave: () => setFocus(DISPATCH_FIGURE, null),
-        }
-      : {};
-
-  const columns = ["minmax(0, 1fr)", ...rig.stages.map((stage) => (stage === "reducer" ? "var(--thk-wide)" : "var(--thk-cell)"))];
-  const blanks = Math.max(0, SLOTS - rows.length);
-
-  const cells = (row: Row | null) =>
-    rig.stages.map((stage: Stage) => {
-      const cell = row?.cells[stage];
-      return (
-        <span key={stage} role="cell" className={`thk-cell${cell ? ` is-${cell.kind}` : ""}`} {...hover(cell ? PARTS[cell.kind] : undefined)}>
-          {cell?.text ?? ""}
-        </span>
-      );
-    });
-
   return (
     <figure className="fig thk thk-dispatch" data-focus={figure.focus ?? undefined}>
       <div className="thk-bar">
@@ -104,41 +77,7 @@ export default function DispatchFigure() {
         </div>
         <Replay onClick={() => setRun((count) => count + 1)} />
       </div>
-      <div
-        className="thk-trace"
-        role="table"
-        aria-label="Dispatched values"
-        style={{ "--thk-columns": columns.join(" ") } as CSSProperties}
-      >
-        <div className="thk-row thk-head" role="row">
-          <span role="columnheader">dispatched</span>
-          {rig.stages.map((stage) => (
-            <span key={stage} role="columnheader">
-              {stage}
-            </span>
-          ))}
-        </div>
-        {rows.map((row) => (
-          <div
-            key={row.id}
-            role="row"
-            className={`thk-row${row.fn ? " is-fn" : ""}${row.depth > 0 ? " is-child" : ""}`}
-            style={{ "--depth": row.depth } as CSSProperties}
-          >
-            <span role="cell" className="thk-label" {...hover(row.depth > 0 ? "top" : undefined)}>
-              <code>{row.label}</code>
-              {row.note && <span className="thk-note">{row.note}</span>}
-            </span>
-            {cells(row)}
-          </div>
-        ))}
-        {Array.from({ length: blanks }, (_, index) => (
-          <div key={`blank-${index}`} role="row" className="thk-row is-blank" aria-hidden="true">
-            <span className="thk-label" />
-            {cells(null)}
-          </div>
-        ))}
-      </div>
+      <DispatchTable rows={rows} stages={rig.stages} state={rig.getState()} />
     </figure>
   );
 }

@@ -52,7 +52,7 @@ export function Lane({ def, samples, marks, snap, seen, gcDue, now, start, lengt
           <dd>{snap.exists ? duration(snap.gcTime) : "-"}</dd>
         </div>
       </dl>
-      <Track id={def.id} samples={samples} marks={marks} now={now} start={start} length={length} grid={grid} />
+      <Track def={def} samples={samples} marks={marks} now={now} start={start} length={length} grid={grid} />
     </section>
   );
 }

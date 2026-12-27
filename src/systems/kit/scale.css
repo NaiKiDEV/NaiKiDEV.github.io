@@ -1,0 +1,186 @@
+.sys-scale {
+  left: var(--edge);
+  right: var(--edge);
+  bottom: 0;
+  height: calc(var(--scale-h) + env(safe-area-inset-bottom));
+}
+
+.sys-scale::before {
+  inset: -5rem calc(-1 * var(--edge)) 0;
+  background: linear-gradient(to top, rgb(var(--scrim) / 0.92), rgb(var(--scrim) / 0.65) 45%, rgb(var(--scrim) / 0));
+}
+
+.sys-ruler {
+  position: absolute;
+  top: 1.55rem;
+  left: 0;
+  right: 0;
+  height: 14px;
+  border-top: 1px solid var(--rule);
+}
+
+.sys-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: rgb(236 232 223 / 0.3);
+}
+
+.sys-tick.is-major {
+  height: 9px;
+  background: rgb(236 232 223 / 0.45);
+}
+
+.sys-tick.is-stop {
+  height: 14px;
+  background: var(--text-soft);
+}
+
+.sys-unit {
+  position: absolute;
+  top: 0.35rem;
+  right: 0;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.sys-stops {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.sys-stops li {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.sys-stop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-rows: 1.25rem 1.6rem auto;
+  justify-items: center;
+  width: 9rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  transform: translateX(-50%);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.sys-stop-n {
+  grid-row: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  transition: color 160ms ease;
+}
+
+.sys-stop-name {
+  grid-row: 3;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+  transition:
+    color 160ms ease,
+    text-decoration-color 160ms ease;
+}
+
+.sys-stop:hover {
+  color: var(--text);
+}
+
+.sys-stop:hover .sys-stop-name {
+  text-decoration-color: var(--text-soft);
+}
+
+.sys-stop.is-current {
+  color: var(--text);
+}
+
+.sys-stop.is-current .sys-stop-name {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
+.sys-range {
+  position: absolute;
+  z-index: 2;
+  top: 1.1rem;
+  left: calc(var(--first) - 14px);
+  width: calc(var(--span) + 28px);
+  height: 1.5rem;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  appearance: none;
+  background: none;
+}
+
+.sys-range::-webkit-slider-thumb {
+  width: 28px;
+  height: 24px;
+  appearance: none;
+}
+
+.sys-range::-moz-range-thumb {
+  width: 28px;
+  height: 24px;
+  border: 0;
+}
+
+.sys-track {
+  position: absolute;
+  top: 1.15rem;
+  left: var(--first);
+  width: var(--span);
+  height: 1.5rem;
+  pointer-events: none;
+}
+
+.sys-cursor {
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc(var(--stop-at) * 100%));
+  transition: transform 460ms var(--ease-out);
+}
+
+.sys-cursor::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: var(--accent);
+}
+
+.sys-cursor::after {
+  content: "";
+  position: absolute;
+  top: calc(0.4rem - 3.5px);
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.sys-range:focus-visible + .sys-track .sys-cursor::before {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 4px;
+}

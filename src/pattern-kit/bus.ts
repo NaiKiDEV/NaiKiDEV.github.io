@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { nextShown, type Beat } from "./pace.ts";
 
 export type Layer = "presentation" | "logic" | "services" | "server";
 
@@ -26,7 +27,11 @@ export interface Trace {
   readonly detail?: string;
   readonly tone: TraceTone;
   readonly http?: Exchange;
+  readonly from?: number | null;
+  readonly shown: number;
 }
+
+type TraceInput = Omit<Trace, "id" | "at" | "tone" | "shown"> & { readonly tone?: TraceTone };
 
 export interface StepState {
   readonly index: number | null;
@@ -47,15 +52,16 @@ interface Registry {
   listeners: Set<Listener>;
   traceListeners: Set<TraceListener>;
   nextId: number;
+  last: Beat | null;
 }
 
-const MAX_TRACES = 40;
+const MAX_TRACES = 160;
 const INITIAL: LessonSnapshot = { step: { index: null, play: null, entry: 0 }, traces: [] };
 const KEY = Symbol.for("naikidev.lesson-bus");
 
 function registry(): Registry {
   const host = globalThis as typeof globalThis & { [KEY]?: Registry };
-  host[KEY] ??= { snapshot: INITIAL, listeners: new Set(), traceListeners: new Set(), nextId: 1 };
+  host[KEY] ??= { snapshot: INITIAL, listeners: new Set(), traceListeners: new Set(), nextId: 1, last: null };
   return host[KEY];
 }
 
@@ -75,17 +81,29 @@ export function setStep(index: number | null, play: string | null): void {
   publish({ ...snapshot, step });
 }
 
-export function emitTrace(input: Omit<Trace, "id" | "at" | "tone"> & { tone?: TraceTone }): Trace {
+function isWaiting(traces: readonly Trace[]): boolean {
+  let open = 0;
+  for (const { http } of traces) {
+    if (http) open += http.status === undefined && http.failed === undefined ? 1 : -1;
+  }
+  return open > 0;
+}
+
+export function emitTrace(input: TraceInput): Trace {
   const r = registry();
-  const trace: Trace = { tone: "call", ...input, id: r.nextId++, at: performance.now() };
+  const at = performance.now();
+  const shown = nextShown(r.last, at, isWaiting(r.snapshot.traces));
+  const trace: Trace = { tone: "call", ...input, id: r.nextId++, at, shown };
+  r.last = { at, shown };
   publish({ ...r.snapshot, traces: [...r.snapshot.traces, trace].slice(-MAX_TRACES) });
   r.traceListeners.forEach((listener) => listener(trace));
   return trace;
 }
 
 export function clearTraces(): void {
-  const { snapshot } = registry();
-  if (snapshot.traces.length > 0) publish({ ...snapshot, traces: [] });
+  const r = registry();
+  r.last = null;
+  if (r.snapshot.traces.length > 0) publish({ ...r.snapshot, traces: [] });
 }
 
 export function subscribeLesson(listener: Listener): () => void {

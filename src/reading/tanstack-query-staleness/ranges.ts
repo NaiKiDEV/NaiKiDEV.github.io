@@ -1,4 +1,4 @@
-import { refPicker } from "../kit/source";
+import { refPicker } from "../kit/source.ts";
 
 export const RANGES = [
   { id: "utils-time-until-stale", file: "utils.ts", start: 157, end: 159 },

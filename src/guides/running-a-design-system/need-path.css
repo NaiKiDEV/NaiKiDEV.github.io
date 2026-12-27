@@ -1,0 +1,243 @@
+.np-controls {
+  margin-bottom: 1.6rem;
+}
+
+.np-toggle {
+  position: relative;
+  height: 2rem;
+  padding: 0 0 0 1.2rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.np-toggle::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-top: -0.38rem;
+  border: 1px solid var(--line-strong);
+}
+
+.np-toggle:hover,
+.np-toggle[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.np-toggle[aria-pressed="true"]::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.np-toggle:disabled {
+  cursor: default;
+}
+
+.np-toggle:disabled::before {
+  opacity: 0.55;
+}
+
+.np-toggle:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.np-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.np-path {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  column-gap: 2rem;
+  row-gap: 1.25rem;
+}
+
+.np-q {
+  position: relative;
+  grid-column: 1;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line-strong);
+  transition:
+    opacity 160ms ease,
+    border-color 160ms ease;
+}
+
+.np-q::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 1.2rem;
+  width: 1px;
+  height: calc(1.25rem + 1px);
+  background: var(--line-strong);
+  transition: background-color 160ms ease;
+}
+
+.np-q:nth-child(3),
+.np-q:nth-child(3)::after,
+.np-out:nth-child(4),
+.np-out:nth-child(4)::before {
+  transition-delay: 70ms;
+}
+
+.np-q:nth-child(5),
+.np-q:nth-child(5)::after,
+.np-out:nth-child(6),
+.np-out:nth-child(6)::before {
+  transition-delay: 140ms;
+}
+
+.np-out:nth-child(7) {
+  transition-delay: 210ms;
+}
+
+.np-q[data-answer="no"]::after {
+  background: var(--accent);
+}
+
+.np-q[data-state="off"] {
+  border-color: var(--line);
+  opacity: 0.45;
+}
+
+.np-ask {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.np-reply {
+  min-height: 2.7em;
+  margin: 0.3rem 0 0;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.np-out {
+  position: relative;
+  grid-column: 2;
+  align-self: center;
+  padding: 0.45rem 0.7rem;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.np-out::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 1px);
+  width: 2rem;
+  height: 1px;
+  background: var(--line-strong);
+  transition: background-color 160ms ease;
+}
+
+.np-out[data-state="end"] {
+  border-style: solid;
+  border-color: var(--accent);
+  background: rgb(255 178 62 / 0.08);
+  color: var(--accent);
+}
+
+.np-out[data-state="end"]::before {
+  background: var(--accent);
+}
+
+.np-out.np-last {
+  grid-column: 1;
+  justify-self: start;
+}
+
+.np-out.np-last::before {
+  content: none;
+}
+
+.np-result {
+  min-width: 0;
+}
+
+.np-stack {
+  display: grid;
+}
+
+.ds.np-view {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.ds.np-view[data-active="false"] {
+  visibility: hidden;
+}
+
+.ds .np-dialog {
+  width: 100%;
+  box-shadow: var(--ds-elevation-raised);
+}
+
+.ds .np-seats {
+  max-width: 260px;
+}
+
+.ds .ds-seat.np-access {
+  border: 2px solid var(--ds-screen-text);
+  background: radial-gradient(circle, var(--ds-screen-text) 0 20%, transparent 24%), var(--ds-seat-available-background);
+}
+
+.ds .np-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+}
+
+.ds .ds-button.np-date {
+  flex-direction: column;
+  gap: 0;
+  min-width: 64px;
+  cursor: default;
+}
+
+.np-home {
+  margin: 0 0 0.6rem;
+}
+
+@media (max-width: 760px) {
+  .np-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}
+
+@media (max-width: 640px) {
+  .np-path {
+    column-gap: 1.25rem;
+  }
+
+  .np-out::before {
+    width: 1.25rem;
+  }
+
+  .np-reply {
+    min-height: 4.05em;
+  }
+}

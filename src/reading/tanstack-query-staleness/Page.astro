@@ -4,8 +4,10 @@ import Part from "../kit/Part.astro";
 import Listing from "../kit/Listing.astro";
 import Snippet from "../kit/Snippet.astro";
 import Bench from "./bench/Bench.tsx";
+import Figure from "./ramp/Figure.astro";
 import { META } from "./meta.ts";
 import { SOURCE, excerpt } from "./source.ts";
+import { MARKED } from "./ramp/scenes.ts";
 import mine from "./mine/cache.ts?raw";
 ---
 
@@ -26,12 +28,13 @@ import mine from "./mine/cache.ts?raw";
       A query never stores whether it's stale. It keeps <code>dataUpdatedAt</code>, and every check subtracts that from the
       current time.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("utils-time-until-stale")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("utils-time-until-stale")} />
     <p>
       <code>isStaleByTime</code> settles three cases before that. A query with no data is always stale, a <code>staleTime</code>
       of <code>'static'</code> never is, and an invalidated query is stale however recent its data.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("query-is-stale-by-time")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-is-stale-by-time")} />
+    <Figure scene="subtraction" />
   </Part>
 
   <Part id="observer" title="Each observer brings its own staleTime">
@@ -39,12 +42,13 @@ import mine from "./mine/cache.ts?raw";
       The query has no <code>staleTime</code> of its own. Each observer, which is what <code>useQuery</code> creates, passes its
       own when it asks, so two components reading the same key can disagree about whether it's stale.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("observer-is-stale")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("observer-is-stale")} />
     <p>
       Asked directly, the query reports stale if any observer's latest result is stale. With no observers it only checks for
       missing data and invalidation, because without a <code>staleTime</code> it has nothing to compare the timestamp against.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("query-is-stale")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-is-stale")} />
+    <Figure scene="observer" />
   </Part>
 
   <Part id="timer" title="The stale timer">
@@ -53,7 +57,8 @@ import mine from "./mine/cache.ts?raw";
       component re-renders with <code>isStale</code> set and no fetch starts. The extra millisecond is there because timers
       sometimes fire early.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("observer-stale-timeout")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("observer-stale-timeout")} />
+    <Figure scene="timer" />
   </Part>
 
   <Part id="triggers" title="Refetch triggers">
@@ -61,21 +66,23 @@ import mine from "./mine/cache.ts?raw";
       Mounting is the first place a refetch can happen. When a component mounts, its observer attaches itself to the query and
       decides at once whether to fetch.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("observer-on-subscribe")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("observer-on-subscribe")} />
     <p>Mount, focus and reconnect all end up in the same check. Unless the observer is disabled or its <code>staleTime</code> is <code>'static'</code>, <code>'always'</code> skips the staleness test, <code>false</code> turns the trigger off, and anything else asks <code>isStale</code> with this observer's <code>staleTime</code>.</p>
-    <Listing source={SOURCE} excerpt={excerpt("observer-should-fetch-on")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("observer-should-fetch-on")} />
     <p>
       Focus and reconnect come from <code>focusManager</code> and <code>onlineManager</code>. The client reacts when the window
       gains focus or the network comes back, and does nothing when either is lost.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("client-mount")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("client-mount")} />
     <p>Each query then looks for the first observer that wants a refetch and fetches through it. With <code>cancelRefetch: false</code> a fetch that's already running is reused instead of restarted.</p>
-    <Listing source={SOURCE} excerpt={excerpt("query-on-focus")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-on-focus")} />
+    <Figure scene="triggers" />
   </Part>
 
   <Part id="invalidate" title="Invalidation marks every match and refetches the active ones">
     <p><code>invalidateQueries</code> sets the flag on every matching query first. The refetch that follows uses <code>type: 'active'</code> unless the call passes <code>refetchType</code> or <code>type</code>, so a query nobody is watching keeps its flag and gets fetched on its next mount.</p>
-    <Listing source={SOURCE} excerpt={excerpt("client-invalidate")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("client-invalidate")} />
+    <Figure scene="invalidate" />
   </Part>
 
   <Part id="gc" title="Garbage collection waits for the last observer">
@@ -83,17 +90,18 @@ import mine from "./mine/cache.ts?raw";
       Removing the last observer starts the garbage collection timer. If a fetch is still running and nobody read its abort signal, it's left
       to finish so the result still lands in the cache.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("query-remove-observer")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-remove-observer")} />
     <p>A new observer clears the timer.</p>
-    <Listing source={SOURCE} excerpt={excerpt("query-add-observer")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-add-observer")} />
     <p>The timer goes through the library's timeout manager, which uses <code>setTimeout</code> unless told otherwise. The same <code>scheduleGc</code> also runs when the query is created and after every fetch, so the check in <code>optionalRemove</code> is what keeps a watched query alive.</p>
-    <Listing source={SOURCE} excerpt={excerpt("removable-schedule-gc")} />
-    <Listing source={SOURCE} excerpt={excerpt("query-optional-remove")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("removable-schedule-gc")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("query-optional-remove")} />
     <p>
       <code>gcTime</code> only ever grows on a query. Every options update keeps the larger of the old and new value, so
       lowering it in one component does nothing for a query that's already cached.
     </p>
-    <Listing source={SOURCE} excerpt={excerpt("removable-update-gc-time")} />
+    <Listing source={SOURCE} marks={MARKED} excerpt={excerpt("removable-update-gc-time")} />
+    <Figure scene="gc" />
   </Part>
 
   <Part id="mine" title="What I take from it" mine>

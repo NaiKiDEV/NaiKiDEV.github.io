@@ -13,11 +13,23 @@ export class SparseSet {
   ticks: Float64Array;
   length = 0;
   capacity = FIRST_CAPACITY;
+  written = 0;
 
   constructor(type: ComponentType) {
     this.type = type;
     this.fields = type.fields.map(() => new Float64Array(FIRST_CAPACITY));
     this.ticks = new Float64Array(type.tag ? 0 : FIRST_CAPACITY);
+  }
+
+  fork(): SparseSet {
+    const next = new SparseSet(this.type);
+    next.sparse = this.sparse.slice();
+    next.dense = this.dense.slice();
+    next.fields = this.fields.map((f) => f.slice());
+    next.ticks = this.ticks.slice();
+    next.length = this.length;
+    next.capacity = this.capacity;
+    return next;
   }
 
   position(entity: Entity): number {
@@ -45,6 +57,7 @@ export class SparseSet {
       if (array) array[at] = values?.[f] ?? 0;
     });
     this.ticks[at] = tick;
+    this.written += this.type.fields.length;
   }
 
   add(entity: Entity, values: Values | undefined, tick: number): void {
@@ -63,6 +76,7 @@ export class SparseSet {
     const index = indexOf(entity);
     this.reach(index);
     this.dense[at] = entity;
+    this.written++;
     this.sparse[index] = at;
     this.write(at, values, tick);
   }
@@ -74,6 +88,7 @@ export class SparseSet {
     if (at !== last) {
       const moved = this.dense[last] ?? 0;
       this.dense[at] = moved;
+      this.written += 1 + this.fields.length;
       for (const f of this.fields) f[at] = f[last] ?? 0;
       if (!this.type.tag) this.ticks[at] = this.ticks[last] ?? 0;
       this.sparse[indexOf(moved)] = at;
@@ -128,10 +143,21 @@ export class SparseStorage implements Storage {
   readonly kind = "sparse" as const;
   readonly sets: readonly SparseSet[];
 
-  constructor(types: readonly ComponentType[]) {
-    const sets: SparseSet[] = [];
-    for (const t of types) sets[t.id] = new SparseSet(t);
+  constructor(types: readonly ComponentType[], sets: SparseSet[] = []) {
+    for (const t of types) sets[t.id] ??= new SparseSet(t);
     this.sets = sets;
+  }
+
+  fork(): SparseStorage {
+    const sets = this.sets.map((s) => s.fork());
+    return new SparseStorage(
+      sets.map((s) => s.type),
+      sets,
+    );
+  }
+
+  get written(): number {
+    return this.sets.reduce((n, s) => n + s.written, 0);
   }
 
   private setOf(type: ComponentType): SparseSet {

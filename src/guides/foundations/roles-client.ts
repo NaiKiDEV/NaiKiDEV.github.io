@@ -1,7 +1,8 @@
-import { choiceValues, onChoice } from "../kit/client";
-import { applyTokens, resolve } from "../kit/resolve";
-import { BOX_OFFICE } from "../kit/tokens";
-import { PAIRS, pairRow, roleOverrides, roleState } from "./roles";
+import { choiceValues, onChoice } from "../kit/client.ts";
+import { applyTokens, resolve } from "../kit/resolve.ts";
+import { BOX_OFFICE } from "../kit/tokens.ts";
+import { MARKS, placeOf } from "./palette.ts";
+import { PAIRS, pairRow, roleOverrides, roleState } from "./roles.ts";
 
 const fig = document.querySelector<HTMLElement>('[data-specimen="roles"]');
 
@@ -31,6 +32,12 @@ if (fig) {
       const result = tr.querySelector<HTMLElement>('[data-cell="result"]');
       text(result, row.result);
       if (result) result.dataset.result = row.result;
+    }
+    for (const mark of MARKS) {
+      const at = placeOf(resolved, mark.path);
+      const el = fig.querySelector<HTMLElement>(`[data-mark="${mark.id}"]`);
+      el?.style.setProperty("--col", String(at.column));
+      el?.style.setProperty("--gap", String(at.range));
     }
   };
 

@@ -1,0 +1,214 @@
+@property --ds-bar-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-bar-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-button-primary-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-button-primary-background-hover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-button-primary-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-button-secondary-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-button-secondary-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-card-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-card-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-check-mark {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-check-selected {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-color-border-default {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-color-surface-sunken {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-dialog-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-dialog-scrim {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-field-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-field-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-field-error {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-field-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-focus-ring {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-notice-success {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-screen-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-screen-muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-screen-text {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-seat-available-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-seat-available-border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-seat-held-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-seat-selected-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-seat-sold-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --ds-hover {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.gd .ds {
+  transition-property:
+    --ds-bar-background,
+    --ds-bar-border,
+    --ds-button-primary-background,
+    --ds-button-primary-background-hover,
+    --ds-button-primary-text,
+    --ds-button-secondary-border,
+    --ds-button-secondary-text,
+    --ds-card-background,
+    --ds-card-border,
+    --ds-check-mark,
+    --ds-check-selected,
+    --ds-color-border-default,
+    --ds-color-surface-sunken,
+    --ds-dialog-background,
+    --ds-dialog-scrim,
+    --ds-field-background,
+    --ds-field-border,
+    --ds-field-error,
+    --ds-field-text,
+    --ds-focus-ring,
+    --ds-notice-success,
+    --ds-screen-background,
+    --ds-screen-muted,
+    --ds-screen-text,
+    --ds-seat-available-background,
+    --ds-seat-available-border,
+    --ds-seat-held-background,
+    --ds-seat-selected-background,
+    --ds-seat-sold-background;
+  transition-duration: 240ms;
+  transition-timing-function: ease;
+}

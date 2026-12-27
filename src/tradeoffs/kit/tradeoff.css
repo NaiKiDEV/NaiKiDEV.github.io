@@ -118,6 +118,7 @@
   line-height: 1.65;
 }
 
+.tk-side,
 .tk-source {
   min-width: 0;
 }

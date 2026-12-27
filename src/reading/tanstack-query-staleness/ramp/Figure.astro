@@ -1,0 +1,23 @@
+---
+import "./ramp.css";
+import { Scene } from "./Scene";
+import { refsOf, sceneOf, type SceneId } from "./scenes";
+
+interface Props {
+  scene: SceneId;
+}
+
+const scene = sceneOf(Astro.props.scene);
+---
+
+<figure class="rp-figure" id={`${scene.id}-timeline`} data-scene={scene.length} role="group" aria-label={scene.label}>
+  <Scene scene={scene} />
+  <button type="button" class="rp-replay">Replay</button>
+  <script type="application/json" is:inline set:html={JSON.stringify(refsOf(scene))} />
+</figure>
+
+<script>
+  import { mountScenes } from "./play";
+
+  mountScenes();
+</script>

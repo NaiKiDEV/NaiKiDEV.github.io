@@ -1,6 +1,6 @@
-import { url } from "../lib/url";
-import { SERIES, type SeriesId } from "./kit/series";
-import type { Guide, GuideLink, SeriesNav } from "./kit/types";
+import { url } from "../lib/url.ts";
+import { SERIES, type SeriesId } from "./kit/series.ts";
+import type { Guide, GuideLink, SeriesNav } from "./kit/types.ts";
 
 const modules = import.meta.glob<{ guide: Guide }>("./*/guide.ts", { eager: true });
 

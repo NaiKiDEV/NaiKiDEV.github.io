@@ -3,14 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import type { Payload, QueryDef } from "./queries";
 
 interface ObserverProps {
+  readonly name: string;
   readonly def: QueryDef;
   readonly staleTime: number;
   readonly gcTime: number;
   readonly queryFn: () => Promise<Payload>;
 }
 
-const Observer = memo(function Observer({ def, staleTime, gcTime, queryFn }: ObserverProps) {
-  const { data, isStale, fetchStatus } = useQuery({ queryKey: def.key, queryFn, staleTime, gcTime });
+const Observer = memo(function Observer({ name, def, staleTime, gcTime, queryFn }: ObserverProps) {
+  const { data, isStale, fetchStatus } = useQuery({ queryKey: def.key, queryFn, staleTime, gcTime, meta: { part: name } });
   return (
     <span className="tq-part-view">
       <span className="tq-part-v">{data ? `v${data.version}` : "-"}</span>
@@ -25,7 +26,6 @@ const Observer = memo(function Observer({ def, staleTime, gcTime, queryFn }: Obs
 });
 
 interface PartProps extends ObserverProps {
-  readonly name: string;
   readonly mounted: boolean;
   readonly onToggle: () => void;
 }
@@ -37,7 +37,7 @@ export function Part({ name, mounted, onToggle, ...observer }: PartProps) {
         {`<${name} />`}
       </button>
       {mounted ? (
-        <Observer {...observer} />
+        <Observer name={name} {...observer} />
       ) : (
         <span className="tq-part-view is-off">
           <span className="tq-part-v">not mounted</span>

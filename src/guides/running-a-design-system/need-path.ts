@@ -1,5 +1,5 @@
-import { choiceValues, onChoice } from "../kit/client";
-import { needOf, walk, type ProductId } from "./needs";
+import { choiceValues, onChoice } from "../kit/client.ts";
+import { needOf, walk, type ProductId } from "./needs.ts";
 
 const fig = document.querySelector<HTMLElement>('[data-specimen="need"]');
 

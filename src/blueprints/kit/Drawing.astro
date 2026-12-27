@@ -1,6 +1,6 @@
 ---
-import { arrowGeometry, arrowLabelAt, arrowShown, hiddenBox, markAt, pieceText, piecePaths, regionLabel, regionPath } from "./geometry";
-import type { Blueprint, RegionPlace } from "./types";
+import { arrowLabelAt, arrowShown, geometryOf, hiddenBox, isSheet, markAt, pieceText, piecePaths, regionLabel, regionPath, sheetBox } from "./geometry.ts";
+import type { Blueprint, RegionPlace } from "./types.ts";
 
 interface Props {
   blueprint: Blueprint;
@@ -12,10 +12,11 @@ if (!first) throw new Error(`Blueprint ${bp.slug} has no variants`);
 const firstLens = bp.sections.find((s) => s.lens)?.lens ?? "calls";
 const boxOf = (id: string) => first.pieces[id] ?? hiddenBox(id, bp.variants, "pieces");
 const regionOf = (id: string): RegionPlace => first.regions[id] ?? (hiddenBox(id, bp.variants, "regions") as RegionPlace);
+const tones = ["write", "read", "event", "fail", "ok", "muted", "strong"];
 const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback;
 ---
 
-<svg class="bp-svg" viewBox={`0 0 ${bp.size.w} ${bp.size.h}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={bp.title} data-drawing data-lens={firstLens}>
+<svg class="bp-svg" viewBox={`0 0 ${bp.size.w} ${bp.size.h}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={bp.title} data-drawing data-floating data-lens={firstLens}>
   <defs>
     <marker id="bp-head-call" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M1.5 1.5L8.5 5L1.5 8.5" class="bp-head bp-head-call" />
@@ -26,6 +27,13 @@ const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback
     <marker id="bp-head-depends" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
       <path d="M1.5 1.5L10.5 6L1.5 10.5Z" class="bp-head bp-head-depends" />
     </marker>
+    {
+      tones.map((t) => (
+        <pattern id={`bp-dots-${t}`} width="3.5" height="3.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <circle cx="1.75" cy="1.75" r="1.05" class="bp-dot" data-tone={t} />
+        </pattern>
+      ))
+    }
   </defs>
 
   <g class="bp-regions">
@@ -48,7 +56,7 @@ const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback
   <g class="bp-arrows">
     {
       bp.arrows.map((a) => {
-        const g = arrowGeometry(boxOf(a.from), boxOf(a.to), a.bend);
+        const g = geometryOf(a, first, boxOf(a.from), boxOf(a.to));
         const at = arrowLabelAt(g);
         return (
           <g class:list={["bp-arrow", !arrowShown(a, first) && "is-off"]} data-arrow={a.id} data-kind={a.kind} data-from={a.from} data-to={a.to}>
@@ -68,12 +76,16 @@ const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback
         const box = boxOf(p.id);
         const shape = p.shape ?? "box";
         const paths = piecePaths(shape, box);
-        const text = pieceText(box, Boolean(p.sub));
-        const mark = markAt(box);
+        const open = isSheet(p, box);
+        const text = pieceText(box, Boolean(p.sub), shape, open);
+        const mark = markAt(box, shape, open);
+        const rule = sheetBox(shape, box, Boolean(p.sub)).y - 7;
         return (
-          <g class:list={["bp-piece", !first.pieces[p.id] && "is-off"]} data-piece={p.id} data-shape={shape}>
+          <g class:list={["bp-piece", !first.pieces[p.id] && "is-off", open && "has-sheet"]} data-piece={p.id} data-shape={shape}>
             <path class="bp-piece-body" d={paths.body} />
             {paths.cap && <path class="bp-piece-cap" d={paths.cap} />}
+            {p.sheet && <line class="bp-sheet-rule" x1={box.x} x2={box.x + box.w} y1={rule} y2={rule} />}
+            {p.sheet && <g class="bp-sheet" />}
             <text class="bp-piece-label" x={text.label.x} y={text.label.y}>
               {labelOf(p.id, p.label)}
             </text>
@@ -82,7 +94,8 @@ const labelOf = (id: string, fallback: string) => first.labels?.[id] ?? fallback
                 {first.subs?.[p.id] ?? p.sub}
               </text>
             )}
-            <text class="bp-piece-mark" x={mark.x} y={mark.y} />
+            <text class="bp-piece-mark" x={mark.x} y={mark.y} text-anchor={mark.anchor} />
+            <path class="bp-piece-ring" />
           </g>
         );
       })

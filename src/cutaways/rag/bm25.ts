@@ -53,3 +53,21 @@ export function bm25Scores(index: Bm25Index, query: string): number[] {
 export function matchedTerms(index: Bm25Index, doc: number, query: string): string[] {
   return [...new Set(terms(query))].filter((t) => index.freqs[doc].has(t));
 }
+
+export interface TermPart {
+  readonly term: string;
+  readonly weight: number;
+  readonly count: number;
+  readonly score: number;
+}
+
+export function bm25Parts(index: Bm25Index, doc: number, query: string): TermPart[] {
+  const norm = index.k1 * (1 - index.b + (index.b * index.lengths[doc]) / (index.avgLength || 1));
+  return matchedTerms(index, doc, query)
+    .map((term) => {
+      const weight = idf(index, term);
+      const count = index.freqs[doc].get(term) ?? 0;
+      return { term, weight, count, score: (weight * count * (index.k1 + 1)) / (count + norm) };
+    })
+    .sort((a, b) => b.score - a.score);
+}

@@ -1,3 +1,5 @@
+import { ring } from "../shaders/scene.ts";
+
 type V3 = [number, number, number];
 type V2 = [number, number];
 type Vertex = { p: V3; n: V3; uv: V2 };
@@ -38,7 +40,7 @@ export function slab(): Float32Array {
   return halves(-0.3, 1.4, -3.2, 1.9, 0.25);
 }
 
-export function tube(radius = 0.5, height = 1.3, around = 48): Float32Array {
+export function tube(radius = 0.5, height = 1.3, around = 20): Float32Array {
   const out: number[] = [];
   const at = (i: number, top: boolean): Vertex => {
     const a = (i / around) * Math.PI * 2;
@@ -88,4 +90,4 @@ export function sprites(): Float32Array {
   return new Float32Array(out);
 }
 
-export const MESHES = { floor, slab, tube, cards, sprites } as const;
+export const MESHES = { ring: () => ring(0.78, 0.3, 28, 11), floor, slab, tube, cards, sprites } as const;

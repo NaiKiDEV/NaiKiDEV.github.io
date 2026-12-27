@@ -1,0 +1,700 @@
+{
+ "version": "5.108.4",
+ "subtraction": {
+  "track": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 5900,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 5900,
+     "to": 8500,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    },
+    {
+     "from": 8500,
+     "to": 11000,
+     "landed": 8500,
+     "stale": false,
+     "version": 2
+    },
+    {
+     "from": 11000,
+     "to": 14000,
+     "landed": 8500,
+     "stale": true,
+     "version": 2
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    },
+    {
+     "from": 7600,
+     "to": 8500,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 5901,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 5901,
+     "to": 8500,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 8500,
+     "to": 11000,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 11000,
+     "to": 14000,
+     "name": "OrderList",
+     "stale": true
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 14000,
+     "ms": 5000
+    }
+   ],
+   "gc": [],
+   "removed": []
+  },
+  "five": [
+   {
+    "from": 0,
+    "to": 900,
+    "line": 570,
+    "value": true
+   },
+   {
+    "from": 900,
+    "to": 5900,
+    "line": 581,
+    "value": false
+   },
+   {
+    "from": 5900,
+    "to": 8500,
+    "line": 581,
+    "value": true
+   },
+   {
+    "from": 8500,
+    "to": 11000,
+    "line": 581,
+    "value": false
+   },
+   {
+    "from": 11000,
+    "to": 14000,
+    "line": 578,
+    "value": true
+   }
+  ],
+  "never": [
+   {
+    "from": 0,
+    "to": 900,
+    "line": 570,
+    "value": true
+   },
+   {
+    "from": 900,
+    "to": 14000,
+    "line": 574,
+    "value": false
+   }
+  ]
+ },
+ "observer": {
+  "track": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 2900,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 2900,
+     "to": 12000,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 2901,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 2901,
+     "to": 9000,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderBadge",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 6901,
+     "name": "OrderBadge",
+     "stale": false
+    },
+    {
+     "from": 6901,
+     "to": 9000,
+     "name": "OrderBadge",
+     "stale": true
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 12000,
+     "ms": 2000
+    }
+   ],
+   "gc": [
+    {
+     "from": 9000,
+     "to": 12000,
+     "due": 309000
+    }
+   ],
+   "removed": []
+  },
+  "asked": [
+   {
+    "from": 0,
+    "to": 900,
+    "value": true
+   },
+   {
+    "from": 900,
+    "to": 2901,
+    "value": false
+   },
+   {
+    "from": 2901,
+    "to": 9000,
+    "value": true
+   },
+   {
+    "from": 9000,
+    "to": 12000,
+    "value": false
+   }
+  ]
+ },
+ "timer": {
+  "track": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 4900,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 4900,
+     "to": 7000,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 4901,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 4901,
+     "to": 7000,
+     "name": "OrderList",
+     "stale": true
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 7000,
+     "ms": 4000
+    }
+   ],
+   "gc": [],
+   "removed": []
+  },
+  "timers": [
+   {
+    "from": 900,
+    "to": 4901,
+    "delay": 4001,
+    "fired": true
+   }
+  ],
+  "renders": [
+   {
+    "t": 0,
+    "stale": true,
+    "fetching": true
+   },
+   {
+    "t": 900,
+    "stale": false,
+    "fetching": false
+   },
+   {
+    "t": 4901,
+    "stale": true,
+    "fetching": false
+   }
+  ]
+ },
+ "triggers": {
+  "track": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 4900,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 4900,
+     "to": 7300,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    },
+    {
+     "from": 7300,
+     "to": 11300,
+     "landed": 7300,
+     "stale": false,
+     "version": 2
+    },
+    {
+     "from": 11300,
+     "to": 13500,
+     "landed": 7300,
+     "stale": true,
+     "version": 2
+    },
+    {
+     "from": 13500,
+     "to": 15000,
+     "landed": 13500,
+     "stale": false,
+     "version": 3
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    },
+    {
+     "from": 6400,
+     "to": 7300,
+     "paused": false
+    },
+    {
+     "from": 12600,
+     "to": 13500,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 4901,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 4901,
+     "to": 7300,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 7300,
+     "to": 11301,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 11301,
+     "to": 13500,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 13500,
+     "to": 15000,
+     "name": "OrderList",
+     "stale": false
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 15000,
+     "ms": 4000
+    }
+   ],
+   "gc": [],
+   "removed": []
+  }
+ },
+ "invalidate": {
+  "watched": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 3600,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 3600,
+     "to": 4500,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    },
+    {
+     "from": 4500,
+     "to": 11000,
+     "landed": 4500,
+     "stale": false,
+     "version": 2
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    },
+    {
+     "from": 3600,
+     "to": 4500,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 3600,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 3600,
+     "to": 4500,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 4500,
+     "to": 11000,
+     "name": "OrderList",
+     "stale": false
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 11000,
+     "ms": 10000
+    }
+   ],
+   "gc": [],
+   "removed": []
+  },
+  "unwatched": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 3600,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    },
+    {
+     "from": 3600,
+     "to": 8500,
+     "landed": 900,
+     "stale": true,
+     "version": 1
+    },
+    {
+     "from": 8500,
+     "to": 11000,
+     "landed": 8500,
+     "stale": false,
+     "version": 2
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    },
+    {
+     "from": 7600,
+     "to": 8500,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "Avatar",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 1800,
+     "name": "Avatar",
+     "stale": false
+    },
+    {
+     "from": 7600,
+     "to": 8500,
+     "name": "Avatar",
+     "stale": true
+    },
+    {
+     "from": 8500,
+     "to": 11000,
+     "name": "Avatar",
+     "stale": false
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 11000,
+     "ms": 10000
+    }
+   ],
+   "gc": [
+    {
+     "from": 1800,
+     "to": 7600,
+     "due": 301800
+    }
+   ],
+   "removed": []
+  },
+  "flags": {
+   "watched": [
+    {
+     "from": 0,
+     "to": 3600,
+     "value": false
+    },
+    {
+     "from": 3600,
+     "to": 4500,
+     "value": true
+    },
+    {
+     "from": 4500,
+     "to": 11000,
+     "value": false
+    }
+   ],
+   "unwatched": [
+    {
+     "from": 0,
+     "to": 3600,
+     "value": false
+    },
+    {
+     "from": 3600,
+     "to": 8500,
+     "value": true
+    },
+    {
+     "from": 8500,
+     "to": 11000,
+     "value": false
+    }
+   ]
+  }
+ },
+ "gc": {
+  "track": {
+   "ages": [
+    {
+     "from": 900,
+     "to": 11400,
+     "landed": 900,
+     "stale": false,
+     "version": 1
+    }
+   ],
+   "fetches": [
+    {
+     "from": 0,
+     "to": 900,
+     "paused": false
+    }
+   ],
+   "watching": [
+    {
+     "from": 0,
+     "to": 900,
+     "name": "OrderList",
+     "stale": true
+    },
+    {
+     "from": 900,
+     "to": 5000,
+     "name": "OrderList",
+     "stale": false
+    },
+    {
+     "from": 6600,
+     "to": 8400,
+     "name": "OrderBadge",
+     "stale": false
+    }
+   ],
+   "limits": [
+    {
+     "from": 0,
+     "to": 11400,
+     "ms": 20000
+    }
+   ],
+   "gc": [
+    {
+     "from": 5000,
+     "to": 6600,
+     "due": 8000
+    },
+    {
+     "from": 8400,
+     "to": 11400,
+     "due": 11400
+    }
+   ],
+   "removed": [
+    11400
+   ]
+  },
+  "timers": [
+   {
+    "from": 900,
+    "to": 3900,
+    "delay": 3000,
+    "fired": true
+   },
+   {
+    "from": 5000,
+    "to": 6600,
+    "delay": 3000,
+    "fired": false
+   },
+   {
+    "from": 8400,
+    "to": 11400,
+    "delay": 3000,
+    "fired": true
+   }
+  ],
+  "gcTimes": [
+   {
+    "t": 0,
+    "ms": 3000
+   }
+  ]
+ }
+}

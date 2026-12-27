@@ -1,8 +1,45 @@
 ---
-import { LAYERS } from "./spec";
+import Specimen from "../kit/Specimen.astro";
+import { SHOWS } from "../kit/example";
+import StepperParts from "./StepperParts.astro";
+import { LAYERS, LAYER_NAMES, STEPPER, money } from "./spec";
+
+const show = SHOWS[2];
 ---
 
-<div class="cp-layers">
+<Specimen label="A stepper as a primitive, as a styled component and in a pattern, and the layers each option publishes" name="layers" class="cp-layers">
+  <div class="cp-stack">
+    {
+      LAYER_NAMES.map((layer) => (
+        <div class="cp-layer">
+          <p class="gd-zone">{layer.label}</p>
+          <div class="ds cp-island" data-part={`l-${layer.id}`} aria-hidden="true">
+            {layer.id === "primitive" && (
+              <div class="cp-raw">
+                <button type="button" tabindex="-1">-</button>
+                <input type="text" size="3" value={String(STEPPER.value)} readonly tabindex="-1" />
+                <button type="button" tabindex="-1">+</button>
+              </div>
+            )}
+            {layer.id === "styled" && <StepperParts />}
+            {layer.id === "pattern" && (
+              <div class="cp-ticket">
+                <p class="ds-title">{show.title}</p>
+                <StepperParts />
+                <div class="ds-split">
+                  <span class="ds-label">
+                    Total <span class="ds-num">{money(STEPPER.value * STEPPER.priceCents)}</span>
+                  </span>
+                  <span class="ds-button">Continue</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ))
+    }
+  </div>
+
   <table class="cp-table cp-layers-table">
     <thead>
       <tr>
@@ -14,8 +51,13 @@ import { LAYERS } from "./spec";
     <tbody>
       {
         LAYERS.map((l) => (
-          <tr>
+          <tr data-term={l.layers.map((id) => `l-${id}`).join(" ")} tabindex="0">
             <th scope="row" class="cp-name">
+              <span class="cp-cover" aria-hidden="true">
+                {LAYER_NAMES.map((layer) => (
+                  <span data-on={(l.layers as readonly string[]).includes(layer.id) ? "" : undefined}>{layer.label}</span>
+                ))}
+              </span>
               {l.publishes}
             </th>
             <td class="cp-soft">
@@ -31,4 +73,4 @@ import { LAYERS } from "./spec";
       }
     </tbody>
   </table>
-</div>
+</Specimen>

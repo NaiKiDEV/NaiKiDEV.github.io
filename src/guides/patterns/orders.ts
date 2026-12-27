@@ -1,4 +1,4 @@
-import { ORDER } from "../kit/example";
+import { ORDER } from "../kit/example.ts";
 
 export type OrdersAnswer = "answer" | "none" | "fail" | "wait";
 export type PaymentsAnswer = "answer" | "fail";

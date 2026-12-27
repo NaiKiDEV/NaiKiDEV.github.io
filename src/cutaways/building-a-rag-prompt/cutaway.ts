@@ -40,7 +40,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Sources can follow the ranking or the documents. In rank order the strongest match comes first and the source numbers follow the ranking. In [[sources|document order]] the sources of each document sit together in the order they appear in it. The steps of a procedure or the parts of a passage split across chunks then read in sequence, and the model can see which passages come from the same document. The cost is that a source's position no longer says how well it matched.",
         "Document order suits answers drawn from a few long documents whose sections depend on each other, such as manuals and contracts, and rank order suits sources from many short, independent documents. A mixed order keeps documents in the order of their best chunk and puts the chunks of each document in reading order. In every order the numbers follow the position in the prompt, so a source's number says where it sits, not how it ranked.",
       ],
-      preset: { question: "transfer", k: 5, order: "document", emphasis: "prompt" },
+      preset: { question: "transfer", k: 5, budget: 600, order: "document", emphasis: "prompt" },
     },
     {
       id: "position",
@@ -49,7 +49,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Liu et al. gave models a question with 10, 20 or 30 documents, one of which held the answer, and moved that document from the first position to the last. Accuracy was highest with the answer at the start or the end of the context and lowest in the middle, and in the longer settings one model scored worse in the worst position than with no documents at all. Ordering [[sources|best at the ends]] follows from that result. It puts the best chunk first, the second best last and the weakest in the middle. The paper itself suggested ranking relevant documents toward the start or retrieving fewer.",
         "Later work disagrees on how far the effect generalises. Veseli et al. (2025) found it strongest when the input fills up to half of the model's context window, and with fuller windows the advantage of the start faded while information near the end stayed easiest to use. Chroma's tests of recent models found no notable difference between positions in a simple lookup task, although accuracy still fell as the input grew. For prompts of 20,000 tokens and more, Anthropic's guide places the documents before the instructions and the [[question|question]], and reports that a question at the end improved response quality by up to 30 percent in its tests.",
       ],
-      preset: { question: "carer", k: 5, order: "edges", emphasis: "prompt" },
+      preset: { question: "carer", k: 5, budget: 600, order: "edges", emphasis: "prompt" },
     },
     {
       id: "overlap",
@@ -76,7 +76,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Each [[sources|source]] gets a number in the order it appears in the prompt and a label, usually its document title, and the instructions ask for citations by number. The numbers mean something only within one prompt, so the application stores the map from each number to its document and span with the answer. The map turns each citation into a link to the passage. Numbers are short and easy to validate, while document ids or URLs used as labels cost more tokens and resolve only when they are copied exactly.",
         "Part of a citation can be checked mechanically. A number that matches no source, or a sentence with no number, can be found in the text. Whether the cited source supports the sentence needs a reviewer or a second model, and it is the property evaluations measure as faithfulness. Asking for word-for-word quotes lets the application look each quote up in the source text. Some model APIs take the sources as separate documents and return each citation as a pointer into them that the API guarantees is valid, which a number written into the answer isn't.",
       ],
-      preset: { question: "carer", k: 5, merge: true, emphasis: "prompt" },
+      preset: { question: "carer", k: 5, budget: 600, merge: true, emphasis: "prompt" },
     },
     {
       id: "grounded",
@@ -85,7 +85,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "[[instructions|Grounding instructions]] ask the model to answer only from the sources, to cite each source it uses, and to say so when the sources don't contain the answer. Answering only from the sources makes every claim checkable against the prompt, since anything the model adds from its training data has no source to point to. Permission to say that the sources don't contain the answer gives the model a correct response to a question the corpus can't answer.",
         "An instruction is a request the model was trained to follow, not a constraint the system enforces. Grounding is therefore checked on the output, with citations that resolve, quotes that match their source and faithfulness evaluations on a test set. Answering only from the sources also rules out general knowledge that would help, such as explaining a term the sources use without defining it. Some systems allow that knowledge and ask the model to mark the statements that don't come from the sources.",
       ],
-      preset: { question: "wifi", k: 3, fullInstructions: true, emphasis: "prompt" },
+      preset: { question: "wifi", k: 3, budget: 300, emphasis: "prompt" },
     },
     {
       id: "conflicts",
@@ -94,7 +94,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Retrieval ranks by similarity to the question, and an outdated version of a document matches about as well as the current one, because both are about the same thing. When both reach the prompt the sources disagree, and the retrieved chunks may not say which one applies. [[sources|Dates on the source labels]] and an [[instructions|instruction]] to follow the most recently updated source and to say that the sources disagree give the model a rule for choosing and ask it to point out the conflict.",
         "The dates cost a few tokens per source, and a date is only as reliable as the metadata behind it. An updated date also changes when a typo is corrected, and a policy can be published before it takes effect, so an effective date is the better field where documents have one. The other option keeps outdated versions out of the prompt. The indexing pipeline removes or flags a document when a newer version replaces it, or the search filters on a status stored with each chunk. That requires knowing which document replaces which, and it loses the history needed for questions about what applied at an earlier date.",
       ],
-      preset: { question: "refund-deadline", k: 3, dates: true, instructions: "dated", fullInstructions: true, emphasis: "prompt" },
+      preset: { question: "refund-deadline", k: 3, budget: 600, dates: true, instructions: "dated", emphasis: "prompt" },
     },
   ],
   related: [{ label: "RAG cheat sheet", href: "/sheets/retrieval-augmented-generation/" }],

@@ -1,0 +1,104 @@
+.rf-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.ds .rf-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ds .rf-fieldset legend {
+  margin-bottom: 2px;
+  padding: 0;
+}
+
+.ds .rf-seat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.ds .rf-submit {
+  min-width: 9.5em;
+}
+
+.rf-legend {
+  display: grid;
+  align-content: start;
+  padding-top: 0.25rem;
+}
+
+.rf-list {
+  margin: 0 0 1.4rem;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.rf-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.55rem 0.35rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-soft);
+  font-size: 0.875rem;
+  cursor: default;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.rf-list li:hover,
+.rf-list li:focus-visible,
+.rf-list li.is-on {
+  outline: none;
+  background: rgb(255 178 62 / 0.08);
+  color: var(--accent);
+}
+
+.rf-kind {
+  color: var(--muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.rf-reset {
+  justify-self: start;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.25em;
+  cursor: pointer;
+}
+
+.rf-reset:hover {
+  color: var(--text);
+}
+
+.rf-reset:focus-visible {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 760px) {
+  .rf-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+}

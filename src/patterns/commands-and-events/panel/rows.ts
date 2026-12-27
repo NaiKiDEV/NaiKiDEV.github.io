@@ -1,5 +1,5 @@
-import { commandQueued, commandSettled, commandStarted, eventFailed, is, stateChanged, type Status } from "../example/kernel/store";
-import type { Entry } from "../example/kernel/timeline";
+import { commandQueued, commandSettled, commandStarted, eventFailed, is, stateChanged, type Status } from "../example/kernel/store.ts";
+import type { Entry } from "../example/kernel/timeline.ts";
 
 export type RowKind = "command" | "event" | "state";
 
@@ -10,7 +10,6 @@ export interface Row {
   readonly name: string;
   readonly text: string;
   readonly parent: number | null;
-  readonly depth: number;
   readonly index: number;
   readonly at: number;
   readonly failed: boolean;
@@ -87,12 +86,11 @@ export function derive(entries: readonly Entry[]): Derived {
   const children = new Map<number, number[]>();
   const byId = new Map<number, Row>();
 
-  function add(row: Omit<Row, "depth">): void {
+  function add(row: Row): void {
     const parent = row.parent === null ? undefined : byId.get(row.parent);
-    const full: Row = { ...row, depth: parent ? parent.depth + 1 : 0 };
-    rows.push(full);
-    byId.set(full.id, full);
-    if (parent) children.set(parent.id, [...(children.get(parent.id) ?? []), full.id]);
+    rows.push(row);
+    byId.set(row.id, row);
+    if (parent) children.set(parent.id, [...(children.get(parent.id) ?? []), row.id]);
   }
 
   function update(id: number, patch: Partial<Run>): void {

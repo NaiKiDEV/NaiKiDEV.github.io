@@ -1,6 +1,7 @@
 ---
 import Specimen from "../kit/Specimen.astro";
 import Choices from "../kit/Choices.astro";
+import PaletteMap from "./PaletteMap.astro";
 import { resolve } from "../kit/resolve";
 import { BOX_OFFICE } from "../kit/tokens";
 import { HALL_ROWS, ORDER, SEATS_PER_ROW, SEAT_STATES, seatState } from "../kit/example";
@@ -25,7 +26,7 @@ const picked = ORDER.seats.map((s) => s.seat).join(", ");
     <Choices name="hue" label="Action colour" options={ROLE_CHOICES.hue} value={ROLE_START.hue} />
   </div>
 
-  <div class="fd-roles-layout">
+  <div class="fd-roles-layout" data-mirror>
     <div class="ds fd-roles-app">
       <section class="ds-screen" aria-label="Seat picker">
         <header class="ds-bar" data-part="c-divider">
@@ -117,6 +118,8 @@ const picked = ORDER.seats.map((s) => s.seat).join(", ");
       </table>
     </div>
   </div>
+
+  <PaletteMap />
 </Specimen>
 
 <script>

@@ -181,7 +181,7 @@ fn fs_main(in: FragmentIn) -> @location(0) vec4f {
   let dx = dpdx(in.uv);
   let dy = dpdy(in.uv);
   var base = vec4f(0.36, 0.56, 0.64, 1.0);
-  if (in.uv.y > 0.5) {
+  if (in.uv.y > 0.25) {
     base = textureSampleGrad(image, image_sampler, in.uv, dx, dy);
   }
   return vec4f(base.rgb * (0.3 + 0.7 * diffuse), 1.0);

@@ -1,5 +1,5 @@
-import type { TopicId } from "../../data/topics";
-import type { SeriesId } from "./series";
+import type { TopicId } from "../../data/topics.ts";
+import type { SeriesId } from "./series.ts";
 
 export interface Guide {
   readonly slug: string;

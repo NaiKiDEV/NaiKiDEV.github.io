@@ -25,11 +25,18 @@ export class Column {
     for (const f of this.fields) f[to] = f[from] ?? 0;
     this.ticks[to] = this.ticks[from] ?? 0;
   }
+
+  fork(): Column {
+    const next = new Column(this.type, 0);
+    next.fields = this.fields.map((f) => f.slice());
+    next.ticks = this.ticks.slice();
+    return next;
+  }
 }
 
 export interface Edge {
-  add?: Table;
-  remove?: Table;
+  add?: Table | undefined;
+  remove?: Table | undefined;
 }
 
 export class Table {
@@ -44,11 +51,11 @@ export class Table {
   length = 0;
   capacity = FIRST_CAPACITY;
 
-  constructor(id: number, types: readonly ComponentType[]) {
+  constructor(id: number, types: readonly ComponentType[], columns?: readonly Column[]) {
     this.id = id;
     this.types = types;
     this.key = keyOf(types);
-    this.columns = types.filter((t) => !t.tag).map((t) => new Column(t, this.capacity));
+    this.columns = columns ?? types.filter((t) => !t.tag).map((t) => new Column(t, this.capacity));
     for (const c of this.columns) this.column.set(c.type.id, c);
     for (const t of types) this.has.add(t.id);
     this.entities = new Float64Array(this.capacity);
@@ -73,6 +80,18 @@ export class Table {
     this.entities[row] = moved;
     for (const c of this.columns) c.copyRow(last, row);
     return moved;
+  }
+
+  fork(): Table {
+    const next = new Table(
+      this.id,
+      this.types,
+      this.columns.map((c) => c.fork()),
+    );
+    next.entities = this.entities.slice();
+    next.length = this.length;
+    next.capacity = this.capacity;
+    return next;
   }
 
   matches(query: Query): boolean {
@@ -119,11 +138,16 @@ class TableCursor implements Cursor {
   }
 }
 
+function width(table: Table): number {
+  return table.columns.reduce((n, c) => n + c.fields.length, 0);
+}
+
 export interface ArchetypeStats {
   moves: number;
   edgeHits: number;
   edgeMisses: number;
   tablesCreated: number;
+  written: number;
 }
 
 export class ArchetypeStorage implements Storage {
@@ -131,7 +155,7 @@ export class ArchetypeStorage implements Storage {
   readonly tables: Table[] = [];
   readonly byKey = new Map<string, Table>();
   readonly cache = new Map<string, Cached>();
-  readonly stats: ArchetypeStats = { moves: 0, edgeHits: 0, edgeMisses: 0, tablesCreated: 0 };
+  readonly stats: ArchetypeStats = { moves: 0, edgeHits: 0, edgeMisses: 0, tablesCreated: 0, written: 0 };
   tableOf: number[] = [];
   rowOf: number[] = [];
 
@@ -156,6 +180,22 @@ export class ArchetypeStorage implements Storage {
       this.cache.set(key, cached);
     }
     return cached.tables;
+  }
+
+  fork(): ArchetypeStorage {
+    const next = new ArchetypeStorage();
+    for (const t of this.tables) {
+      const copy = t.fork();
+      next.tables.push(copy);
+      next.byKey.set(copy.key, copy);
+    }
+    const same = (t: Table | undefined): Table | undefined => (t ? next.tables[t.id] : undefined);
+    for (const t of this.tables) for (const [type, edge] of t.edges) same(t)?.edges.set(type, { add: same(edge.add), remove: same(edge.remove) });
+    for (const [key, c] of this.cache) next.cache.set(key, { query: c.query, tables: c.tables.map((t) => same(t)!) });
+    next.tableOf = [...this.tableOf];
+    next.rowOf = [...this.rowOf];
+    Object.assign(next.stats, this.stats);
+    return next;
   }
 
   locate(entity: Entity): { table: Table; row: number } | null {
@@ -186,6 +226,14 @@ export class ArchetypeStorage implements Storage {
       if (array) array[row] = values?.[f] ?? 0;
     });
     col.ticks[row] = tick;
+    this.stats.written += type.fields.length;
+  }
+
+  private fill(table: Table, row: number): void {
+    const moved = table.swapRemove(row);
+    if (moved === null) return;
+    this.place(moved, table, row);
+    this.stats.written += 1 + width(table);
   }
 
   private edge(from: Table, type: ComponentType, adding: boolean): Table {
@@ -221,11 +269,12 @@ export class ArchetypeStorage implements Storage {
       if (!src) continue;
       col.fields.forEach((f, i) => (f[next] = src.fields[i]?.[row] ?? 0));
       col.ticks[next] = src.ticks[row] ?? 0;
+      this.stats.written += col.fields.length;
     }
-    const moved = from.swapRemove(row);
-    if (moved !== null) this.place(moved, from, row);
+    this.fill(from, row);
     this.place(entity, to, next);
     this.stats.moves++;
+    this.stats.written++;
     return next;
   }
 
@@ -234,12 +283,12 @@ export class ArchetypeStorage implements Storage {
     const row = table.push(entity);
     for (const [type, values] of parts) this.write(table, row, type, values, tick);
     this.place(entity, table, row);
+    this.stats.written++;
   }
 
   delete(entity: Entity): void {
     const { table, row } = this.at(entity);
-    const moved = table.swapRemove(row);
-    if (moved !== null) this.place(moved, table, row);
+    this.fill(table, row);
     const index = indexOf(entity);
     this.tableOf[index] = -1;
     this.rowOf[index] = -1;

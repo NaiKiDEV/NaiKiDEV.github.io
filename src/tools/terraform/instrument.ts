@@ -1,527 +1,451 @@
 import "./instrument.css";
-import type { GutterMark, Instrument, InstrumentHost, Token } from "../kit/types";
-import { apply as applyPlan, equal, managedBy, plan, refreshOnly, type AttrChange, type Change, type Plan, type RealObject, type State, type Step, type World } from "./model";
-import { editObject, seed, type TerraformPreset } from "./project";
-import { RESOURCES, Unknown, isMap, type Attrs, type Value } from "./provider";
+import { onStageOpen, stageVisible } from "../../lib/stage";
+import type { GutterMark, Instrument, InstrumentHost } from "../kit/types";
+import type { Row } from "./compare.ts";
+import { firstRow, headingsOf, marksFor } from "./describe.ts";
+import { button, el } from "./dom.ts";
+import { markLines, onCaret } from "./editor-link.ts";
+import { paintHcl } from "./highlight.ts";
+import { legend } from "./legend.ts";
+import { apply as applyPlan, refreshOnly, type Change, type Inspection, type RealObject, type State, type World } from "./model.ts";
+import { renderInfra, renderState, type PanelData } from "./panels.ts";
+import { logLines, planLines, summary, type Line } from "./plan-text.ts";
+import { editObject, seed, type Neighbour, type TerraformPreset } from "./project.ts";
+import { RESOURCES } from "./provider.ts";
+import { race, type Mode, type Race } from "./runs.ts";
+import { RunsView } from "./runs-view.ts";
+import { sceneOf, type Scene, type SceneInput } from "./scene.ts";
+import { SheetView } from "./sheet-view.ts";
+import { filmOf, refreshFilm, type Film } from "./timeline.ts";
 
 const FILE = "main.tf";
 
-const SYMBOL: Record<Change["action"], string> = {
-  create: "+",
-  update: "~",
-  replace: "-/+",
-  delete: "-",
-  read: "<=",
-  noop: "",
-  forget: ".",
-};
+type View = "sheet" | "plan" | "log" | "runs";
 
-const VERB: Record<Step["kind"], string> = {
-  create: "create",
-  update: "modify",
-  destroy: "destroy",
-  read: "read",
-  forget: "forget",
-  deposed: "destroy",
-  replacement: "create",
-  import: "import",
-};
+const VIEWS: readonly { readonly id: View; readonly label: string }[] = [
+  { id: "sheet", label: "Drawing" },
+  { id: "plan", label: "Plan" },
+  { id: "log", label: "Last apply" },
+  { id: "runs", label: "Two runs" },
+];
 
-const TONE: Partial<Record<Change["action"], GutterMark["tone"]>> = {
-  create: "hit",
-  update: "warn",
-  replace: "error",
-  delete: "error",
-  read: "run",
-  forget: "dim",
-};
+const TONE: Partial<Record<Change["action"], GutterMark["tone"]>> = { create: "hit", update: "run", replace: "error", delete: "error", read: "warn", forget: "dim" };
 
-const KEY_ATTRS: Readonly<Record<string, readonly string[]>> = {
-  aws_vpc: ["cidr_block", "tags"],
-  aws_security_group: ["name", "description", "vpc_id"],
-  aws_db_parameter_group: ["name", "family"],
-  aws_db_instance: ["identifier", "engine_version", "instance_class", "allocated_storage", "parameter_group_name", "vpc_security_group_ids"],
-  aws_s3_bucket: ["bucket", "tags"],
-  aws_cloudwatch_log_group: ["name", "retention_in_days"],
-  aws_iam_policy: ["name", "arn"],
-  aws_iam_policy_document: ["json"],
-};
-
-const BLOCK_WORDS = new Set(["resource", "data", "output", "moved", "import", "removed", "provider", "variable", "locals", "terraform", "lifecycle", "parameter", "statement", "principals", "backend", "required_providers"]);
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-export function fmt(v: Value | undefined, sensitive = false): string {
-  if (sensitive && v !== null && v !== undefined && !(v instanceof Unknown)) return "(sensitive value)";
-  if (v === undefined || v === null) return "null";
-  if (v instanceof Unknown) return "(known after apply)";
-  if (typeof v === "string") return JSON.stringify(v);
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  if (Array.isArray(v)) return `[${v.map((x) => fmt(x)).join(", ")}]`;
-  if (isMap(v)) {
-    const entries = Object.entries(v);
-    return entries.length ? `{ ${entries.map(([k, x]) => `${k} = ${fmt(x)}`).join(", ")} }` : "{}";
-  }
-  return String(v);
-}
-
-function attrLine(a: AttrChange, width: number): string {
-  const name = a.name.padEnd(width);
-  const tail = a.forces ? " # forces replacement" : "";
-  if (a.op === "+") return `+ ${name} = ${fmt(a.after, a.sensitive)}`;
-  if (a.op === "-") return `- ${name} = ${fmt(a.before, a.sensitive)} -> null`;
-  return `~ ${name} = ${fmt(a.before, a.sensitive)} -> ${fmt(a.after, a.sensitive)}${tail}`;
-}
-
-function header(c: Change): string {
-  if (c.mode === "data") return `# ${c.address} will be read during apply`;
-  switch (c.action) {
-    case "create":
-      return `# ${c.address} will be created`;
-    case "update":
-      return `# ${c.address} will be updated in-place`;
-    case "replace":
-      return `# ${c.address} must be replaced`;
-    case "delete":
-      return `# ${c.address} will be destroyed`;
-    case "forget":
-      return `# ${c.address} will no longer be managed by Terraform, but will not be destroyed`;
-    default:
-      return c.importing ? `# ${c.address} will be imported` : c.previous ? `# ${c.previous} has moved to ${c.address}` : `# ${c.address}`;
-  }
-}
-
-function symbolOf(c: Change): string {
-  if (c.action === "replace") return c.cbd ? "+/-" : "-/+";
-  return SYMBOL[c.action];
-}
-
-function paintHcl(text: string): Token[][] {
-  return text.split("\n").map((line) => {
-    const tokens: Token[] = [];
-    const hash = line.search(/(^|\s)(#|\/\/)/);
-    const code = hash >= 0 ? line.slice(0, hash) : line;
-    const comment = hash >= 0 ? line.slice(hash) : "";
-    const re = /("(?:[^"\\]|\\.)*"?)|\b((?:data|var|local)\.[A-Za-z0-9_.\-[\]]+|aws_[a-z0-9_]+\.[A-Za-z0-9_.\-[\]]+)|\b(true|false|null|\d+(?:\.\d+)?)\b|^(\s*)([a-z_]+)(?=\s*(?:"|\{))/g;
-    let last = 0;
-    for (const m of code.matchAll(re)) {
-      const at = m.index ?? 0;
-      if (at > last) tokens.push({ text: code.slice(last, at) });
-      if (m[1]) tokens.push({ text: m[1], kind: "str" });
-      else if (m[2]) tokens.push({ text: m[2], kind: "var" });
-      else if (m[3]) tokens.push({ text: m[3], kind: "flag" });
-      else if (m[5] !== undefined) {
-        if (m[4]) tokens.push({ text: m[4] });
-        tokens.push({ text: m[5], kind: BLOCK_WORDS.has(m[5]) ? "key" : undefined });
-      }
-      last = at + m[0].length;
-    }
-    if (last < code.length) tokens.push({ text: code.slice(last) });
-    if (comment) tokens.push({ text: comment, kind: "comment" });
-    return tokens;
-  });
-}
-
-function summary(p: Plan): string {
-  if (p.errors.length) return `Error: ${p.errors[0]?.summary ?? ""}`;
-  const any = p.steps.length || p.moves.length || p.outputs.length;
-  if (!any) return "No changes.";
-  const imports = p.imports ? `${p.imports} to import, ` : "";
-  return `Plan: ${imports}${p.add} to add, ${p.change} to change, ${p.destroy} to destroy.`;
+interface Playing {
+  readonly film: Film;
+  readonly before: Scene;
+  readonly after: Scene;
+  readonly race: Race | null;
+  readonly done: string;
+  readonly doing: string;
 }
 
 function createInstrument(): Instrument<TerraformPreset> {
   let host: InstrumentHost | null = null;
   let text = "";
+  let name = "";
   let state: State = { serial: 0, lineage: "", resources: [], outputs: {} };
   let world: World = { objects: [], generation: 0 };
-  let gone: RealObject[] = [];
-  let last = "none";
-  let current: Plan | null = null;
-  let focusIds: string[] = [];
+  let beside: { spec: Neighbour; state: State } | null = null;
+  let gone: readonly RealObject[] = [];
+  let scene: Scene | null = null;
+  let good: Inspection | null = null;
+  let playing: Playing | null = null;
+  let queued: (() => void) | null = null;
+  let chosen = "";
+  let lit = new Set<string>();
+  let focusIds: readonly string[] = [];
+  let mode: Mode = "lock";
+  let view: View = "plan";
+  let log: readonly Line[] = [];
+  let raced: { text: string; from: { state: State; world: World }; to: { state: State; world: World } } | null = null;
+  let raf = 0;
+  let step = "";
+  let marked: readonly number[] | null = null;
+  let editing = false;
+  const dirty = { state: true, infra: true };
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = window.matchMedia("(max-width: 1000px)");
 
+  const root = el("div", "tf");
+  const status = el("p", "tf-status");
+  const applyBtn = button("tl-btn", "Apply", () => runApply());
+  const refreshBtn = button("tl-btn", "Refresh only", () => runRefresh());
   const head = el("div", "tf-head");
-  const label = el("span", "tf-label", "Plan, in apply order");
-  const actions = el("div", "tf-actions");
-  const applyBtn = el("button", "tl-btn", "Apply");
-  applyBtn.type = "button";
-  const refreshBtn = el("button", "tl-btn", "Refresh only");
-  refreshBtn.type = "button";
-  actions.append(applyBtn, refreshBtn);
-  head.append(label, actions);
+  head.append(applyBtn, refreshBtn, status);
 
-  const rows = el("div", "tf-rows");
-  rows.setAttribute("aria-label", "Plan");
-
-  const foot = el("dl", "tl-readouts tf-foot");
-  const readout = (name: string): HTMLElement => {
-    foot.append(el("dt", "", name), el("dd"));
-    return foot.lastElementChild as HTMLElement;
-  };
-  const planOut = readout("Plan");
-  const refreshOut = readout("Refresh");
-  const stateOut = readout("State");
-  const lastOut = readout("Last apply");
+  const sheet = new SheetView((key) => pick(key), () => wake());
+  const tabs = VIEWS.map((v) => {
+    const b = button("tl-tab", v.label, () => show(v.id));
+    b.dataset.view = v.id;
+    return b;
+  });
+  const tabBar = el("div", "tf-tabs");
+  tabBar.append(...tabs);
+  const editBtn = button("tl-btn tl-btn-small", "Change in console", () => outside("edit"));
+  const deleteBtn = button("tl-btn tl-btn-small", "Delete in console", () => outside("delete"));
+  const runBtn = button("tl-btn tl-btn-small", "Run both", () => runRace(true));
+  const extra = el("div", "tf-extra");
+  extra.append(editBtn, deleteBtn, runBtn);
+  const lines = el("div", "tf-lines");
+  lines.tabIndex = 0;
+  lines.setAttribute("role", "region");
+  const runs = new RunsView((m) => {
+    mode = m;
+    runs.mode(m);
+    runRace(true);
+  });
+  const detail = el("div", "tf-detail");
+  detail.append(lines, runs.root);
+  const bar = el("div", "tf-bar");
+  bar.append(tabBar, extra);
+  root.append(head, sheet.root, legend(), bar, detail);
 
   const statePanel = el("div", "tf-panel");
   const infraPanel = el("div", "tf-panel");
 
-  function lines(parent: HTMLElement, items: readonly string[], cls = "tf-line"): void {
-    for (const t of items) parent.append(el("div", cls, t));
+  const input = (): SceneInput => ({
+    main: { name: name || "main.tf", text, state },
+    beside: beside ? { name: beside.spec.name, text: beside.spec.text, state: beside.state } : null,
+    world,
+    last: good,
+  });
+
+  const rowAt = (key: string): Row | null => scene?.rows.find((r) => r.key === key) ?? null;
+
+  function wake(): void {
+    if (!raf) raf = requestAnimationFrame(tick);
   }
 
-  function attrBlock(c: { attrs: readonly AttrChange[]; hidden: number }): string[] {
-    const width = Math.min(24, Math.max(0, ...c.attrs.map((a) => a.name.length)));
-    const out = c.attrs.map((a) => attrLine(a, width));
-    if (c.hidden > 0) out.push(`# (${c.hidden} unchanged ${c.hidden === 1 ? "attribute" : "attributes"} hidden)`);
-    return out;
+  function tick(): void {
+    raf = 0;
+    const now = performance.now();
+    if (playing && sheet.sheet.over(now)) finish(true);
+    if (!playing && queued && !sheet.sheet.gliding(now)) {
+      const next = queued;
+      queued = null;
+      next();
+    }
+    if (playing) follow(sheet.sheet.time(now));
+    sheet.sheet.draw(now, sheet.scrolled, chosen, lit, sheet.over);
+    if (playing || queued || sheet.sheet.busy(now)) wake();
   }
 
-  function renderPlan(p: Plan): void {
-    const frag = document.createDocumentFragment();
-    if (p.errors.length) {
-      for (const e of p.errors) {
-        const box = el("div", "tf-error");
-        box.append(el("div", "tf-error-title", `Error: ${e.summary}`));
-        if (e.line) box.append(el("div", "tf-line tf-dim", `on main.tf line ${e.line}`));
-        if (e.detail) box.append(el("p", "tf-error-detail", e.detail));
-        frag.append(box);
-      }
-      rows.replaceChildren(frag);
-      return;
-    }
-    if (p.drift.length) {
-      const box = el("div", "tf-drift");
-      box.append(el("div", "tf-section", "Objects have changed outside of Terraform"));
-      for (const d of p.drift) {
-        const row = el("div", "tf-row");
-        row.dataset.address = d.address;
-        row.dataset.kind = d.kind;
-        row.append(el("span", "tf-n"), el("span", "tf-sym", d.kind === "deleted" ? "-" : "~"), el("span", "tf-addr", d.address), el("span", "tf-verb", d.kind === "deleted" ? "deleted" : "changed"));
-        box.append(row);
-        const detail = el("div", "tf-detail");
-        detail.dataset.address = d.address;
-        lines(detail, [d.kind === "deleted" ? `# ${d.address} has been deleted` : `# ${d.address} has changed`, ...attrBlock({ attrs: d.attrs, hidden: 0 })]);
-        box.append(detail);
-      }
-      frag.append(box);
-    }
-    const any = p.steps.length || p.moves.length || p.outputs.length;
-    if (!any) {
-      frag.append(el("div", "tf-none", "No changes. Your infrastructure matches the configuration."));
-      rows.replaceChildren(frag);
-      return;
-    }
-    if (p.steps.length || p.moves.length) frag.append(el("div", "tf-section", "Terraform will perform the following actions"));
-    for (const s of p.steps) {
-      const c = s.change;
-      const row = el("div", "tf-row");
-      row.dataset.address = c.address;
-      row.dataset.action = c.action;
-      row.dataset.kind = s.kind;
-      const addr = s.kind === "deposed" ? `${c.address} (deposed object)` : c.address;
-      row.append(el("span", "tf-n", String(s.step)), el("span", "tf-sym", c.importing && c.action === "noop" ? "" : symbolOf(c)), el("span", "tf-addr", addr), el("span", "tf-verb", VERB[s.kind]));
-      row.title = `${addr}: ${VERB[s.kind]}`;
-      frag.append(row);
-      if (!s.first) continue;
-      const detail = el("div", "tf-detail");
-      detail.dataset.address = c.address;
-      const notes: string[] = [header(c)];
-      if (c.reason) notes.push(`# ${c.reason}`);
-      if (c.previous && c.action !== "noop") notes.push(`# (moved from ${c.previous})`);
-      if (c.importing && c.action !== "noop") notes.push(`# (imported from "${c.importing}")`);
-      lines(detail, notes, "tf-line tf-dim");
-      const body = attrBlock(c);
-      for (const t of body) {
-        const line = el("div", "tf-line", t);
-        if (t.endsWith("# forces replacement")) line.classList.add("is-forces");
-        if (t.startsWith("#")) line.classList.add("tf-dim");
-        detail.append(line);
-      }
-      frag.append(detail);
-    }
-    for (const c of p.moves) {
-      const row = el("div", "tf-row");
-      row.dataset.address = c.address;
-      row.dataset.action = "move";
-      row.append(el("span", "tf-n"), el("span", "tf-sym"), el("span", "tf-addr", c.address), el("span", "tf-verb", "move"));
-      frag.append(row);
-      const detail = el("div", "tf-detail");
-      detail.dataset.address = c.address;
-      lines(detail, [header(c), `# (${c.hidden} unchanged attributes hidden)`], "tf-line tf-dim");
-      frag.append(detail);
-    }
-    if (p.outputs.length) {
-      frag.append(el("div", "tf-section", "Changes to Outputs"));
-      const detail = el("div", "tf-detail tf-outputs");
-      for (const o of p.outputs) {
-        const t = o.op === "+" ? `+ ${o.name} = ${fmt(o.after)}` : o.op === "-" ? `- ${o.name} = ${fmt(o.before)} -> null` : `~ ${o.name} = ${fmt(o.before)} -> ${fmt(o.after)}`;
-        detail.append(el("div", "tf-line", t));
-      }
-      frag.append(detail);
-    }
-    rows.replaceChildren(frag);
+  function follow(t: number): void {
+    if (!playing) return;
+    if (playing.race) runs.at(t);
+    const key = playing.film.jobs.map((j) => (t >= j.end ? 2 : t >= j.start ? 1 : 0)).join("");
+    if (key === step) return;
+    step = key;
+    log = logLines(playing.before, playing.film, t);
+    if (view !== "log") return;
+    write(log);
+    lines.scrollTop = lines.scrollHeight;
   }
 
-  function objectLines(type: string, attrs: Attrs, compare?: Attrs): HTMLElement {
-    const box = el("div", "tf-attrs");
-    const keys = KEY_ATTRS[type] ?? [];
-    const sensitive = RESOURCES[type]?.sensitive ?? [];
-    for (const k of keys) {
-      const v = attrs[k];
-      if (v === undefined) continue;
-      const line = el("div", "tf-line", `${k} = ${fmt(v, sensitive.includes(k))}`);
-      if (compare && !equal(v, compare[k])) line.classList.add("is-changed");
-      box.append(line);
-    }
-    return box;
+  function finish(animate: boolean): void {
+    const p = playing;
+    if (!p) return;
+    playing = null;
+    step = "";
+    log = [...logLines(p.before, p.film, Infinity), { text: p.done, tone: p.done.startsWith("Error") ? "error" : "plain" }];
+    if (p.race) runs.at(Infinity);
+    present(p.after, animate);
+    if (view === "log") lines.scrollTop = lines.scrollHeight;
   }
 
-  function renderState(): void {
-    const frag = document.createDocumentFragment();
-    const lineage = state.lineage || "none";
-    frag.append(el("p", "tf-sub", `terraform.tfstate, serial ${state.serial}, lineage ${lineage}`));
-    if (!state.resources.length) frag.append(el("p", "tf-sub", "No objects."));
-    for (const o of state.resources) {
-      const card = el("div", "tf-obj");
-      card.dataset.address = o.address;
-      const top = el("div", "tf-obj-head");
-      top.append(el("span", "tf-obj-name", o.address), el("span", "tf-obj-id", o.id));
-      card.append(top, objectLines(o.type, o.attrs));
-      if (o.deps.length) card.append(el("div", "tf-line tf-dim", `depends on ${o.deps.join(", ")}`));
-      if (o.cbd) card.append(el("div", "tf-line tf-dim", "create_before_destroy = true"));
-      frag.append(card);
-    }
-    const outs = Object.entries(state.outputs);
-    if (outs.length) {
-      frag.append(el("p", "tf-sub", "Outputs"));
-      const card = el("div", "tf-obj");
-      for (const [k, v] of outs) card.append(el("div", "tf-line", `${k} = ${fmt(v)}`));
-      frag.append(card);
-    }
-    const scroll = statePanel.scrollTop;
-    statePanel.replaceChildren(frag);
-    statePanel.scrollTop = scroll;
+  function settle(): void {
+    queued = null;
+    finish(false);
   }
 
-  function renderInfra(): void {
-    const frag = document.createDocumentFragment();
-    frag.append(el("p", "tf-sub", "AWS account 123456789012, eu-central-1"));
-    const listed: { obj: RealObject; deleted: boolean }[] = [];
-    for (const o of state.resources) {
-      if (o.mode !== "managed") continue;
-      const real = world.objects.find((x) => x.type === o.type && x.id === o.id);
-      if (real) listed.push({ obj: real, deleted: false });
-    }
-    for (const g of gone) if (!listed.some((x) => x.obj.id === g.id)) listed.push({ obj: g, deleted: true });
-    for (const o of world.objects) if (!listed.some((x) => x.obj.type === o.type && x.obj.id === o.id)) listed.push({ obj: o, deleted: false });
-    for (const { obj, deleted } of listed) {
-      const addr = managedBy(state, obj);
-      const inState = state.resources.find((s) => s.mode === "managed" && s.type === obj.type && s.id === obj.id);
-      const card = el("div", "tf-obj tf-real");
-      card.dataset.deleted = String(deleted);
-      if (addr) card.dataset.address = addr;
-      const top = el("div", "tf-obj-head");
-      const reader = state.resources.find((s) => s.mode === "data" && s.id === obj.id)?.address;
-      const status = deleted ? "deleted outside Terraform" : addr ? addr : reader ? `read by ${reader}` : "not in state";
-      top.append(el("span", "tf-obj-name", obj.type), el("span", "tf-obj-id", obj.id), el("span", "tf-obj-status", status));
-      const buttons = el("span", "tf-obj-actions");
-      const edit = RESOURCES[obj.type]?.edit;
-      const change = el("button", "tl-btn tl-btn-small", "Change");
-      change.type = "button";
-      const remove = el("button", "tl-btn tl-btn-small", "Delete");
-      remove.type = "button";
-      const usable = !deleted && obj.type !== "aws_vpc" && Boolean(addr);
-      if (!usable || !edit) change.classList.add("is-off");
-      if (!usable) remove.classList.add("is-off");
-      change.disabled = !usable || !edit;
-      remove.disabled = !usable;
-      if (edit) change.setAttribute("aria-label", `${edit.label} of ${obj.id} outside Terraform`);
-      remove.setAttribute("aria-label", `Delete ${obj.id} outside Terraform`);
-      change.addEventListener("click", () => {
-        world = editObject(world, state, addr);
-        host?.edited();
-        host?.announce(`${obj.id} changed outside Terraform`);
-        render();
-      });
-      remove.addEventListener("click", () => {
-        gone = [...gone, obj];
-        world = { ...world, objects: world.objects.filter((o) => !(o.type === obj.type && o.id === obj.id)) };
-        host?.edited();
-        host?.announce(`${obj.id} deleted outside Terraform`);
-        render();
-      });
-      buttons.append(change, remove);
-      top.append(buttons);
-      card.append(top, objectLines(obj.type, obj.attrs, inState?.attrs));
-      frag.append(card);
-    }
-    const scroll = infraPanel.scrollTop;
-    infraPanel.replaceChildren(frag);
-    infraPanel.scrollTop = scroll;
+  function write(items: readonly Line[]): void {
+    lines.replaceChildren(
+      ...items.map((l) => {
+        const n = el("div", "tf-line", l.text);
+        n.dataset.tone = l.tone;
+        if (l.full && l.full !== l.text) n.title = l.full;
+        return n;
+      }),
+    );
   }
 
-  function refreshSummary(): string {
-    let changed = 0;
-    let deleted = 0;
-    let count = 0;
-    for (const o of state.resources) {
-      if (o.mode !== "managed") continue;
-      count++;
-      const real = world.objects.find((x) => x.type === o.type && x.id === o.id);
-      if (!real) deleted++;
-      else if (Object.keys(real.attrs).some((k) => !equal(real.attrs[k], o.attrs[k]))) changed++;
-    }
-    if (!changed && !deleted) return `${count} objects, matching state`;
-    const parts = [changed ? `${changed} changed` : "", deleted ? `${deleted} deleted` : ""].filter(Boolean).join(", ");
-    return `${count} objects, ${parts} outside Terraform`;
+  function headings(held: boolean): void {
+    if (scene) sheet.sheet.label(headingsOf(scene, FILE, state.serial, held ? (playing?.race && playing.race.mode === "open" ? "no lock" : "locked") : ""));
   }
 
-  function render(): void {
-    const p = plan({ text, state, world });
-    current = p;
-    renderPlan(p);
-    renderState();
-    renderInfra();
-    planOut.textContent = summary(p);
-    planOut.title = planOut.textContent;
-    planOut.dataset.error = String(p.errors.length > 0);
-    refreshOut.textContent = refreshSummary();
-    stateOut.textContent = `serial ${state.serial}, ${state.resources.length} ${state.resources.length === 1 ? "object" : "objects"}`;
-    lastOut.textContent = last;
-    lastOut.title = last;
-    applyFocus(true);
+  function present(next: Scene, animate: boolean): void {
+    scene = next;
+    if (next.main.inspection.blocks) good = next.main.inspection;
+    const p = next.main.plan;
+    if (!rowAt(chosen)) chosen = firstRow(next.rows);
+    sheet.sheet.show(next, animate && !still.matches && stageVisible() ? performance.now() : null);
+    sheet.describe(next);
+    status.textContent = summary(p);
+    status.dataset.error = String(p.errors.length > 0);
+    headings(false);
+    dirty.state = dirty.infra = true;
+    fillPanels();
+    mark();
     host?.refresh();
+    wake();
   }
 
-  function applyFocus(on: boolean): void {
-    if (!current) return;
-    for (const n of rows.querySelectorAll<HTMLElement>(".is-focus")) n.classList.remove("is-focus");
-    for (const n of statePanel.querySelectorAll<HTMLElement>(".is-focus")) n.classList.remove("is-focus");
-    for (const n of infraPanel.querySelectorAll<HTMLElement>(".is-focus")) n.classList.remove("is-focus");
-    const active = on && focusIds.length > 0;
-    rows.classList.toggle("has-focus", active);
-    if (!active) {
-      host?.mark(FILE, []);
+  function render(animate = true): void {
+    settle();
+    present(sceneOf(input()), animate);
+  }
+
+  function update(): void {
+    sheet.choose(chosen);
+    const row = rowAt(chosen);
+    const live = Boolean(row && row.band === 0 && row.mode === "managed" && row.state?.look !== "slot" && row.values.real && row.address);
+    editBtn.disabled = !live || !RESOURCES[row?.type ?? ""]?.edit;
+    deleteBtn.disabled = !live;
+    if (row) {
+      editBtn.setAttribute("aria-label", `${RESOURCES[row.type]?.edit?.label ?? "Change"} of ${row.address || row.object} outside Terraform`);
+      deleteBtn.setAttribute("aria-label", `Delete ${row.address || row.object} outside Terraform`);
+    }
+    if (!scene) return;
+    lines.setAttribute("aria-label", view === "log" ? "Last apply" : `Plan for ${row?.address || row?.object || "main.tf"}`);
+    if (view === "log") write(log.length ? log : [{ text: "Nothing applied yet", tone: "dim" }]);
+    else write(planLines(row, row?.band ? { ...scene.main.plan, errors: [], outputs: [] } : scene.main.plan));
+  }
+
+  function sendMarks(): void {
+    if (host && marked) markLines(host, FILE, marked, editing);
+    marked = null;
+    editing = false;
+  }
+
+  function mark(): void {
+    const found = marksFor(scene?.rows ?? [], text, chosen, focusIds);
+    lit = found.rows;
+    if (!marked) queueMicrotask(sendMarks);
+    marked = found.lines;
+    update();
+    wake();
+  }
+
+  function pick(key: string): void {
+    chosen = key;
+    focusIds = [];
+    if (view !== "sheet") show("plan");
+    mark();
+  }
+
+  function show(next: View): void {
+    view = next;
+    root.dataset.view = next;
+    for (const t of tabs) t.setAttribute("aria-pressed", String(t.dataset.view === next));
+    update();
+  }
+
+  function fillPanels(): void {
+    const data: PanelData = { state, world, gone, beside: beside ? { name: beside.spec.name, state: beside.state } : null };
+    if (dirty.state && !host?.panel("state")?.hidden) {
+      dirty.state = false;
+      renderState(statePanel, data);
+    }
+    if (dirty.infra && !host?.panel("infra")?.hidden) {
+      dirty.infra = false;
+      renderInfra(infraPanel, data, { edit: (address) => edit(address), remove: (obj) => remove(obj) });
+    }
+  }
+
+  function play(p: Playing): void {
+    playing = p;
+    log = [];
+    step = "";
+    if (still.matches || !stageVisible()) {
+      finish(false);
       return;
     }
-    const marked = new Set<number>();
-    const src = text.split("\n");
-    for (const id of focusIds) {
-      const [kind, ...rest] = id.split(":");
-      const value = rest.join(":");
-      if (kind === "res") {
-        const range = current.lines[value];
-        if (range) for (let l = range[0]; l <= range[1]; l++) marked.add(l);
-        for (const n of [rows, statePanel, infraPanel]) {
-          for (const r of n.querySelectorAll<HTMLElement>(`[data-address="${CSS.escape(value)}"]`)) r.classList.add("is-focus");
-        }
-      } else if (kind === "line") {
-        src.forEach((t, i) => {
-          if (t.includes(value)) marked.add(i + 1);
-        });
-      } else if (kind === "block") {
-        let open = false;
-        src.forEach((t, i) => {
-          if (!open && (t.startsWith(`${value} {`) || t.startsWith(`${value} "`))) open = true;
-          if (open) marked.add(i + 1);
-          if (open && t === "}") open = false;
-        });
-      } else if (kind === "action") {
-        for (const r of rows.querySelectorAll<HTMLElement>(`.tf-row[data-action="${CSS.escape(value)}"]`)) {
-          r.classList.add("is-focus");
-          const range = current.lines[r.dataset.address ?? ""];
-          if (range) for (let l = range[0]; l <= range[1]; l++) marked.add(l);
-        }
-      }
-    }
-    for (const r of rows.querySelectorAll<HTMLElement>(".tf-row.is-focus")) {
-      const next = r.nextElementSibling;
-      if (next?.classList.contains("tf-detail") && next.getAttribute("data-address") === r.dataset.address) next.classList.add("is-focus");
-    }
-    host?.mark(FILE, [...marked].sort((a, b) => a - b));
-    reveal(rows.querySelector<HTMLElement>(".tf-row.is-focus"));
+    sheet.sheet.play(p.film, performance.now());
+    status.textContent = p.doing;
+    status.dataset.error = "false";
+    headings(true);
+    wake();
   }
 
-  function reveal(row: HTMLElement | null): void {
-    if (!row) return;
-    const top = row.offsetTop;
-    if (top < rows.scrollTop || top + row.offsetHeight > rows.scrollTop + rows.clientHeight) rows.scrollTop = Math.max(0, top - rows.clientHeight / 4);
-  }
-
-  applyBtn.addEventListener("click", () => {
+  function runApply(): void {
+    settle();
+    const before = scene;
+    const from = input();
     const result = applyPlan({ text, state, world });
     host?.edited();
-    if (!result) {
+    if (!result || !before) {
       host?.announce("The plan has errors, nothing was applied");
       return;
     }
+    const plan = before.main.plan;
     state = result.state;
     world = result.world;
     gone = [];
-    last = result.message;
+    const after = sceneOf({ ...from, main: { ...from.main, state }, world });
     host?.announce(result.message);
-    rows.scrollTop = 0;
-    render();
-  });
+    show(narrow.matches ? view : "log");
+    play({ film: filmOf(before, after, plan, result), before, after, race: null, done: result.message, doing: "Applying" });
+  }
 
-  refreshBtn.addEventListener("click", () => {
+  function runRefresh(): void {
+    settle();
+    const before = scene;
+    const from = input();
     const result = refreshOnly(state, world);
     state = result.state;
     gone = [];
-    last = "Apply complete! Resources: 0 added, 0 changed, 0 destroyed.";
     host?.edited();
     host?.announce(result.changed ? `State updated from ${result.changed} changed ${result.changed === 1 ? "object" : "objects"}` : "State already matched");
-    render();
-  });
+    if (!before) return;
+    const after = sceneOf({ ...from, main: { ...from.main, state } });
+    play({ film: refreshFilm(before, after), before, after, race: null, done: "Apply complete! Resources: 0 added, 0 changed, 0 destroyed.", doing: "Refreshing state" });
+  }
+
+  function runRace(byHand: boolean): void {
+    settle();
+    if (byHand && raced && raced.text === text && raced.to.state === state && raced.to.world === world) {
+      ({ state, world } = raced.from);
+      raced = null;
+      runs.set(null);
+      present(sceneOf(input()), true);
+      show("runs");
+      if (still.matches) runRace(true);
+      else queued = () => runRace(true);
+      wake();
+      return;
+    }
+    const before = scene;
+    if (byHand) host?.edited();
+    const result = before ? race(input(), before, mode) : null;
+    if (!before || !result) {
+      runs.set(null);
+      host?.announce("The plan has errors, nothing was applied");
+      return;
+    }
+    const from = input();
+    raced = { text, from: { state, world }, to: { state: result.state, world: result.world } };
+    state = result.state;
+    world = result.world;
+    gone = [];
+    const after = sceneOf({ ...from, main: { ...from.main, state }, world });
+    runs.set(result);
+    runs.at(0);
+    if (!narrow.matches || byHand) show("runs");
+    host?.announce(`Run 1 ${result.runs[0].outcome}, run 2 ${result.runs[1].outcome}`);
+    play({ film: result.film, before, after, race: result, done: result.runs[0].message, doing: "Two runs on one state" });
+  }
+
+  function edit(address: string): void {
+    settle();
+    world = editObject(world, state, address);
+    host?.edited();
+    host?.announce(`${address} changed outside Terraform`);
+    chosen = `0:${address}`;
+    present(sceneOf(input()), true);
+  }
+
+  function remove(obj: RealObject): void {
+    settle();
+    gone = [...gone, obj];
+    world = { ...world, objects: world.objects.filter((o) => !(o.type === obj.type && o.id === obj.id)) };
+    host?.edited();
+    host?.announce(`${obj.id} deleted outside Terraform`);
+    present(sceneOf(input()), true);
+  }
+
+  function outside(kind: "edit" | "delete"): void {
+    settle();
+    const row = rowAt(chosen);
+    const held = row?.values.state && row.state ? state.resources.find((o) => o.address === row.state?.head) : undefined;
+    if (!row || !held) return;
+    if (kind === "edit") {
+      const key = row.key;
+      edit(held.address);
+      chosen = rowAt(key) ? key : chosen;
+      mark();
+      return;
+    }
+    const obj = world.objects.find((o) => o.type === held.type && o.id === held.id);
+    if (obj) remove(obj);
+  }
 
   return {
     mount(h) {
       host = h;
-      h.output.replaceChildren(head, rows, foot);
+      h.output.replaceChildren(root);
       h.panel("state")?.replaceChildren(statePanel);
       h.panel("infra")?.replaceChildren(infraPanel);
+      const watch = new MutationObserver(fillPanels);
+      for (const id of ["state", "infra"]) {
+        const panel = h.panel(id);
+        if (panel) watch.observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+      }
+      onCaret(FILE, (line) => {
+        const row = scene?.rows.find((r) => r.band === 0 && r.lines && line >= r.lines[0] && line <= r.lines[1]);
+        if (!row || row.key === chosen || playing) return;
+        chosen = row.key;
+        focusIds = [];
+        editing = true;
+        mark();
+        sheet.reveal(chosen);
+      });
+      onStageOpen(() => wake());
+      runs.mode(mode);
+      show(narrow.matches ? "sheet" : "plan");
     },
     apply(preset) {
+      settle();
       text = preset.files[FILE];
       const seeded = seed(preset);
+      name = preset.name ?? "";
       state = seeded.state;
-      world = seeded.world;
-      gone = [];
-      const deleted = (preset.outside ?? []).filter((e) => e.kind === "delete");
-      for (const ev of deleted) {
-        const o = state.resources.find((r) => r.address === ev.address);
-        const real = o ? { id: o.id, type: o.type, attrs: o.attrs } : null;
-        if (real) gone.push(real);
+      beside = preset.beside && seeded.beside ? { spec: preset.beside, state: seeded.beside } : null;
+      gone = seeded.gone;
+      good = null;
+      log = [];
+      focusIds = [];
+      chosen = "";
+      raced = null;
+      runs.set(null);
+      const act = preset.play;
+      const moving = !still.matches && scene !== null;
+      if (act === "outside" && moving) {
+        world = seeded.matched;
+        gone = [];
+        present(sceneOf(input()), true);
+        queued = () => {
+          world = seeded.world;
+          gone = seeded.gone;
+          present(sceneOf(input()), true);
+        };
+      } else {
+        world = seeded.world;
+        present(sceneOf(input()), scene !== null);
       }
-      last = "none";
-      rows.scrollTop = 0;
-      render();
-      reveal(rows.querySelector<HTMLElement>(".tf-row"));
+      const racing = act === "lock" || act === "open" || act === "saved";
+      if (racing) {
+        mode = act;
+        runs.mode(act);
+        queued = () => runRace(false);
+      }
+      show(narrow.matches ? "sheet" : racing ? "runs" : "plan");
+      wake();
     },
     update(next) {
       text = next[FILE] ?? text;
+      focusIds = [];
+      editing = true;
       render();
     },
     gutter(file) {
-      if (file !== FILE || !current) return {};
+      if (file !== FILE || !scene) return {};
       const out: Record<number, GutterMark> = {};
-      if (current.errors.length) {
-        for (const e of current.errors) if (e.line) out[e.line] = { tone: "error" };
-        return out;
-      }
-      for (const c of current.changes) {
-        const tone = c.importing && c.action === "noop" ? "run" : TONE[c.action];
+      const plan = scene.main.plan;
+      for (const e of plan.errors) if (e.line) out[e.line] = { tone: "error" };
+      for (const c of plan.changes) {
+        const tone = c.importing && c.action === "noop" ? "warn" : TONE[c.action];
         if (tone && c.line) out[c.line] = { tone };
-      }
-      for (const d of current.drift) {
-        const range = current.lines[d.address];
-        if (range && !out[range[0]]) out[range[0]] = { tone: "warn" };
       }
       return out;
     },
@@ -530,7 +454,12 @@ function createInstrument(): Instrument<TerraformPreset> {
     },
     focus(ids, on) {
       focusIds = on ? [...ids] : [];
-      applyFocus(on);
+      const first = on ? ids.find((i) => i.startsWith("res:")) : undefined;
+      const key = first ? `0:${first.slice(4)}` : "";
+      if (key && rowAt(key) && !playing) chosen = key;
+      if (on && view === "log" && !playing) show("plan");
+      mark();
+      if (key) sheet.reveal(key);
     },
   };
 }

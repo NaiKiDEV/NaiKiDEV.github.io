@@ -1,4 +1,4 @@
-import { BOX_OFFICE, TIERS, type Mode, type Tier, type TokenSet, type TokenType, type TokenValue } from "./tokens";
+import { BOX_OFFICE, TIERS, type Mode, type Tier, type TokenSet, type TokenType, type TokenValue } from "./tokens.ts";
 
 export type Overrides = Readonly<Record<string, TokenValue>>;
 

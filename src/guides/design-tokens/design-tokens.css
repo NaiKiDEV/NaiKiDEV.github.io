@@ -1,8 +1,29 @@
+.tb-map {
+  position: relative;
+}
+
+.tb-wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.25;
+  pointer-events: none;
+}
+
+.tb-wires [data-wire^="trunk"] {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
 .tb-files {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: minmax(0, 1.27fr) minmax(0, 1fr) minmax(0, 1.25fr);
   grid-template-rows: auto auto;
-  gap: 1rem;
+  gap: 1rem 1.625rem;
   align-items: start;
 }
 
@@ -55,23 +76,34 @@
   font: inherit;
 }
 
+.tb-row,
+.tb-line {
+  transition:
+    color 200ms ease,
+    opacity 160ms ease;
+}
+
+.tb-row.is-chain,
+.tb-line.is-chain {
+  color: var(--accent);
+}
+
 .tb-file.is-off,
 .tb-block.is-off,
 .tb-line.is-off {
   opacity: 0.38;
 }
 
-.tb-block,
-.tb-line {
+.tb-block {
   transition: opacity 160ms ease;
 }
 
 .tb-out {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: 1.875rem;
   align-items: start;
-  margin-top: 1.5rem;
+  margin-top: 1.75rem;
 }
 
 .tb-css {
@@ -85,10 +117,16 @@
 .tb-variant {
   grid-area: 1 / 1;
   visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms ease,
+    visibility 0s 200ms;
 }
 
 .tb-variant.is-shown {
   visibility: visible;
+  opacity: 1;
+  transition-delay: 0s;
 }
 
 .ds.tb-screen {
@@ -112,11 +150,19 @@
   align-items: flex-start;
   margin: 0;
   visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 90ms ease,
+    visibility 0s 90ms;
   font-family: var(--mono);
 }
 
 .tn-name.is-shown {
   visibility: visible;
+  opacity: 1;
+  transition:
+    opacity 200ms ease 90ms,
+    visibility 0s 90ms;
 }
 
 .tn-seg {
@@ -146,10 +192,36 @@
 }
 
 .tn-role {
+  position: relative;
+  justify-self: stretch;
+  margin-top: 0.3rem;
+  padding-top: 0.45rem;
   color: var(--muted);
+  text-align: center;
   font-family: var(--sans);
   font-size: 0.6875rem;
   line-height: 1.2;
+}
+
+.tn-role::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0.3rem;
+  border: 1px solid currentColor;
+  border-top: 0;
+  content: "";
+}
+
+.tn-piece {
+  text-decoration: underline 1px;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 0.35em;
+}
+
+.tn-piece.is-lit {
+  outline: none !important;
+  color: var(--accent);
+  text-decoration-color: currentColor;
 }
 
 .tn-type {
@@ -225,6 +297,7 @@
 }
 
 .tn-swatch {
+  transition: background-color 240ms ease;
   display: inline-block;
   width: 0.8rem;
   height: 0.8rem;
@@ -277,8 +350,16 @@
 }
 
 @media (max-width: 640px) {
+  .tb-map {
+    padding-right: 1.25rem;
+  }
+
   .tb-files {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tb-code {
+    padding-inline: 0.6rem 0.4rem;
   }
 
   .tb-file:nth-child(n) {

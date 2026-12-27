@@ -294,6 +294,12 @@ export function toQuery(spec: Spec, wanted: number): Query {
   throw new Error(`No SQL for ${spec.name}`);
 }
 
+export const LIST_SQL = `tickets < ${LIMIT} AND (stage = 'general' OR member)`;
+
+export const listedByHand = (row: CustomerRow): boolean => row.tickets < LIMIT && (row.stage === "general" || row.member);
+
+export const conditions = (sql: string): string[] => sql.split(/\s(?=AND |OR )/);
+
 export interface OrderRow {
   id: number;
   customer: number;

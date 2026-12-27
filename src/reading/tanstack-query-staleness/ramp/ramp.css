@@ -1,0 +1,520 @@
+.rp {
+  --c-fresh: var(--ok);
+  --c-stale: var(--accent);
+  --c-fetch: var(--blue);
+  --c-idle: var(--violet);
+  --c-gone: var(--error);
+  position: relative;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rp svg {
+  display: block;
+}
+
+.rp-plot {
+  position: relative;
+  overflow: visible;
+}
+
+.rp path,
+.rp-guides line {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.rp-guides {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.rp-guides line {
+  shape-rendering: crispEdges;
+}
+
+.rp-grid {
+  stroke: rgb(236 232 223 / 0.07);
+}
+
+.rp-global {
+  stroke: rgb(236 232 223 / 0.55);
+  stroke-dasharray: 1 2;
+}
+
+.rp-global:is([data-kind="blur"], [data-kind="offline"]) {
+  stroke: rgb(236 232 223 / 0.28);
+}
+
+.rp-now {
+  stroke: rgb(236 232 223 / 0.45);
+}
+
+.rp-age {
+  --c: var(--text-soft);
+}
+
+.rp-age.is-fresh {
+  --c: var(--c-fresh);
+}
+
+.rp-age.is-stale {
+  --c: var(--c-stale);
+}
+
+.rp .rp-area {
+  fill: color-mix(in srgb, var(--c) 17%, transparent);
+}
+
+.rp-age.is-stale .rp-area {
+  fill: color-mix(in srgb, var(--c) 9%, transparent);
+}
+
+.rp-bars {
+  stroke: color-mix(in srgb, var(--c) 55%, transparent);
+  shape-rendering: crispEdges;
+}
+
+.rp-slope {
+  stroke: var(--c);
+  stroke-width: 1.75;
+}
+
+.rp-ahead {
+  stroke: var(--c-fresh);
+  stroke-dasharray: 2 4;
+}
+
+.rp-drop {
+  stroke: var(--c-fetch);
+  stroke-width: 1.25;
+}
+
+.rp-limit {
+  stroke: rgb(236 232 223 / 0.6);
+}
+
+.rp-base {
+  stroke: var(--line-strong);
+}
+
+.rp-fetch {
+  fill: var(--c-fetch);
+}
+
+.rp-fetch.is-paused {
+  fill: color-mix(in srgb, var(--c-fetch) 22%, transparent);
+  stroke: var(--c-fetch);
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.rp-cross {
+  fill: var(--bg);
+  stroke: rgb(236 232 223 / 0.7);
+}
+
+.rp-cross.is-reached {
+  fill: var(--c-stale);
+  stroke: var(--bg);
+}
+
+.rp-head {
+  fill: var(--c-fresh);
+}
+
+.rp-head.is-stale {
+  fill: var(--c-stale);
+}
+
+.rp text {
+  fill: var(--text-soft);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.rp .rp-version {
+  fill: var(--text);
+}
+
+.rp-mark[data-kind="invalidate"] line {
+  stroke: var(--c-stale);
+}
+
+.rp-mark[data-kind="invalidate"] text {
+  fill: var(--c-stale);
+}
+
+.rp-mark[data-kind="removed"] line {
+  stroke: var(--c-gone);
+}
+
+.rp-mark[data-kind="removed"] text {
+  fill: var(--c-gone);
+}
+
+.rp-strip {
+  position: relative;
+  height: 15px;
+  overflow: hidden;
+}
+
+.rp-band {
+  --c: var(--text-soft);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-shadow: inset 1px 0 var(--c);
+  background: color-mix(in srgb, var(--c) 17%, transparent);
+}
+
+.rp-name {
+  position: absolute;
+  top: 0;
+  padding-left: 0.35rem;
+  overflow: hidden;
+  color: var(--text);
+  line-height: 15px;
+  text-shadow: 0 0 2px var(--bg), 0 0 2px var(--bg), 0 0 3px var(--bg);
+  white-space: nowrap;
+}
+
+.rp-band[data-cut] {
+  box-shadow: none;
+}
+
+.rp [data-tone="ok"] {
+  --c: var(--c-fresh);
+}
+
+.rp [data-tone="accent"] {
+  --c: var(--c-stale);
+}
+
+.rp [data-tone="blue"] {
+  --c: var(--c-fetch);
+}
+
+.rp [data-tone="violet"] {
+  --c: var(--c-idle);
+}
+
+.rp [data-tone="teal"] {
+  --c: var(--teal);
+}
+
+.rp [data-tone="error"] {
+  --c: var(--c-gone);
+}
+
+.rp-band[data-tone="accent"] {
+  background: repeating-linear-gradient(90deg, transparent 0 4px, color-mix(in srgb, var(--c) 34%, transparent) 4px 5px), color-mix(in srgb, var(--c) 10%, transparent);
+}
+
+.rp-band[data-tone="text"] {
+  background: none;
+  box-shadow: inset 0 -1px var(--line-strong);
+}
+
+.rp-wedge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.rp-wedge svg {
+  position: absolute;
+  inset: 0;
+}
+
+.rp .rp-wedge-fill {
+  fill: color-mix(in srgb, var(--c) 26%, transparent);
+}
+
+.rp-wedge-line {
+  stroke: var(--c);
+  stroke-width: 1.5;
+}
+
+.rp-wedge-ahead {
+  stroke: var(--c);
+  stroke-dasharray: 2 4;
+}
+
+.rp-figure {
+  position: relative;
+  margin-block: 1.75rem 2.25rem;
+}
+
+.rp-scene {
+  --names: 11.25rem;
+}
+
+.rp-scene p {
+  max-width: none;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.6875rem;
+  line-height: inherit;
+}
+
+.rp-over {
+  position: absolute;
+  inset: 0 0 1.4rem var(--names);
+  pointer-events: none;
+}
+
+.rp-front {
+  overflow: clip;
+  overflow-clip-margin: 1px;
+}
+
+.rp-cell {
+  position: relative;
+}
+
+.rp-words {
+  height: 1rem;
+  margin: 0 0 0.35rem var(--names);
+}
+
+.rp-words[data-rows="2"] {
+  height: 2rem;
+}
+
+.rp-word {
+  position: absolute;
+  top: 0;
+  color: var(--c, var(--text-soft));
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+.rp-word[data-tone="text"] {
+  --c: var(--text-soft);
+}
+
+.rp-word[data-row] {
+  top: 1rem;
+}
+
+.rp-word[data-end] {
+  transform: translateX(-100%);
+}
+
+.rp-global[data-tone] {
+  stroke: color-mix(in srgb, var(--c, var(--text-soft)) 80%, transparent);
+}
+
+.rp-lane {
+  position: relative;
+  display: grid;
+  gap: 3px;
+}
+
+.rp-lane + .rp-lane {
+  margin-top: 1.1rem;
+}
+
+.rp-lane > .rp-cell {
+  margin-left: var(--names);
+}
+
+.rp-lane-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.rp-scene .rp-lane-name b {
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.rp-scene .rp-lane-name span {
+  color: var(--muted);
+}
+
+.rp-row {
+  display: grid;
+  grid-template-columns: var(--names) minmax(0, 1fr);
+}
+
+.rp-scene .rp-row p {
+  line-height: 18px;
+}
+
+.rp-scene .rp-strip {
+  height: 18px;
+}
+
+.rp-piece-text {
+  position: relative;
+  display: flex;
+  gap: 0.45rem;
+  height: 100%;
+  padding-left: 0.35rem;
+  overflow: hidden;
+  color: var(--text);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.rp-scene a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-style: dotted;
+}
+
+.rp-scene a:hover {
+  text-decoration-color: currentColor;
+}
+
+.rp-scene a[data-next] {
+  margin-left: 0.45rem;
+}
+
+.rp-wedge .rp-piece-text {
+  padding-left: 0.5rem;
+}
+
+.rp-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 0.4rem;
+  border-left: 3px solid var(--c);
+  color: var(--text);
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.rp-axis {
+  position: relative;
+  height: 1.4rem;
+  margin-left: var(--names);
+  color: var(--muted);
+}
+
+.rp-axis span {
+  position: absolute;
+  white-space: nowrap;
+  bottom: 0;
+  line-height: 1rem;
+  transform: translateX(-50%);
+}
+
+.rp-axis span:first-child {
+  transform: none;
+}
+
+.rp-axis span[data-end] {
+  transform: translateX(-100%);
+}
+
+.rp-playhead {
+  position: absolute;
+  inset: 0;
+  border-left: 1px solid var(--text);
+  opacity: 0;
+}
+
+.rp-replay {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  text-decoration: underline dotted var(--line-strong);
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.rp-replay:hover {
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .rp-scene {
+    --names: 0px;
+  }
+
+  .rp-words {
+    height: 1.9rem;
+  }
+
+  .rp-words[data-rows="2"] {
+    height: 3.8rem;
+  }
+
+  .rp-words:not(:has(a)) {
+    height: 1rem;
+  }
+
+  .rp-scene :is(.rp-row p, .rp-lane-name > *) {
+    z-index: 1;
+    width: fit-content;
+    background: var(--bg);
+  }
+
+  .rp-scene :is(.rp-row p, .rp-lane-name) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .rp-word {
+    line-height: 0.9rem;
+  }
+
+  .rp-word > span {
+    display: block;
+  }
+
+  .rp-word[data-row] {
+    top: 1.9rem;
+  }
+
+  .rp-lane-name {
+    position: static;
+    grid-auto-flow: column;
+    justify-content: start;
+    gap: 0.75rem;
+    align-items: baseline;
+    margin-bottom: 0.2rem;
+  }
+
+  .rp-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rp-piece-text {
+    gap: 0.3rem;
+    padding-left: 0.2rem;
+  }
+
+  .rp-replay {
+    position: static;
+    margin-top: 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rp-replay {
+    display: none;
+  }
+}

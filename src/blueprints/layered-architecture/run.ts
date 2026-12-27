@@ -1,178 +1,183 @@
-import type { BlueprintRuntime, RunContext } from "../kit/types";
+import type { BlueprintRuntime, RunContext, Tone } from "../kit/types";
+import { Order, PRICE, SeatTaken, TOTAL, VARIANTS, World, mapSteps, type Seat, type VariantId } from "./model";
+import { view } from "./view";
 
-const PRICE = "45.00";
-const ROWS = ["A", "B", "C", "D", "E"];
-const PER_ROW = 8;
-const TOTAL = ROWS.length * PER_ROW;
+const worlds = new Map<VariantId, World>(VARIANTS.map((v) => [v, new World(v)]));
 
-class SeatTaken extends Error {}
+const NEAR = 260;
+const FAR = 340;
 
-class Order {
-  constructor(
-    readonly id: number,
-    readonly seat: string,
-  ) {}
-
-  static place(id: number, seat: Seat): Order {
-    if (seat.sold) throw new SeatTaken(seat.id);
-    return new Order(id, seat.id);
-  }
+interface Path {
+  readonly down: readonly string[];
+  readonly db: string;
 }
 
-interface Seat {
-  id: string;
-  sold: boolean;
+const ORDERS: Readonly<Record<VariantId, Path>> = {
+  strict: { down: ["c-booking-orders"], db: "c-orders-db" },
+  relaxed: { down: ["c-booking-orders"], db: "c-orders-db" },
+  inverted: { down: ["c-booking-oport", "c-oport-orders"], db: "c-orders-db" },
+  slices: { down: [], db: "c-booking-db" },
+};
+
+async function through(ctx: RunContext, arrows: readonly string[], label: string, carry: string, tone: Tone, back = false): Promise<void> {
+  for (const arrow of back ? [...arrows].reverse() : arrows) await ctx.hop(arrow, label, { ms: NEAR, tone, carry, back });
 }
 
-const seats = new Map<string, Seat>();
-let nextOrder = 1041;
+const stateOf = (seat: Seat): string => (seat.sold ? "sold" : "free");
 
-function reset(): void {
-  seats.clear();
-  nextOrder = 1041;
-  ROWS.forEach((row, r) => {
-    for (let n = 1; n <= PER_ROW; n++) seats.set(`${row}${n}`, { id: `${row}${n}`, sold: (r * PER_ROW + n) % 3 === 0 });
-  });
-}
-reset();
-
-const sold = (): number => [...seats.values()].filter((s) => s.sold).length;
-const pick = (): Seat => [...seats.values()].find((s) => !s.sold) ?? seats.get("A1")!;
-
-async function load(ctx: RunContext, id: string): Promise<Seat> {
-  const seat = seats.get(id)!;
-  const state = seat.sold ? "sold" : "free";
-  switch (ctx.variant) {
-    case "inverted":
-      await ctx.hop("c-booking-oport", `load seat ${id}`, { ms: 160 });
-      await ctx.hop("c-oport-orders", `load seat ${id}`, { ms: 140 });
-      await ctx.hop("c-orders-db", `SELECT seat ${id}`, { ms: 300 });
-      await ctx.hop("c-orders-db", state, { back: true, ms: 300 });
-      await ctx.hop("c-oport-orders", `seat ${id}`, { back: true, ms: 140 });
-      await ctx.hop("c-booking-oport", `seat ${id}`, { back: true, ms: 160 });
-      break;
-    case "slices":
-      await ctx.hop("c-booking-db", `SELECT seat ${id}`, { ms: 340 });
-      await ctx.hop("c-booking-db", state, { back: true, ms: 340 });
-      break;
-    default:
-      await ctx.hop("c-booking-orders", `load seat ${id}`, { ms: 200 });
-      await ctx.hop("c-orders-db", `SELECT seat ${id}`, { ms: 300 });
-      await ctx.hop("c-orders-db", state, { back: true, ms: 300 });
-      await ctx.hop("c-booking-orders", `seat ${id}`, { back: true, ms: 200 });
-  }
-  return { ...seat };
+async function load(ctx: RunContext, w: World, id: string): Promise<Seat> {
+  const { down, db } = ORDERS[w.variant];
+  w.step("load", { text: w.variant === "slices" ? `SELECT seat ${id}` : `load seat ${id}`, state: "running" });
+  await through(ctx, down, `load seat ${id}`, `seat(${id})`, "read");
+  const statement = { call: `seat(${id})`, sql: `SELECT * FROM seats WHERE id = '${id}'`, rows: "" };
+  w.statements.push(statement);
+  await ctx.hop(db, `SELECT seat ${id}`, { ms: FAR, tone: "read", carry: "SELECT" });
+  const seat = w.db.select(id);
+  await ctx.hop(db, `1 row, ${stateOf(seat)}`, { back: true, ms: FAR, tone: "read", carry: `('${id}', ${seat.sold})` });
+  statement.rows = "1 row";
+  await through(ctx, down, `seat ${id}, ${stateOf(seat)}`, `Seat ${id}, ${stateOf(seat)}`, "read", true);
+  w.step("load", { result: w.variant === "slices" ? stateOf(seat) : `Seat ${id}, ${stateOf(seat)}`, state: "done" });
+  return seat;
 }
 
-async function charge(ctx: RunContext): Promise<void> {
-  if (ctx.variant === "inverted") {
-    await ctx.hop("c-booking-pport", `charge ${PRICE}`, { ms: 160 });
-    await ctx.hop("c-pport-pay", `charge ${PRICE}`, { ms: 140 });
-  } else {
-    await ctx.hop("c-booking-pay", `charge ${PRICE}`, { ms: 200 });
-  }
-  await ctx.hop("c-pay-psp", "POST /charges", { ms: 460 });
-  await ctx.hop("c-pay-psp", "approved", { back: true, ms: 460 });
-  if (ctx.variant === "inverted") {
-    await ctx.hop("c-pport-pay", "approved", { back: true, ms: 140 });
-    await ctx.hop("c-booking-pport", "approved", { back: true, ms: 160 });
-  } else {
-    await ctx.hop("c-booking-pay", "approved", { back: true, ms: 200 });
-  }
-}
-
-async function save(ctx: RunContext, order: Order): Promise<void> {
-  seats.get(order.seat)!.sold = true;
-  switch (ctx.variant) {
-    case "inverted":
-      await ctx.hop("c-booking-oport", `save order ${order.id}`, { ms: 160 });
-      await ctx.hop("c-oport-orders", `save order ${order.id}`, { ms: 140 });
-      await ctx.hop("c-orders-db", "INSERT order", { ms: 300 });
-      ctx.mark("db", `${sold()} of ${TOTAL} sold`);
-      await ctx.hop("c-orders-db", "1 row", { back: true, ms: 300 });
-      await ctx.hop("c-oport-orders", "saved", { back: true, ms: 140 });
-      await ctx.hop("c-booking-oport", "saved", { back: true, ms: 160 });
-      break;
-    case "slices":
-      await ctx.hop("c-booking-db", "INSERT order", { ms: 340 });
-      ctx.mark("db", `${sold()} of ${TOTAL} sold`);
-      await ctx.hop("c-booking-db", "1 row", { back: true, ms: 340 });
-      break;
-    default:
-      await ctx.hop("c-booking-orders", `save order ${order.id}`, { ms: 200 });
-      await ctx.hop("c-orders-db", "INSERT order", { ms: 300 });
-      ctx.mark("db", `${sold()} of ${TOTAL} sold`);
-      await ctx.hop("c-orders-db", "1 row", { back: true, ms: 300 });
-      await ctx.hop("c-booking-orders", "saved", { back: true, ms: 200 });
-  }
-}
-
-async function buy(ctx: RunContext): Promise<void> {
-  if (sold() === TOTAL) reset();
-  const target = pick();
-  await ctx.hop("c-client-api", `POST /orders  seat ${target.id}`, { ms: 420 });
-  await ctx.hop("c-api-booking", `buy ${target.id}`, { ms: 200 });
-  const seat = await load(ctx, target.id);
-  await ctx.hop("c-booking-order", `place order, ${seat.id}`, { ms: 180 });
-  let order: Order;
+async function place(ctx: RunContext, w: World, seat: Seat): Promise<Order | null> {
+  w.step("place", { state: "running" });
+  await ctx.hop("c-booking-order", `place an order for ${seat.id}`, { ms: NEAR, tone: "write", carry: `place(Seat ${seat.id})` });
+  w.asked = seat;
   try {
-    order = Order.place(nextOrder, seat);
-  } catch (err) {
-    if (!(err instanceof SeatTaken)) throw err;
-    await ctx.hop("c-booking-order", "seat taken", { back: true, ms: 180, tone: "fail" });
-    await ctx.hop("c-api-booking", "rejected", { back: true, ms: 200, tone: "fail" });
-    await ctx.hop("c-client-api", "409 Conflict", { back: true, ms: 420, tone: "fail" });
+    w.placed = Order.place(w.newOrder(), seat);
+  } catch (error) {
+    if (!(error instanceof SeatTaken)) throw error;
+    w.refused = true;
+    ctx.mark("order", "refused", "fail");
+    await ctx.hop("c-booking-order", "seat taken", { back: true, ms: NEAR, tone: "fail", carry: "SeatTaken" });
+    w.step("place", { result: "SeatTaken", state: "failed" });
+    return null;
+  }
+  await ctx.hop("c-booking-order", `order ${w.placed.id}`, { back: true, ms: NEAR, tone: "write", carry: `Order ${w.placed.id}` });
+  w.step("place", { result: `Order ${w.placed.id}`, state: "done" });
+  return w.placed;
+}
+
+async function charge(ctx: RunContext, w: World): Promise<void> {
+  const down = w.variant === "inverted" ? ["c-booking-pport", "c-pport-pay"] : ["c-booking-pay"];
+  w.step("charge", { text: `charge ${PRICE}`, state: "running" });
+  await through(ctx, down, `charge ${PRICE}`, `charge(${PRICE})`, "write");
+  w.charge = { amount: PRICE, answer: "" };
+  await ctx.hop("c-pay-psp", `POST /charges, ${PRICE}`, { ms: 420, tone: "write", carry: "POST /charges" });
+  await ctx.hop("c-pay-psp", "approved", { back: true, ms: 420, tone: "ok", carry: "approved" });
+  w.charge.answer = "approved";
+  await through(ctx, down, "approved", "approved", "ok", true);
+  w.step("charge", { result: "approved", state: "done" });
+}
+
+async function save(ctx: RunContext, w: World, order: Order): Promise<void> {
+  const { down, db } = ORDERS[w.variant];
+  w.step("save", { text: w.variant === "slices" ? "INSERT order" : `save order ${order.id}`, state: "running" });
+  await through(ctx, down, `save order ${order.id}`, `save(Order ${order.id})`, "write");
+  const statement = { call: "save(order)", sql: "INSERT INTO orders VALUES (...)", rows: "" };
+  w.statements.push(statement);
+  await ctx.hop(db, `INSERT order ${order.id}`, { ms: FAR, tone: "write", carry: `INSERT ${order.id}` });
+  w.db.insert(order);
+  await ctx.hop(db, "1 row", { back: true, ms: FAR, tone: "write", carry: "1 row" });
+  statement.rows = "1 row";
+  await through(ctx, down, "saved", "saved", "write", true);
+  w.step("save", { result: w.variant === "slices" ? "1 row" : "saved", state: "done" });
+}
+
+function begin(ctx: RunContext): World {
+  const v = ctx.variant as VariantId;
+  const w = new World(v);
+  worlds.set(v, w);
+  ctx.mark("client", "");
+  for (const piece of ["booking", "map", "order"]) ctx.mark(piece, "");
+  return w;
+}
+
+async function answer(ctx: RunContext, w: World, status: string, body: string, tone: Tone): Promise<void> {
+  w.response = body ? `${status} ${body}` : status;
+  w.outcome = tone;
+  await ctx.hop("c-client-api", w.response, { back: true, ms: 420, tone, carry: status });
+}
+
+async function purchase(ctx: RunContext, w: World, target: Seat): Promise<void> {
+  const body = `{"seat":"${target.id}"}`;
+  await ctx.hop("c-client-api", `POST /orders ${body}`, { ms: 420, tone: "write", carry: body });
+  w.request = `POST /orders ${body}`;
+  w.call = `buy(${target.id})`;
+  await ctx.hop("c-api-booking", `buy seat ${target.id}`, { ms: NEAR, tone: "write", carry: w.call });
+  w.operation = w.call;
+  ctx.mark("booking", w.call, "write");
+  const order = await place(ctx, w, await load(ctx, w, target.id));
+  if (!order) {
+    await ctx.hop("c-api-booking", "seat taken", { back: true, ms: NEAR, tone: "fail", carry: "SeatTaken" });
+    w.result = "SeatTaken";
+    await answer(ctx, w, "409 Conflict", "", "fail");
+    ctx.mark("client", `409, seat ${target.id} is sold`, "fail");
     return;
   }
-  nextOrder += 1;
-  await ctx.hop("c-booking-order", `order ${order.id}`, { back: true, ms: 180 });
-  await charge(ctx);
-  await save(ctx, order);
-  await ctx.hop("c-api-booking", `order ${order.id}`, { back: true, ms: 200 });
-  await ctx.hop("c-client-api", "201 Created", { back: true, ms: 420, tone: "ok" });
-  ctx.mark("client", `seat ${order.seat}`, "ok");
+  await charge(ctx, w);
+  await save(ctx, w, order);
+  await ctx.hop("c-api-booking", `order ${order.id}`, { back: true, ms: NEAR, tone: "write", carry: `Order ${order.id}` });
+  w.result = `Order ${order.id}`;
+  await answer(ctx, w, "201", `{"order":${order.id}}`, "ok");
+  ctx.mark("client", `order ${order.id}, seat ${order.seat}`, "ok");
 }
 
+const MAP: Readonly<Record<VariantId, { readonly api: string | null; readonly down: readonly string[]; readonly db: string }>> = {
+  strict: { api: "c-api-booking", down: ["c-booking-orders"], db: "c-orders-db" },
+  relaxed: { api: null, down: ["c-api-orders"], db: "c-orders-db" },
+  inverted: { api: "c-api-booking", down: ["c-booking-oport", "c-oport-orders"], db: "c-orders-db" },
+  slices: { api: "c-api-map", down: [], db: "c-map-db" },
+};
+
 async function seatMap(ctx: RunContext): Promise<void> {
-  const rows = `${TOTAL} rows`;
-  await ctx.hop("c-client-api", "GET /seat-map", { ms: 420 });
-  switch (ctx.variant) {
-    case "strict":
-      await ctx.hop("c-api-booking", "seat map", { ms: 200 });
-      await ctx.hop("c-booking-orders", "all seats", { ms: 200 });
-      await ctx.hop("c-orders-db", "SELECT seats", { ms: 300 });
-      await ctx.hop("c-orders-db", rows, { back: true, ms: 300 });
-      await ctx.hop("c-booking-orders", rows, { back: true, ms: 200 });
-      await ctx.hop("c-api-booking", rows, { back: true, ms: 200 });
-      break;
-    case "relaxed":
-      await ctx.hop("c-api-orders", "all seats", { ms: 260 });
-      await ctx.hop("c-orders-db", "SELECT seats", { ms: 300 });
-      await ctx.hop("c-orders-db", rows, { back: true, ms: 300 });
-      await ctx.hop("c-api-orders", rows, { back: true, ms: 260 });
-      break;
-    case "inverted":
-      await ctx.hop("c-api-booking", "seat map", { ms: 200 });
-      await ctx.hop("c-booking-oport", "all seats", { ms: 160 });
-      await ctx.hop("c-oport-orders", "all seats", { ms: 140 });
-      await ctx.hop("c-orders-db", "SELECT seats", { ms: 300 });
-      await ctx.hop("c-orders-db", rows, { back: true, ms: 300 });
-      await ctx.hop("c-oport-orders", `${TOTAL} Seat objects`, { back: true, ms: 140 });
-      await ctx.hop("c-booking-oport", `${TOTAL} Seat objects`, { back: true, ms: 160 });
-      await ctx.hop("c-api-booking", "seat map", { back: true, ms: 200 });
-      break;
-    default:
-      await ctx.hop("c-api-map", "seat map", { ms: 200 });
-      await ctx.hop("c-map-db", "SELECT seat map", { ms: 340 });
-      await ctx.hop("c-map-db", rows, { back: true, ms: 340 });
-      await ctx.hop("c-api-map", "seat map", { back: true, ms: 200 });
+  const w = begin(ctx);
+  const { api, down, db } = MAP[w.variant];
+  const sliced = w.variant === "slices";
+  const steps = sliced ? w.mapSteps : api ? mapSteps(w.variant) : null;
+  await ctx.hop("c-client-api", "GET /seat-map", { ms: 420, tone: "read", carry: "GET /seat-map" });
+  w.request = "GET /seat-map";
+  w.call = api ? "seatMap()" : "all()";
+  if (api) {
+    await ctx.hop(api, "seat map", { ms: NEAR, tone: "read", carry: "seatMap()" });
+    if (!sliced && steps) {
+      w.operation = "seatMap()";
+      ctx.mark("booking", "seatMap()", "read");
+      w.steps = steps;
+    }
+    if (sliced) ctx.mark("map", "seatMap()", "read");
+    if (steps) w.step("load", { state: "running" }, steps);
   }
-  await ctx.hop("c-client-api", "200 OK", { back: true, ms: 420, tone: "ok" });
-  ctx.mark("client", `${sold()} of ${TOTAL} taken`, "read");
+  await through(ctx, down, "all seats", "all()", "read");
+  const statement = { call: "all()", sql: "SELECT * FROM seats", rows: "" };
+  w.statements.push(statement);
+  await ctx.hop(db, "SELECT seats", { ms: FAR, tone: "read", carry: "SELECT" });
+  const seats = w.db.selectAll();
+  await ctx.hop(db, `${TOTAL} rows`, { back: true, ms: FAR, tone: "read", carry: `${TOTAL} rows` });
+  statement.rows = `${TOTAL} rows`;
+  await through(ctx, down, `${TOTAL} seats`, `${TOTAL} Seat objects`, "read", true);
+  if (steps) w.step("load", { result: sliced ? `${TOTAL} rows` : `${TOTAL} Seat objects`, state: "done" }, steps);
+  if (steps && !sliced) w.step("return", { result: "unchanged", state: "done" }, steps);
+  w.sent = seats;
+  if (api) await ctx.hop(api, `${TOTAL} seats`, { back: true, ms: NEAR, tone: "read", carry: `${TOTAL} seats` });
+  w.result = `${TOTAL} seats`;
+  await answer(ctx, w, "200", `[${TOTAL} seats]`, "ok");
+  ctx.mark("client", `${seats.filter((s) => !s.sold).length} of ${TOTAL} seats free`, "ok");
 }
 
 export const runtime: BlueprintRuntime = {
-  scenarios: { buy, map: seatMap },
-  reset,
-  marks: () => ({ db: `${sold()} of ${TOTAL} sold` }),
+  scenarios: {
+    buy: (ctx) => {
+      const w = begin(ctx);
+      return purchase(ctx, w, w.free());
+    },
+    taken: (ctx) => {
+      const w = begin(ctx);
+      return purchase(ctx, w, w.taken());
+    },
+    map: seatMap,
+  },
+  marks: (variant): Readonly<Record<string, string>> => (variant === "slices" ? { refund: "refund()" } : {}),
+  view: (variant) => view(worlds.get(variant as VariantId) ?? new World(variant as VariantId)),
 };

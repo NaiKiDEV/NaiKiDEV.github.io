@@ -1,70 +1,89 @@
-import { BoxGeometry } from "three";
+import { BoxGeometry, CylinderGeometry } from "three";
 import { rectOutline, ring } from "../../scene/kit";
 import type { CustomBuild, Kit, PieceShape, Vec3 } from "../../scene/types";
-import type { LampRegistry } from "./lamps";
-import type { SystemPiece } from "./types";
+import { FACING, GOLDEN } from "./ground";
+import type { Seat, SystemPiece } from "./types";
 
-const PHONES: readonly Vec3[] = [
-  [-0.62, 0, -0.3],
-  [0.05, 0, -0.52],
-  [0.66, 0, -0.18],
-  [-0.3, 0, 0.42],
-  [0.42, 0, 0.5],
-];
+const DARK = 0.045;
+const PLATE = 0.02;
 
-function face(w: number, h: number, y: number, z: number): number[] {
-  const [x0, x1, y0, y1] = [-w / 2, w / 2, y - h / 2, y + h / 2];
-  return [x0, y0, z, x1, y0, z, x1, y0, z, x1, y1, z, x1, y1, z, x0, y1, z, x0, y1, z, x0, y0, z];
+export const SERVER = { width: 3.1, height: 0.95, depth: 2.1 };
+export const RACK = { width: 3.1, height: 0.8, depth: 1.5 };
+export const TROUGH = { width: 3, height: 0.26, depth: 0.95 };
+
+function plate(kit: Kit, width: number, depth: number, at: Vec3): void {
+  kit.solid(new BoxGeometry(width, PLATE, depth).translate(0, PLATE / 2, 0), { tone: DARK, at, castShadow: false });
 }
 
-export function people(count: number): PieceShape {
+function frontPlate(kit: Kit, width: number, height: number, at: Vec3): void {
+  kit.solid(new BoxGeometry(width, height, PLATE).translate(0, 0, PLATE / 2), { tone: DARK, at, castShadow: false });
+}
+
+export function crowdGround(radius: number): PieceShape {
   return {
     kind: "custom",
     build(kit: Kit): CustomBuild {
-      PHONES.slice(0, count).forEach(([x, , z], i) => {
-        const turn = ((i * 37) % 11) / 11 - 0.5;
-        const phone = kit.box([0.34, 0.66, 0.06], { at: [x, 0, z], rotate: [-0.18, turn * 0.7, 0], tone: 0.62 });
-        phone.add(kit.lines(face(0.26, 0.5, 0.35, 0.032), { opacity: 0.55 }));
-      });
-      kit.lines(ring(1.15, 0.004, 64), { opacity: 0.22, dash: 0.16 });
-      return { top: 0.7 };
+      kit.solid(new CylinderGeometry(radius, radius, 0.03, 72).translate(0, 0.015, 0), { tone: 0.13, noEdges: true, castShadow: false });
+      kit.lines(ring(radius, 0.034, 72), { opacity: 0.34 });
+      return { top: 0.03 };
     },
   };
 }
 
-export function server(id: string, lamps: LampRegistry): PieceShape {
+export function asleep(count: number, radius: number): PieceShape {
   return {
     kind: "custom",
     build(kit: Kit): CustomBuild {
-      const [w, h, d] = [1.5, 1.0, 1.2];
-      kit.box([w, h, d], { tone: 0.58 });
-      kit.lines(rectOutline(0, h + 0.002, 0, w * 0.8, d * 0.7));
-      const vents: number[] = [];
-      for (let i = 0; i < 5; i++) {
-        const y = 0.16 + i * 0.07;
-        vents.push(-w / 2 + 0.14, y, d / 2 + 0.002, -w / 2 + 0.5, y, d / 2 + 0.002);
+      kit.solid(new CylinderGeometry(radius, radius, 0.03, 72).translate(0, 0.015, 0), { tone: 0.09, noEdges: true, castShadow: false });
+      kit.lines(ring(radius, 0.034, 72), { opacity: 0.3, dash: 0.16 });
+      for (const { x, z, turn } of asleepSpots(count, radius)) {
+        kit.box([PHONE_DOWN.width, 0.06, PHONE_DOWN.length], { at: [x, 0.03, z], rotate: [0, turn, 0], tone: 0.42 });
       }
-      kit.lines(vents, { opacity: 0.5 });
-      const handles = Array.from({ length: 16 }, (_, i) => {
-        const col = i % 8;
-        const row = Math.floor(i / 8);
-        return kit.indicator([-0.02 + col * 0.075, 0.62 - row * 0.12, d / 2 + 0.012], { size: 0.03 });
-      });
-      lamps.register(id, handles);
+      return { top: 0.1 };
+    },
+  };
+}
+
+export const PHONE_DOWN = { width: 0.42, length: 0.8 };
+
+export function screensDown(count: number, radius: number): Seat[] {
+  return asleepSpots(count, radius).map(({ x, z, turn }) => ({ at: [x, 0.1, z], width: PHONE_DOWN.width * 0.72, height: PHONE_DOWN.length * 0.8, face: "top", turn }));
+}
+
+function asleepSpots(count: number, radius: number): { x: number; z: number; turn: number }[] {
+  return Array.from({ length: count }, (_, i) => {
+    const r = radius * 0.78 * Math.sqrt((i + 0.35) / count);
+    const angle = i * GOLDEN + 0.9;
+    return { x: Math.cos(angle) * r, z: Math.sin(angle) * r, turn: FACING + (((i * 53) % 13) / 13 - 0.5) * 1.3 };
+  });
+}
+
+export function server(front: { height: number }): PieceShape {
+  return {
+    kind: "custom",
+    build(kit: Kit): CustomBuild {
+      const { width: w, height: h, depth: d } = SERVER;
+      kit.box([w, h, d], { tone: 0.6 });
+      plate(kit, w - 0.26, d - 0.26, [0, h, 0]);
+      frontPlate(kit, w - 0.26, front.height, [0, h / 2, d / 2]);
       return { top: h };
     },
   };
 }
 
-export function rack(): PieceShape {
+export function rack(cabinets: number): PieceShape {
   return {
     kind: "custom",
     build(kit: Kit): CustomBuild {
-      for (const x of [-0.7, 0, 0.7]) {
-        kit.box([0.56, 0.72, 0.9], { at: [x, 0, 0], tone: 0.56 });
-        kit.lines([x - 0.18, 0.5, 0.452, x + 0.18, 0.5, 0.452, x - 0.18, 0.4, 0.452, x + 0.18, 0.4, 0.452], { opacity: 0.5 });
+      const { width: w, height: h, depth: d } = RACK;
+      const step = w / cabinets;
+      for (let i = 0; i < cabinets; i++) {
+        const x = -w / 2 + step * (i + 0.5);
+        kit.box([step - 0.08, h, d], { at: [x, 0, 0], tone: 0.56 });
+        plate(kit, step - 0.2, d - 0.16, [x, h, 0]);
+        kit.lines([x - step * 0.3, h * 0.62, d / 2 + 0.003, x + step * 0.3, h * 0.62, d / 2 + 0.003, x - step * 0.3, h * 0.46, d / 2 + 0.003, x + step * 0.3, h * 0.46, d / 2 + 0.003], { opacity: 0.5 });
       }
-      return { top: 0.72 };
+      return { top: h };
     },
   };
 }
@@ -73,24 +92,46 @@ export function trough(): PieceShape {
   return {
     kind: "custom",
     build(kit: Kit): CustomBuild {
-      const [w, h, d] = [2.3, 0.22, 0.72];
-      kit.solid(new BoxGeometry(w, h, d).translate(0, h / 2, 0), { tone: 0.42 });
-      const slots: number[] = [];
-      for (let i = 1; i < 12; i++) {
-        const x = -w / 2 + (w / 12) * i;
-        slots.push(x, h + 0.003, -d / 2 + 0.08, x, h + 0.003, d / 2 - 0.08);
-      }
-      kit.lines(slots, { opacity: 0.35 });
+      const { width: w, height: h, depth: d } = TROUGH;
+      kit.box([w, h, d], { tone: 0.5 });
+      plate(kit, w - 0.12, d - 0.14, [0, h, 0]);
+      kit.lines(rectOutline(0, h + PLATE + 0.004, 0, w - 0.2, d - 0.22), { opacity: 0.28, dash: 0 });
       return { top: h };
     },
   };
 }
 
-export const piece = (id: string, name: string, position: Vec3, shape: PieceShape, footprint: readonly [number, number], extra: Partial<SystemPiece> = {}): SystemPiece => ({
-  id,
-  name,
-  position,
-  shape,
-  footprint,
-  ...extra,
-});
+export function disc(radius: number, height: number, layers = 1): PieceShape {
+  return {
+    kind: "custom",
+    build(kit: Kit): CustomBuild {
+      const gap = layers > 1 ? 0.07 : 0;
+      const each = (height - gap * (layers - 1)) / layers;
+      for (let i = 0; i < layers; i++) kit.cylinder(radius, each, { at: [0, i * (each + gap), 0], segments: 72 });
+      kit.solid(new CylinderGeometry(radius - 0.13, radius - 0.13, PLATE, 72).translate(0, PLATE / 2, 0), { tone: DARK, at: [0, height, 0], castShadow: false });
+      if (layers === 1) {
+        const staves: number[] = [];
+        for (let i = 0; i < 24; i++) {
+          const a = (i / 24) * Math.PI * 2;
+          staves.push(Math.cos(a) * radius, 0, Math.sin(a) * radius, Math.cos(a) * radius, height, Math.sin(a) * radius);
+        }
+        kit.lines(staves, { opacity: 0.16 });
+      }
+      return { top: height };
+    },
+  };
+}
+
+export function gate(): PieceShape {
+  return { kind: "membrane", size: [0.24, 1.05, 2.2], ports: [[0, 0.5, -0.55], [0, 0.5, 0.55]] };
+}
+
+export const PLATE_TOP = PLATE + 0.006;
+
+type Extent = Pick<SystemPiece, "footprint" | "round" | "external">;
+
+export const piece = (id: string, name: string, shape: PieceShape, extent: Extent): SystemPiece => ({ id, name, position: [0, 0, 0], shape, ...extent });
+
+export const round = (radius: number, external = false): Extent => ({ footprint: [radius * 2, radius * 2], round: true, external });
+
+export const square = ({ width, depth }: { width: number; depth: number }, external = false): Extent => ({ footprint: [width, depth], external });

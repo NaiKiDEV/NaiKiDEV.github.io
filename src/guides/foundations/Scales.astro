@@ -1,6 +1,7 @@
 ---
 import Specimen from "../kit/Specimen.astro";
 import Choices from "../kit/Choices.astro";
+import Leaders from "../kit/Leaders.astro";
 import { ORDER } from "../kit/example";
 import { SCALE_CHOICES, SCALE_START, SPACE_ROLES, SPACE_SCALES, rowVar, scaleOverrides, spacing, typeRows, usedSteps } from "./scales";
 
@@ -10,6 +11,8 @@ const sp = spacing(s);
 const used = usedSteps(sp);
 const steps = [...new Set([...SPACE_SCALES["4"], ...SPACE_SCALES["8"]])].sort((a, b) => a - b);
 const inScale = new Set(SPACE_SCALES[s.grid]);
+const roleRows = SPACE_ROLES.map((r) => ({ key: r.key as string, label: r.label as string, value: `${sp[r.key]}px` }));
+const measures = [...roleRows.slice(0, 4), { key: "height", label: "Button height", value: "" }, ...roleRows.slice(4)];
 ---
 
 <Specimen label="A type scale and a spacing scale applied to a box office order screen" name="scales" overrides={scaleOverrides(s)} class="fd-scales">
@@ -20,7 +23,7 @@ const inScale = new Set(SPACE_SCALES[s.grid]);
     <Choices name="density" label="Density" options={SCALE_CHOICES.density} value={s.density} />
   </div>
 
-  <div class="fd-scales-layout">
+  <div class="fd-scales-layout" data-sheet>
     <div class="fd-readouts">
       <div data-part="t-scale">
         <p class="gd-zone">Type scale</p>
@@ -61,26 +64,6 @@ const inScale = new Set(SPACE_SCALES[s.grid]);
           }
         </ul>
       </div>
-
-      <div data-part="s-roles">
-        <p class="gd-zone">Spacing roles</p>
-        <table class="fd-table fd-space-table">
-          <tbody>
-            {
-              SPACE_ROLES.map((r) => (
-                <tr>
-                  <th scope="row">{r.label}</th>
-                  <td data-space={r.key}>{`${sp[r.key]}px`}</td>
-                </tr>
-              ))
-            }
-            <tr>
-              <th scope="row">Button height</th>
-              <td data-height></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
     </div>
 
     <div class="fd-sc-stage" data-stage>
@@ -90,7 +73,7 @@ const inScale = new Set(SPACE_SCALES[s.grid]);
             <p class="ds-title" data-part="t-title">Order {ORDER.id}</p>
             <span class="ds-small ds-muted" data-part="t-small">Box office</span>
           </header>
-          <div class="ds-body">
+          <div class="ds-body" data-stack>
             <p class="ds-display fd-sc-display" data-part="t-display">{ORDER.show.title}</p>
             <p class="ds-text ds-muted" data-part="t-body">
               {ORDER.show.hall}, {ORDER.show.when}
@@ -120,6 +103,25 @@ const inScale = new Set(SPACE_SCALES[s.grid]);
         </section>
       </div>
     </div>
+
+    <div data-part="s-roles">
+      <p class="gd-zone">Spacing roles</p>
+      <table class="fd-table fd-space-table">
+        <tbody>
+          {
+            measures.map((m) => (
+              <tr data-term={`m-${m.key}`} tabindex="0">
+                <th scope="row">{m.label}</th>
+                <td data-space={m.key === "height" ? undefined : m.key} data-height={m.key === "height" ? "" : undefined}>{m.value}</td>
+              </tr>
+            ))
+          }
+        </tbody>
+      </table>
+    </div>
+
+    <svg class="gd-leaders fd-bands" data-bands aria-hidden="true"></svg>
+    <Leaders name="scales" />
   </div>
 </Specimen>
 

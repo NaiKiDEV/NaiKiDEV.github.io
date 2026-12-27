@@ -1,5 +1,6 @@
 import { emitTrace } from "../../../pattern-kit/bus";
 import { SEED, productOf, type ServerLine } from "./catalog";
+import { noteAnswer, takeRequester } from "./tracing";
 
 interface Outcome {
   readonly status: number;
@@ -78,29 +79,33 @@ async function handle(request: Request): Promise<Response> {
   const r = registry();
   const { pathname: path } = new URL(request.url);
   const method = request.method.toUpperCase();
-  emitTrace({ layer: "services", piece: "http", label: `${method} ${path}`, http: { method, url: path, requestType: request.headers.get("Content-Type") ?? undefined } });
+  const by = takeRequester();
+  const requestType = request.headers.get("Content-Type") ?? undefined;
+  const sent = emitTrace({ layer: "services", piece: "http", label: `${method} ${path}`, from: by, http: { method, url: path, requestType } });
   r.pending += 1;
   try {
     const raw = method === "GET" || method === "HEAD" ? "" : await request.text();
     await sleep(LATENCY_MS);
     const outcome = route(method, path, raw);
     if (outcome.lines) r.lines = outcome.lines;
-    emitTrace({
+    const answer = emitTrace({
       layer: "server",
       piece: "server",
       label: outcome.label,
       detail: outcome.body === undefined ? undefined : JSON.stringify(outcome.body),
       tone: outcome.status >= 400 ? "error" : "return",
+      from: sent.id,
       http: {
         method,
         url: path,
-        requestType: request.headers.get("Content-Type") ?? undefined,
+        requestType,
         requestBody: raw || undefined,
         status: outcome.status,
         responseType: outcome.body === undefined ? undefined : "application/json",
         responseBody: outcome.body === undefined ? undefined : JSON.stringify(outcome.body),
       },
     });
+    noteAnswer(by, answer.id);
     if (outcome.body === undefined) return new Response(null, { status: outcome.status });
     return new Response(JSON.stringify(outcome.body), {
       status: outcome.status,

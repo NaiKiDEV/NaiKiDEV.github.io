@@ -1,4 +1,5 @@
 import { defineComponents, type ComponentType, type Part } from "./component.ts";
+import type { Command } from "./commands.ts";
 import { generationOf, type Entity } from "./entity.ts";
 import { Random } from "./random.ts";
 import { Runner, type System } from "./schedule.ts";
@@ -26,11 +27,25 @@ const UNITS = 32;
 const SPARK_EVERY = 1 / 30;
 const SPARK_LIFE: readonly [number, number] = [2, 3];
 const COOL_AT = 1.2;
-const IGNITE_RADIUS = 7;
-const BURN_FOR = 3;
+export const IGNITE_RADIUS = 7;
+export const BURN_FOR = 3;
 const PULSE = 0.5;
 const DAMAGE = 12;
 const UNIT_SPEED = 22;
+
+export type Gauge = { readonly kind: "bar" | "tick"; readonly low: number; readonly high: number };
+
+const gauge = (kind: Gauge["kind"], low: number, high: number): Gauge => ({ kind, low, high });
+
+export const GAUGES: ReadonlyMap<number, readonly Gauge[]> = new Map<number, readonly Gauge[]>([
+  [C.Position.id, [gauge("tick", 0, W), gauge("tick", 0, H)]],
+  [C.Velocity.id, [gauge("tick", -85, 85), gauge("tick", -85, 85)]],
+  [C.Health.id, [gauge("bar", 0, 100)]],
+  [C.Heading.id, [gauge("tick", 0, Math.PI * 2)]],
+  [C.Burning.id, [gauge("bar", 0, BURN_FOR), gauge("tick", 0, PULSE)]],
+  [C.Lifetime.id, [gauge("bar", 0, SPARK_LIFE[1])]],
+  [C.Emitter.id, [gauge("tick", 0, SPARK_EVERY), gauge("tick", 0, Math.PI * 2), gauge("tick", -1.2, 1.2)]],
+]);
 
 const EMITTERS: readonly { x: number; y: number; angle: number; spin: number }[] = [
   { x: 170, y: 112, angle: 0.4, spin: 0.9 },
@@ -236,7 +251,25 @@ export function createScene(kind: StorageKind, seed: number): Runner {
   return new Runner(world, SYSTEMS, random, DT);
 }
 
-export type Pick = "unit" | "burning" | "spark" | "cool" | "dying" | "emitter" | "reused";
+export type Pick = "unit" | "healthy" | "burning" | "spark" | "cool" | "dying" | "emitter" | "reused";
+
+export type RecordedPick = "igniting" | "expiring" | "spawned" | "cooling";
+
+export function fire(world: World, entity: Entity): Command {
+  return world.has(entity, C.Burning) ? { kind: "remove", entity, type: C.Burning } : { kind: "add", entity, type: C.Burning, values: { left: BURN_FOR, pulse: PULSE } };
+}
+
+export function pickRecorded(runner: Runner, what: RecordedPick): Entity | null {
+  for (const b of runner.buffers.values()) {
+    for (const c of b.list) {
+      if (what === "igniting" && c.kind === "add" && c.type === C.Burning) return c.entity;
+      if (what === "expiring" && c.kind === "remove" && c.type === C.Burning) return c.entity;
+      if (what === "cooling" && c.kind === "remove" && c.type === C.Hot) return c.entity;
+      if (what === "spawned" && c.kind === "spawn") return c.entity;
+    }
+  }
+  return null;
+}
 
 export function kindOf(world: World, entity: Entity): "emitter" | "spark" | "unit" | "other" {
   if (world.has(entity, C.Emitter)) return "emitter";
@@ -265,6 +298,7 @@ export function pick(world: World, what: Pick): Entity | null {
     const inside = has(C.Position) && Math.abs(world.get(entity, C.Position, "x") - W / 2) < W / 2 - 30 && Math.abs(world.get(entity, C.Position, "y") - H / 2) < H / 2 - 30;
     if (what === "emitter" && has(C.Emitter)) consider(entity, center(entity));
     if (what === "unit" && has(C.Health) && !has(C.Burning)) consider(entity, center(entity));
+    if (what === "healthy" && has(C.Health) && !has(C.Burning) && world.get(entity, C.Health, "value") >= 90) consider(entity, center(entity));
     if (what === "burning" && has(C.Burning)) consider(entity, -world.get(entity, C.Burning, "left") * 1000 + center(entity) / 1000);
     if (what === "spark" && has(C.Hot) && inside) consider(entity, -world.get(entity, C.Lifetime, "left"));
     if (what === "cool" && has(C.Lifetime) && !has(C.Hot) && inside) consider(entity, -world.get(entity, C.Lifetime, "left"));

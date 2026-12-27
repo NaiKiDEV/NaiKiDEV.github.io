@@ -1,478 +1,323 @@
-import type { BlueprintRuntime, RunContext, Tone } from "../kit/types";
-import {
-  EventStore,
-  NotSold,
-  PAST,
-  RowConflict,
-  SEAT,
-  SEATS,
-  SEED,
-  SNAPSHOT_EVERY,
-  Seat,
-  SeatMap,
-  SeatTable,
-  SeatTaken,
-  TONIGHT,
-  UPCOMING,
-  WrongVersion,
-  isOld,
-  migrate,
-  seatFromRow,
-  toRaw,
-  upcast,
-  type SeatEvent,
-  type Snapshot,
-  type Stored,
-} from "./model";
+import type { BlueprintRuntime, Tone } from "../kit/types";
+import { SEAT, SNAPSHOT_EVERY, SeatTaken, UPCOMING, isOld, toRaw, upcast, type Seat, type SeatEvent } from "./model";
+import { SeatMap, WrongVersion, seatFromRow, type Fold, type Stored } from "./store";
+import { CALL, DB, NET, paint, reply, start, world, type Run } from "./start";
+import { view } from "./view";
+import { WORDS, fmt, fromRows, hasProjection, plural, type Projection, type Request, type VariantId, type World } from "./world";
 
-type Variant = "audit" | "alongside" | "sourced" | "snapshots";
-
-const FAST = 200;
-const DB = 300;
-const NET = 420;
-const POLL_MS = 600;
-const BATCH = 4000;
-
-const fromRows = (v: Variant): boolean => v === "audit" || v === "alongside";
-const hasProjection = (v: Variant): boolean => v !== "audit";
-const fmt = (n: number): string => n.toLocaleString("en-GB");
-const WORDS: Record<Stored["raw"]["type"], string> = { SeatHeld: "hold", HoldExpired: "hold expired", SeatSold: "sale", SeatRefunded: "refund" };
-const plural = (n: number, word: string): string => `${fmt(n)} ${word}${n === 1 ? "" : "s"}`;
-
-interface World {
-  v: Variant;
-  rows: SeatTable;
-  log: EventStore;
-  snaps: Map<string, Snapshot>;
-  read: SeatMap;
-  checkpoint: number;
-  nextOrder: number;
-  nextCustomer: number;
-  date: string;
-}
-
-function seed(v: Variant): World {
-  const w: World = {
-    v,
-    rows: new SeatTable(),
-    log: new EventStore(),
-    snaps: new Map(),
-    read: new SeatMap(),
-    checkpoint: 0,
-    nextOrder: SEED.lastOrder + 1,
-    nextCustomer: SEED.lastCustomer + 1,
-    date: TONIGHT,
-  };
-  const seats = new Map<string, Seat>(SEATS.map((s) => [s, new Seat(s)]));
-  for (const e of SEED.events) {
-    const [stored] = w.log.append(e.stream, null, [v === "audit" ? migrate(e.raw) : e.raw]);
-    const event = upcast(e.raw);
-    if (fromRows(v)) w.rows.applyEvent(e.stream, event);
-    if (hasProjection(v)) w.read.apply(e.stream, event);
-    if (v === "snapshots") {
-      const seat = seats.get(e.stream)!;
-      seat.apply(event);
-      if (stored!.version % SNAPSHOT_EVERY === 0) w.snaps.set(e.stream, { version: stored!.version, state: seat.state() });
-    }
-  }
-  w.checkpoint = w.log.position;
-  return w;
-}
-
-const worlds = new Map<Variant, World>();
-function world(v: Variant): World {
-  let w = worlds.get(v);
-  if (!w) {
-    w = seed(v);
-    worlds.set(v, w);
-  }
-  return w;
-}
-
-function reset(): void {
-  worlds.clear();
-}
-
-interface Replayed {
-  seat: Seat;
-  version: number;
-  replayed: number;
-  old: number;
-  from: number;
-}
-
-function replay(w: World): Replayed {
-  const snap = w.v === "snapshots" ? w.snaps.get(SEAT) : undefined;
-  const seat = snap ? Seat.from(SEAT, snap.state) : new Seat(SEAT);
-  const from = snap?.version ?? 0;
-  const events = w.log.read(SEAT, from);
-  let old = 0;
-  for (const s of events) {
-    if (isOld(s.raw)) old += 1;
-    seat.apply(upcast(s.raw));
-  }
-  return { seat, version: from + events.length, replayed: events.length, old, from };
-}
-
-function soldNow(w: World, date: string): boolean {
-  if (fromRows(w.v)) return w.rows.get(SEAT, date).status === "sold";
-  return replay(w).seat.soldFor(date) !== undefined;
-}
-
-function freeDate(w: World): string | undefined {
-  return UPCOMING.find((d) => !soldNow(w, d) && (!fromRows(w.v) || w.rows.get(SEAT, d).status === "free"));
-}
-
-function soldDate(w: World): string | undefined {
-  return UPCOMING.find((d) => soldNow(w, d));
-}
-
-const stateMark = (w: World, date: string): string => `B7 ${date}: ${w.rows.get(SEAT, date).status}`;
-const readMark = (w: World, date: string): string => `B7 ${date}: ${w.read.isSold(SEAT, date) ? "sold" : "free"}`;
-const snapMark = (w: World): string => {
-  const s = w.snaps.get(SEAT);
-  return s ? `B7 at version ${s.version}` : "none for B7";
-};
-function logMark(w: World): string {
-  if (w.v === "audit") return plural(w.log.position, "row");
-  if (w.v === "alongside") return plural(w.log.position, "event");
-  return `B7 at version ${w.log.version(SEAT)}`;
-}
-function lagMark(w: World): string {
-  const n = w.log.position - w.checkpoint;
-  return n === 0 ? "caught up" : `${plural(n, "event")} behind`;
-}
+const POLL_MS = 700;
+const FOLD_MS = 45;
+const FOLD_EVENTS = 28;
+const LAST_ONES = 5;
+const LAST_MS = 90;
+const BATCHES = 7;
 
 interface Loaded {
-  seat: Seat;
-  version: number;
-}
-
-async function load(ctx: RunContext, w: World, date: string, p: string, tone?: Tone): Promise<Loaded> {
-  if (fromRows(w.v)) {
-    await ctx.hop("c-api-repo", `${p}load B7 for ${date}`, { ms: FAST, tone });
-    await ctx.hop("c-repo-state", `read the row for B7, ${date}`, { ms: DB, tone });
-    const row = w.rows.get(SEAT, date);
-    await ctx.hop("c-repo-state", `${row.status}, version ${row.version}`, { back: true, ms: DB, tone });
-    await ctx.hop("c-api-repo", `${p}B7, version ${row.version}`, { back: true, ms: FAST, tone });
-    ctx.mark("repo", "1 row read", tone ?? "read");
-    return { seat: seatFromRow(SEAT, date, row), version: row.version };
-  }
-  await ctx.hop("c-api-repo", `${p}load B7`, { ms: FAST, tone });
-  if (w.v === "snapshots") {
-    await ctx.hop("c-repo-snap", "latest snapshot of B7", { ms: DB, tone });
-    const snap = w.snaps.get(SEAT);
-    await ctx.hop("c-repo-snap", snap ? `state at version ${snap.version}` : "no snapshot", { back: true, ms: DB, tone });
-    await ctx.hop("c-repo-log", `read B7 after version ${snap?.version ?? 0}`, { ms: DB, tone });
-  } else {
-    await ctx.hop("c-repo-log", "read stream B7", { ms: DB, tone });
-  }
-  const r = replay(w);
-  await ctx.hop("c-repo-log", plural(r.replayed, "event"), { back: true, ms: DB, tone });
-  const how = r.from ? `snapshot and ${plural(r.replayed, "event")}` : `replayed ${plural(r.replayed, "event")}`;
-  ctx.mark("repo", how, tone ?? "read");
-  await ctx.hop("c-api-repo", `${p}${how}, version ${r.version}`, { back: true, ms: FAST, tone });
-  return { seat: r.seat, version: r.version };
+  readonly seat: Seat;
+  readonly version: number;
+  readonly fold: Fold | null;
 }
 
 class Conflict extends Error {}
 
-async function save(ctx: RunContext, w: World, loaded: Loaded, event: SeatEvent, p: string): Promise<void> {
-  const name = event.type === "SeatSold" ? "sale" : "refund";
-  await ctx.hop("c-api-repo", `${p}append the ${name}, expects version ${loaded.version}`, { ms: FAST });
-  await ctx.hop("c-repo-log", `append if B7 is at version ${loaded.version}`, { ms: DB });
-  try {
-    w.log.append(SEAT, loaded.version, [toRaw(event)]);
-  } catch (err) {
-    if (!(err instanceof WrongVersion)) throw err;
-    await ctx.hop("c-repo-log", `refused, B7 is at version ${err.actual}`, { back: true, ms: DB, tone: "fail" });
-    await ctx.hop("c-api-repo", `${p}version conflict`, { back: true, ms: FAST, tone: "fail" });
-    throw new Conflict();
-  }
-  const version = loaded.version + 1;
-  ctx.mark("db", logMark(w), "write");
-  if (hasProjection(w.v)) ctx.mark("projector", lagMark(w), "event");
-  await ctx.hop("c-repo-log", `${name} stored, version ${version}`, { back: true, ms: DB });
-  if (w.v === "snapshots") {
-    const last = w.snaps.get(SEAT)?.version ?? 0;
-    if (version - last >= SNAPSHOT_EVERY) {
-      loaded.seat.apply(event);
-      w.snaps.set(SEAT, { version, state: loaded.seat.state() });
-      await ctx.hop("c-repo-snap", `snapshot at version ${version}`, { ms: DB });
-      ctx.mark("snap", snapMark(w), "write");
-    }
-  }
-  await ctx.hop("c-api-repo", `${p}saved`, { back: true, ms: FAST });
+function request(w: World, who: string): Request {
+  const r: Request = { key: String(w.requests.length), who, read: "", version: null, append: "", tone: "" };
+  w.requests.push(r);
+  return r;
 }
 
-async function saveRow(ctx: RunContext, w: World, loaded: Loaded, event: SeatEvent, p: string): Promise<void> {
-  await ctx.hop("c-api-repo", `${p}save, expects version ${loaded.version}`, { ms: FAST });
-  await ctx.hop("c-repo-state", `update B7 if still version ${loaded.version}`, { ms: DB });
-  const next = event.type === "SeatSold" ? { status: "sold" as const, order: event.order } : { status: "free" as const, order: null };
-  try {
-    w.rows.update(SEAT, event.date, next, loaded.version);
-  } catch (err) {
-    if (!(err instanceof RowConflict)) throw err;
-    await ctx.hop("c-repo-state", `not updated, B7 is at version ${err.actual}`, { back: true, ms: DB, tone: "fail" });
-    await ctx.hop("c-api-repo", `${p}version conflict`, { back: true, ms: FAST, tone: "fail" });
-    throw new Conflict();
+async function runFold({ ctx, w }: Run, fold: Fold, r: Request, show: boolean): Promise<void> {
+  if (show) {
+    w.shown = fold;
+    ctx.mark("seat", "replaying B7");
   }
-  w.log.append(SEAT, null, [toRaw(event)]);
-  ctx.mark("state", stateMark(w, event.date), "write");
-  ctx.mark("db", logMark(w), "write");
-  if (hasProjection(w.v)) ctx.mark("projector", lagMark(w), "event");
-  const what = event.type === "SeatSold" ? `sold to order ${event.order}` : "refunded";
-  await ctx.hop("c-repo-log", w.v === "audit" ? `history row: ${what}` : `event: ${what}`, { ms: DB });
-  await ctx.hop("c-repo-state", "committed", { back: true, ms: DB });
-  await ctx.hop("c-api-repo", `${p}saved`, { back: true, ms: FAST });
+  while (fold.left > 0) {
+    const fast = fold.left > LAST_ONES;
+    fold.step(fast ? Math.min(FOLD_EVENTS, fold.left - LAST_ONES) : 1);
+    r.version = fold.at;
+    await ctx.wait(fast ? FOLD_MS : LAST_MS);
+  }
+  if (show) ctx.mark("seat", `B7 at version ${fold.at}`);
 }
 
-const store = (ctx: RunContext, w: World, loaded: Loaded, event: SeatEvent, p: string): Promise<void> =>
-  fromRows(w.v) ? saveRow(ctx, w, loaded, event, p) : save(ctx, w, loaded, event, p);
+async function load(run: Run, r: Request, date: string, tone: Tone, show = true): Promise<Loaded> {
+  const { ctx, w } = run;
+  const who = r.who === "clerk" || r.who === "support" ? "" : `${r.who}: `;
+  await ctx.hop("c-api-repo", `${who}load B7`, { ms: CALL, tone, carry: "load B7" });
+  if (w.rows) {
+    await ctx.hop("c-repo-state", `${who}read the row of B7 for ${date}`, { ms: DB, tone, carry: `B7 ${date}` });
+    const row = w.rows.get(SEAT, date);
+    w.rowRead = true;
+    await ctx.hop("c-repo-state", `${who}${row.status}, version ${row.version}`, reply(DB, `${row.status}, v${row.version}`, tone));
+    r.read = "1 row";
+    r.version = row.version;
+    await ctx.hop("c-api-repo", `${who}B7 at version ${row.version}`, reply(CALL, undefined, tone));
+    return { seat: seatFromRow(SEAT, date, row), version: row.version, fold: null };
+  }
+  if (w.variant === "snapshots") {
+    await ctx.hop("c-repo-snap", "the latest snapshot of B7", { ms: DB, tone, carry: "snapshot B7" });
+    const found = w.snap ? `at version ${w.snap.version}` : "none";
+    await ctx.hop("c-repo-snap", w.snap ? `state ${found}` : "no snapshot", reply(DB, found, tone));
+  }
+  const from = w.snap?.version ?? 0;
+  await ctx.hop("c-repo-log", `${who}read stream B7${from ? ` after version ${from}` : ""}`, { ms: DB, tone, carry: from ? `B7 after ${from}` : "stream B7" });
+  const fold = w.fold(r.who);
+  await ctx.hop("c-repo-log", `${who}${plural(fold.read, "event")}`, reply(DB, plural(fold.read, "event"), tone));
+  r.read = fmt(fold.read);
+  await runFold(run, fold, r, show);
+  await ctx.hop("c-api-repo", `${who}B7 at version ${fold.at}`, reply(CALL, undefined, tone));
+  return { seat: fold.seat, version: fold.at, fold };
+}
 
-async function purchase(ctx: RunContext, w: World, date: string, p: string): Promise<boolean> {
-  await ctx.hop("c-client-api", `${p}sell B7 for ${date}`, { ms: NET });
+function conflict(r: Request): void {
+  r.append = "refused";
+  r.tone = "fail";
+}
+
+async function append(run: Run, r: Request, loaded: Loaded, event: SeatEvent): Promise<void> {
+  const { ctx, w } = run;
+  const name = WORDS[event.type];
+  await ctx.hop("c-api-repo", `append the ${name}, expected version ${loaded.version}`, { ms: CALL, tone: "write" });
+  const slot = r.who === "clerk 2" ? 1 : 0;
+  w.attempts[slot] = { who: r.who, version: loaded.version + 1, event, refused: false };
+  await ctx.hop("c-repo-log", `append if B7 is at version ${loaded.version}`, { ms: DB, tone: "write", carry: `${name}, expects ${loaded.version}` });
+  let stored: Stored;
+  try {
+    stored = w.log.append(SEAT, loaded.version, toRaw(event));
+  } catch (error) {
+    if (!(error instanceof WrongVersion)) throw error;
+    w.attempts[slot] = { who: r.who, version: loaded.version + 1, event, refused: true };
+    conflict(r);
+    ctx.mark("db", `B7 is at version ${error.actual}`, "fail");
+    await ctx.hop("c-repo-log", `refused, B7 is at version ${error.actual}`, reply(DB, `refused, at ${error.actual}`, "fail"));
+    await ctx.hop("c-api-repo", "version conflict", reply(CALL, "conflict", "fail"));
+    throw new Conflict();
+  }
+  w.attempts[slot] = null;
+  r.append = "stored";
+  r.tone = "write";
+  w.changed = event.date;
+  loaded.fold?.extend(stored);
+  committed(run);
+  await ctx.hop("c-repo-log", `stored as version ${stored.version}, position ${stored.position}`, reply(DB, `version ${stored.version}`, "write"));
+  if (w.snap && loaded.fold && stored.version - w.snap.version >= SNAPSHOT_EVERY) {
+    w.snap = { version: stored.version, state: loaded.seat.state() };
+    await ctx.hop("c-repo-snap", `snapshot at version ${stored.version}`, { ms: DB, tone: "write", carry: `at version ${stored.version}` });
+  }
+  await ctx.hop("c-api-repo", "stored", reply(CALL, undefined, "write"));
+}
+
+async function saveRow(run: Run, r: Request, loaded: Loaded, event: SeatEvent): Promise<void> {
+  const { ctx, w } = run;
+  const rows = w.rows!;
+  const name = WORDS[event.type];
+  await ctx.hop("c-api-repo", `save the ${name}, expected version ${loaded.version}`, { ms: CALL, tone: "write" });
+  await ctx.hop("c-repo-state", `update B7 if the row is still at version ${loaded.version}`, { ms: DB, tone: "write", carry: `${name}, expects v${loaded.version}` });
+  try {
+    if (event.type === "SeatSold") rows.update(SEAT, event.date, "sold", event.order, loaded.version);
+    else rows.update(SEAT, event.date, "free", null, loaded.version);
+  } catch (error) {
+    if (!(error instanceof WrongVersion)) throw error;
+    conflict(r);
+    ctx.mark("state", `row is at version ${error.actual}`, "fail");
+    await ctx.hop("c-repo-state", `not updated, the row is at version ${error.actual}`, reply(DB, `refused, at v${error.actual}`, "fail"));
+    await ctx.hop("c-api-repo", "version conflict", reply(CALL, "conflict", "fail"));
+    throw new Conflict();
+  }
+  w.changed = event.date;
+  await ctx.hop("c-repo-log", w.variant === "audit" ? `insert the history row: ${name}` : `insert the event: ${name}`, { ms: DB, tone: "write", carry: `${name} ${event.date}` });
+  w.log.append(SEAT, null, toRaw(event));
+  r.append = "stored";
+  r.tone = "write";
+  committed(run);
+  await ctx.hop("c-repo-state", "both committed", reply(DB, "committed", "write"));
+  await ctx.hop("c-api-repo", "saved", reply(CALL, undefined, "write"));
+}
+
+function committed(run: Run): void {
+  paint(run);
+  if (!hasProjection(run.w.variant)) return;
+  run.tasks.push(project(run, run.w.mapped, POLL_MS), project(run, run.w.refunded, POLL_MS + 700));
+}
+
+const save = (run: Run, r: Request, loaded: Loaded, event: SeatEvent): Promise<void> => (fromRows(run.w.variant) ? saveRow : append)(run, r, loaded, event);
+
+async function sell(run: Run, date: string, who = "clerk"): Promise<void> {
+  const { ctx, w } = run;
+  const said = who === "clerk" ? "" : `${who}: `;
+  w.date = date;
+  await ctx.hop("c-client-api", `${said}sell B7 for ${date}`, { ms: NET, tone: "write", carry: `${said}sell B7` });
   for (;;) {
-    const loaded = await load(ctx, w, date, p);
-    await ctx.hop("c-api-seat", `${p}sell B7 for ${date}`, { ms: FAST });
+    const r = request(w, who);
+    const again = w.requests.filter((x) => x.who === who).length > 1;
+    const loaded = await load(run, r, date, "write", again || w.shown === null);
+    await ctx.hop("c-api-seat", `${said}sell B7 for ${date}`, { ms: CALL, tone: "write", carry: `sell ${date}` });
+    const order = w.nextOrder;
     let event: SeatEvent;
     try {
-      event = loaded.seat.sell(date, w.nextOrder, w.nextCustomer);
-    } catch (err) {
-      if (!(err instanceof SeatTaken)) throw err;
-      await ctx.hop("c-api-seat", `${p}refused, already sold`, { back: true, ms: FAST, tone: "fail" });
-      await ctx.hop("c-client-api", `${p}409, B7 sold for ${date}`, { back: true, ms: NET, tone: "fail" });
-      ctx.mark("client", `B7 ${date} already sold`, "fail");
-      return false;
+      event = loaded.seat.sell(date, order, w.nextCustomer);
+    } catch (error) {
+      if (!(error instanceof SeatTaken)) throw error;
+      r.append = "sold already";
+      r.tone = "fail";
+      ctx.mark("seat", w.rows ? "" : `${date} is sold`, "fail");
+      await ctx.hop("c-api-seat", `${said}refused, B7 is sold for ${date}`, reply(CALL, "sold already", "fail"));
+      await ctx.hop("c-client-api", `${said}409, B7 is sold for ${date}`, reply(NET, `${said}409`, "fail"));
+      return;
     }
     w.nextOrder += 1;
     w.nextCustomer += 1;
-    const order = event.type === "SeatSold" ? event.order : 0;
-    await ctx.hop("c-api-seat", `${p}sold, order ${order}`, { back: true, ms: FAST });
+    await ctx.hop("c-api-seat", `${said}sale, order ${order}`, reply(CALL, "sale", "write"));
     try {
-      await store(ctx, w, loaded, event, p);
-    } catch (err) {
-      if (!(err instanceof Conflict)) throw err;
-      ctx.note(`${p}reload and try again`, "fail");
+      await save(run, r, loaded, event);
+    } catch (error) {
+      if (!(error instanceof Conflict)) throw error;
       continue;
     }
-    w.date = date;
-    await ctx.hop("c-client-api", `${p}201, order ${order}`, { back: true, ms: NET, tone: "ok" });
-    ctx.mark("client", `order ${order}, B7 ${date}`, "ok");
-    return true;
-  }
-}
-
-function describe(batch: readonly Stored[]): string {
-  if (batch.length !== 1) return plural(batch.length, "event");
-  const s = batch[0]!;
-  return `${WORDS[s.raw.type]}, ${s.stream} ${s.raw.date}`;
-}
-
-async function project(ctx: RunContext, w: World): Promise<void> {
-  if (!hasProjection(w.v) || w.checkpoint === w.log.position) return;
-  await ctx.wait(POLL_MS);
-  while (w.checkpoint < w.log.position) {
-    const batch = w.log.readAll(w.checkpoint);
-    await ctx.hop("e-log-proj", describe(batch), { tone: "event", ms: 380 });
-    for (const s of batch) w.read.apply(s.stream, upcast(s.raw));
-    const last = batch[batch.length - 1]!;
-    await ctx.hop("c-proj-read", `B7 ${last.raw.date}: ${w.read.isSold(SEAT, last.raw.date) ? "sold" : "free"}`, { tone: "event", ms: 320 });
-    w.checkpoint = last.position;
-    ctx.mark("readdb", readMark(w, last.raw.date), "event");
-    ctx.mark("projector", lagMark(w), "ok");
-  }
-}
-
-function freshDate(ctx: RunContext, v: Variant): { w: World; date: string } {
-  let w = world(v);
-  let date = freeDate(w);
-  if (!date) {
-    worlds.set(v, seed(v));
-    w = world(v);
-    date = freeDate(w)!;
-    ctx.note("every coming date was sold, so the data was reset", "read");
-  }
-  return { w, date };
-}
-
-async function buy(ctx: RunContext): Promise<void> {
-  const { w, date } = freshDate(ctx, ctx.variant as Variant);
-  if (await purchase(ctx, w, date, "")) await project(ctx, w);
-}
-
-async function race(ctx: RunContext): Promise<void> {
-  const { w, date } = freshDate(ctx, ctx.variant as Variant);
-  const second = async (): Promise<boolean> => {
-    await ctx.wait(260);
-    return purchase(ctx, w, date, "clerk 2: ");
-  };
-  await Promise.all([purchase(ctx, w, date, "clerk 1: "), second()]);
-  await project(ctx, w);
-}
-
-async function loadSeat(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const w = world(v);
-  await load(ctx, w, TONIGHT, "", "read");
-  if (fromRows(v)) {
-    ctx.note(`the row holds B7's state for ${TONIGHT}, nothing to replay`, "read");
+    await ctx.hop("c-client-api", `${said}201, order ${order}`, reply(NET, `${said}201`, "ok"));
     return;
   }
-  const r = replay(w);
-  if (r.from) ctx.note(`skipped ${plural(r.from, "event")} covered by the snapshot`, "read");
-  ctx.note(`replayed ${plural(r.replayed, "event")}, ${fmt(r.old)} of them upcast`, "read");
 }
 
-async function fix(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const w = world(v);
-  const date = soldDate(w);
-  if (!date) {
-    ctx.note("B7 is not sold for any coming date", "read");
-    return;
-  }
-  if (fromRows(v)) {
-    await ctx.hop("c-support-state", `set B7 free for ${date}`, { ms: NET });
-    w.rows.update(SEAT, date, { status: "free", order: null }, null);
-    w.date = date;
-    ctx.mark("state", stateMark(w, date), "write");
-    await ctx.hop("c-support-state", "1 row updated", { back: true, ms: NET });
-    if (v === "audit") {
-      const last = w.log.read(SEAT).filter((s) => s.raw.date === date).pop();
-      const ends = last?.raw.type === "SeatSold" ? "the sale" : "an older change";
-      ctx.note(`history for B7 ${date} still ends at ${ends}`, "fail");
-      ctx.mark("db", "no row for the fix", "fail");
-    } else {
-      ctx.note("no event, so the seat map still has B7 sold", "fail");
-      ctx.mark("readdb", readMark(w, date), "fail");
-    }
-    return;
-  }
-  await ctx.hop("c-support-api", `refund B7 for ${date}`, { ms: NET });
-  for (;;) {
-    const loaded = await load(ctx, w, date, "");
-    await ctx.hop("c-api-seat", `refund B7 for ${date}`, { ms: FAST });
-    let event: SeatEvent;
-    try {
-      event = loaded.seat.refund(date, "support");
-    } catch (err) {
-      if (!(err instanceof NotSold)) throw err;
-      await ctx.hop("c-api-seat", "refused, not sold", { back: true, ms: FAST, tone: "fail" });
-      await ctx.hop("c-support-api", `409, B7 free for ${date}`, { back: true, ms: NET, tone: "fail" });
-      return;
-    }
-    await ctx.hop("c-api-seat", "refunded", { back: true, ms: FAST });
-    try {
-      await store(ctx, w, loaded, event, "");
-    } catch (err) {
-      if (!(err instanceof Conflict)) throw err;
-      continue;
-    }
-    break;
-  }
+const describe = (batch: readonly Stored[]): string => (batch.length === 1 ? `${WORDS[batch[0]!.raw.type]} ${batch[0]!.stream}` : plural(batch.length, "event"));
+
+async function project(run: Run, p: Projection, after: number): Promise<void> {
+  const { ctx, w } = run;
+  await ctx.wait(after);
+  const batch = w.log.range(p.at, w.log.position);
+  if (batch.length === 0) return;
+  await ctx.hop("e-log-proj", `${p.name}: ${describe(batch)}`, { ms: 360, tone: "event", carry: describe(batch) });
+  const mine = p === w.mapped ? batch : batch.filter((s) => s.raw.type === "SeatRefunded");
+  if (mine.length > 0) await ctx.hop("c-proj-read", `${p.name}: ${describe(mine)}`, { ms: 260, tone: "event", carry: p === w.mapped ? "seat map" : "refunds" });
+  for (const s of mine) (p === w.mapped ? w.map : w.refunds).apply(s.stream, upcast(s.raw));
+  p.at = batch[batch.length - 1]!.position;
+  paint(run);
+}
+
+async function byHand(run: Run): Promise<void> {
+  const { ctx, w } = run;
+  const date = w.soldNight();
   w.date = date;
-  await ctx.hop("c-support-api", `refunded, B7 free for ${date}`, { back: true, ms: NET, tone: "ok" });
-  await project(ctx, w);
+  await ctx.hop("c-support-state", `set B7 free for ${date} in the database console`, { ms: NET, tone: "write", carry: `B7 ${date} free` });
+  w.rows!.update(SEAT, date, "free", null, null);
+  w.changed = date;
+  w.byHand = date;
+  paint(run);
+  await ctx.hop("c-support-state", "1 row updated", reply(NET, "1 row", "write"));
 }
 
-function differences(w: World, next: SeatMap): { seat: string; date: string }[] {
-  const out: { seat: string; date: string }[] = [];
-  for (const seat of SEATS) {
-    for (const date of [...PAST, ...UPCOMING]) {
-      if ((w.rows.get(seat, date).status === "sold") !== next.isSold(seat, date)) out.push({ seat, date });
-    }
-  }
-  return out;
+async function refund(run: Run): Promise<void> {
+  const { ctx, w } = run;
+  const date = w.soldNight();
+  w.date = date;
+  paint(run);
+  await ctx.hop("c-support-api", `refund B7 for ${date}`, { ms: NET, tone: "write", carry: `refund ${date}` });
+  const r = request(w, "support");
+  const loaded = await load(run, r, date, "write");
+  await ctx.hop("c-api-seat", `refund B7 for ${date}`, { ms: CALL, tone: "write", carry: `refund ${date}` });
+  const event = loaded.seat.refund(date, "support");
+  await ctx.hop("c-api-seat", "refund", reply(CALL, "refund", "write"));
+  await save(run, r, loaded, event);
+  await ctx.hop("c-support-api", `refunded, B7 is free for ${date}`, reply(NET, "refunded", "ok"));
 }
 
-async function rebuild(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const w = world(v);
-  if (!hasProjection(v)) {
-    ctx.note("no read model: the seat map is a query on the seats table", "read");
-    ctx.mark("state", stateMark(w, TONIGHT), "read");
-    return;
-  }
-  if (v === "snapshots") ctx.note("projections read events, never snapshots", "event");
-  const upTo = w.log.position;
-  const next = new SeatMap();
-  let old = 0;
-  ctx.mark("projector", `replayed 0 of ${fmt(upTo)}`, "event");
-  for (let i = 0; i < upTo; i += BATCH) {
-    const batch = w.log.all.slice(i, Math.min(i + BATCH, upTo));
-    await ctx.hop("e-log-proj", `events ${fmt(i + 1)} to ${fmt(i + batch.length)}`, { ms: 360 });
-    for (const s of batch) {
-      if (isOld(s.raw)) old += 1;
-      next.apply(s.stream, upcast(s.raw));
-    }
-    await ctx.hop("c-proj-read", `into a new seat map table`, { ms: 300 });
-    ctx.mark("projector", `replayed ${fmt(i + batch.length)} of ${fmt(upTo)}`, "event");
-  }
-  ctx.note(`${fmt(old)} old sales upcast on the way`, "read");
-  await ctx.hop("c-proj-read", "switch reads to the new table", { ms: 320 });
-  w.read = next;
-  w.checkpoint = upTo;
-  ctx.mark("readdb", readMark(w, w.date), "ok");
-  ctx.mark("projector", lagMark(w), "ok");
-  if (v === "alongside") {
-    const diff = differences(w, next);
-    const first = diff[0];
-    if (first) {
-      const sold = next.isSold(first.seat, first.date);
-      ctx.note(`rebuilt map: ${first.seat} ${first.date} ${sold ? "sold" : "free"}, seats table: ${sold ? "free" : "sold"}`, "fail");
-      ctx.mark("readdb", readMark(w, first.date), "fail");
-    } else {
-      ctx.note("rebuilt map agrees with the seats table", "ok");
-    }
-  }
-  await project(ctx, w);
-}
-
-async function oldSale(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const w = world(v);
-  await ctx.hop("c-client-api", "sales history of B7", { ms: NET, tone: "read" });
-  await ctx.hop("c-api-repo", "history of B7", { ms: FAST, tone: "read" });
+async function readHistory({ ctx, w }: Run): Promise<void> {
+  const tone = "read";
+  await ctx.hop("c-client-api", "sales history of B7", { ms: NET, tone, carry: "sales of B7" });
+  await ctx.hop("c-api-repo", "sales history of B7", { ms: CALL, tone });
+  await ctx.hop("c-repo-log", "read B7 from the first event", { ms: DB, tone, carry: "B7 from 1" });
   const stored = w.log.read(SEAT);
-  const sales = stored.filter((s) => s.raw.type === "SeatSold");
-  const first = sales[0]!;
-  if (v === "audit") {
-    await ctx.hop("c-repo-log", "history rows for B7", { ms: DB, tone: "read" });
-    await ctx.hop("c-repo-log", plural(stored.length, "row"), { back: true, ms: DB, tone: "read" });
-    const e = upcast(first.raw);
-    const price = e.type === "SeatSold" ? `${e.price.amount} ${e.price.currency}` : "";
-    ctx.note(`rows were migrated in place, the ${first.raw.date} sale reads ${price}`, "read");
-  } else {
-    if (v === "snapshots") ctx.note("a full history starts at the first event, not at the snapshot", "read");
-    await ctx.hop("c-repo-log", "read B7 from the first event", { ms: DB, tone: "read" });
-    const old = stored.filter((s) => isOld(s.raw)).length;
-    await ctx.hop("c-repo-log", `${plural(stored.length, "event")}, ${fmt(old)} in the old shape`, { back: true, ms: DB, tone: "read" });
-    const raw = first.raw;
-    if (raw.type === "SeatSold" && raw.schema === 1) {
-      ctx.note(`${raw.date} sale, schema 1: price ${raw.price}`, "read");
-      const e = upcast(raw);
-      if (e.type === "SeatSold") ctx.note(`upcast to schema 2: price ${e.price.amount} ${e.price.currency}`, "ok");
+  await ctx.hop("c-repo-log", plural(stored.length, w.variant === "audit" ? "row" : "event"), reply(DB, plural(stored.length, w.variant === "audit" ? "row" : "event"), tone));
+  const scan = { at: 0, sales: 0, converted: 0, shown: null as { raw: Stored["raw"]; event: SeatEvent } | null };
+  w.scan = scan;
+  while (scan.at < stored.length) {
+    const slow = scan.converted < 3 && w.variant !== "audit";
+    for (const s of stored.slice(scan.at, slow ? undefined : scan.at + 14)) {
+      scan.at += 1;
+      if (s.raw.type !== "SeatSold") continue;
+      scan.sales += 1;
+      if (!isOld(s.raw) && scan.converted > 0) continue;
+      scan.shown = { raw: s.raw, event: upcast(s.raw) };
+      if (isOld(s.raw)) scan.converted += 1;
+      if (slow) break;
     }
+    await ctx.wait(slow ? 420 : 45);
   }
-  ctx.mark("repo", `${plural(sales.length, "sale")} read`, "read");
-  await ctx.hop("c-api-repo", `${plural(sales.length, "sale")}, current shape`, { back: true, ms: FAST, tone: "read" });
-  await ctx.hop("c-client-api", `200, sales since ${first.raw.date}`, { back: true, ms: NET, tone: "ok" });
+  await ctx.hop("c-api-repo", `${plural(scan.sales, "sale")} in the current shape`, reply(CALL, plural(scan.sales, "sale"), tone));
+  await ctx.hop("c-client-api", `200, ${plural(scan.sales, "sale")}`, reply(NET, plural(scan.sales, "sale"), "ok"));
 }
+
+async function replayMap(run: Run): Promise<void> {
+  const { ctx, w } = run;
+  const end = w.log.position;
+  const next = { map: new SeatMap(), at: 0 };
+  w.next = next;
+  const size = Math.ceil(end / BATCHES);
+  while (next.at < end) {
+    const to = Math.min(end, next.at + size);
+    await ctx.hop("e-log-proj", `events ${fmt(next.at + 1)} to ${fmt(to)}`, { ms: 220, tone: "event", carry: `up to ${fmt(to)}` });
+    for (const s of w.log.range(next.at, to)) next.map.apply(s.stream, upcast(s.raw));
+    next.at = to;
+    await ctx.hop("c-proj-read", "into a new table", { ms: 200, tone: "event" });
+  }
+  await ctx.hop("c-proj-read", "reads use the new table from here on", { ms: NET, tone: "event", carry: "switch" });
+  w.map = next.map;
+  w.mapped.at = next.at;
+  w.next = null;
+  paint(run);
+}
+
+const finish = async (run: Run): Promise<void> => void (await Promise.all(run.tasks));
 
 export const runtime: BlueprintRuntime = {
-  scenarios: { buy, race, load: loadSeat, fix, rebuild, old: oldSale },
-  reset,
-  marks: (variant) => {
-    const v = variant as Variant;
-    const w = world(v);
-    const out: Record<string, string> = { db: logMark(w) };
-    if (fromRows(v)) out.state = stateMark(w, w.date);
-    if (hasProjection(v)) {
-      out.readdb = readMark(w, w.date);
-      out.projector = lagMark(w);
-    }
-    if (v === "snapshots") out.snap = snapMark(w);
-    return out;
+  scenarios: {
+    async buy(ctx) {
+      const run = await start(ctx);
+      await sell(run, UPCOMING[0]!);
+      await finish(run);
+    },
+    async race(ctx) {
+      const run = await start(ctx);
+      const second = async (): Promise<void> => {
+        await run.ctx.wait(240);
+        await sell(run, UPCOMING[0]!, "clerk 2");
+      };
+      await Promise.all([sell(run, UPCOMING[0]!, "clerk 1"), second()]);
+      await finish(run);
+    },
+    async load(ctx) {
+      const run = await start(ctx);
+      await load(run, request(run.w, "clerk"), run.w.date, "read");
+    },
+    async "load-all"(ctx) {
+      const run = await start(ctx);
+      run.w.snap = null;
+      paint(run);
+      ctx.mark("snap", "deleted", "write");
+      await load(run, request(run.w, "clerk"), run.w.date, "read");
+    },
+    async fix(ctx) {
+      const run = await start(ctx);
+      if (!run.w.rows) {
+        await refund(run);
+        await finish(run);
+        return;
+      }
+      await byHand(run);
+      if (run.w.variant === "audit") ctx.mark("db", "no row for the change", "fail");
+      else ctx.mark("readdb", `B7 ${run.w.date} still sold`, "fail");
+    },
+    async rebuild(ctx) {
+      const run = await start(ctx);
+      if (run.w.rows) await byHand(run);
+      await replayMap(run);
+      if (run.w.drifted()) ctx.mark("readdb", `B7 ${run.w.date} still sold`, "fail");
+    },
+    async old(ctx) {
+      const run = await start(ctx);
+      await readHistory(run);
+    },
   },
+  marks: (variant) => world(variant as VariantId).marks(),
+  view: (variant) => view(world(variant as VariantId)),
 };

@@ -19,11 +19,13 @@ import {
   onUnmount,
   type Trigger,
 } from "./decide";
+import "../ramp/ramp.css";
 import "./bench.css";
 
 const EVAL_MS = 80;
 const GRID_MS = 5_000;
-const LOG_ROWS = 5;
+const LOG_ROWS = 4;
+const AHEAD_MS = 6_000;
 
 type StaleKey = "0" | "2" | "5" | "15" | "inf";
 type GcKey = "3" | "8" | "20";
@@ -74,6 +76,7 @@ function Desk({ client }: { readonly client: QueryClient }) {
   const [focused, setFocused] = useState(true);
   const [online, setOnline] = useState(true);
   const timers = useRef(new Set<number>());
+  const root = useRef<HTMLDivElement>(null);
 
   const later = useCallback((fn: () => void) => {
     const id = window.setTimeout(() => {
@@ -132,6 +135,22 @@ function Desk({ client }: { readonly client: QueryClient }) {
   }, [recorder, toggle]);
 
   useEffect(() => {
+    if (!root.current) return;
+    let inView = true;
+    const update = () => recorder.show(inView && !document.hidden);
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.some((entry) => entry.isIntersecting);
+      update();
+    });
+    observer.observe(root.current);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [recorder]);
+
+  useEffect(() => {
     let wasFocused = focusManager.isFocused();
     let wasOnline = onlineManager.isOnline();
     setFocused(wasFocused);
@@ -181,23 +200,13 @@ function Desk({ client }: { readonly client: QueryClient }) {
 
   const samples = recorder.samples;
   const now = samples[samples.length - 1]?.t ?? recorder.t0;
-  const start = Math.max(recorder.t0, now - WINDOW_MS);
+  const start = Math.max(recorder.t0, now - WINDOW_MS + AHEAD_MS);
   const grid = gridTimes(recorder.t0, start, WINDOW_MS, GRID_MS);
   const staleTime = STALE[staleKey];
   const gcTime = GC[gcKey];
 
   return (
-    <div className="tq">
-      <svg className="tq-defs" width="0" height="0" aria-hidden="true">
-        <defs>
-          <pattern id="tq-dots-idle" width="4" height="4" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.9" />
-          </pattern>
-          <pattern id="tq-dots-fetch" width="4" height="4" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.9" />
-          </pattern>
-        </defs>
-      </svg>
+    <div className="tq" ref={root}>
       <div className="tq-controls">
         <Choices name="staleTime" choices={STALE_CHOICES} value={staleKey} onChange={changeStale} />
         <Choices name="gcTime" choices={GC_CHOICES} value={gcKey} onChange={changeGc} />
@@ -220,8 +229,7 @@ function Desk({ client }: { readonly client: QueryClient }) {
           <li data-k="fresh">fresh</li>
           <li data-k="stale">stale</li>
           <li data-k="fetching">fetching</li>
-          <li data-k="inactive">inactive</li>
-          <li data-k="removed">removed</li>
+          <li data-k="gc">gc timer</li>
         </ul>
         {QUERIES.map((def) => {
           const snap = recorder.snaps()[def.id];

@@ -10,10 +10,8 @@ import {
   RTT_MS,
   SYN_RETRY_MS,
 } from "./constants.ts";
-import type { Log } from "./log.ts";
+import type { Dir, Label, Log } from "./log.ts";
 import type { Path, Span } from "./plan.ts";
-
-export type Dir = "up" | "down";
 
 export interface Conn {
   readonly id: number;
@@ -29,7 +27,7 @@ export interface Conn {
 
 export interface Net {
   dial(): Promise<Conn>;
-  send(conn: Conn, dir: Dir, bytes: number, deliver: () => void, streamed?: boolean): void;
+  send(conn: Conn, dir: Dir, bytes: number, label: Label, deliver: () => void, streamed?: boolean): void;
   close(conn: Conn): void;
   take(): Conn | null;
   give(conn: Conn): void;
@@ -54,7 +52,11 @@ export function createNet({ clock, log, random, path, outages }: NetOptions): Ne
 
   for (const outage of outages) {
     clock.setTimeout(() => {
-      for (const conn of live) if (conn.open) conn.dead = true;
+      for (const conn of live) {
+        if (!conn.open) continue;
+        conn.dead = true;
+        log.died(conn.id);
+      }
     }, outage.start);
   }
 
@@ -65,6 +67,7 @@ export function createNet({ clock, log, random, path, outages }: NetOptions): Ne
   function cut(conn: Conn): void {
     if (!conn.open) return;
     conn.open = false;
+    log.closed(conn.id);
     live = live.filter((other) => other !== conn);
     if (conn.dead) return;
     later(oneWay(), () => conn.onCut?.());
@@ -104,6 +107,7 @@ export function createNet({ clock, log, random, path, outages }: NetOptions): Ne
       later(retry + handshake, () => {
         conn.open = true;
         live = [...live, conn];
+        log.opened(conn.id);
         log.bytes(HANDSHAKE_BYTES);
         touch(conn);
         resolve(conn);
@@ -111,8 +115,13 @@ export function createNet({ clock, log, random, path, outages }: NetOptions): Ne
     });
   }
 
-  function send(conn: Conn, dir: Dir, bytes: number, deliver: () => void, streamed = false): void {
+  function send(conn: Conn, dir: Dir, bytes: number, label: Label, deliver: () => void, streamed = false): void {
     log.bytes(bytes);
+    const hop = log.hop(conn.id, dir, label);
+    const arrive = () => {
+      hop.got();
+      deliver();
+    };
     if (!conn.open || conn.dead) return;
     touch(conn);
     const at = Math.max(clock.now() + oneWay(), conn.arrival[dir]);
@@ -120,17 +129,19 @@ export function createNet({ clock, log, random, path, outages }: NetOptions): Ne
     later(at - clock.now(), () => {
       if (!conn.open || conn.dead) return;
       if (dir === "down" && streamed && path === "buffer") {
-        conn.held = { bytes: conn.held.bytes + bytes, queue: [...conn.held.queue, deliver] };
+        hop.hold();
+        conn.held = { bytes: conn.held.bytes + bytes, queue: [...conn.held.queue, arrive] };
         if (conn.held.bytes >= PROXY_FLUSH_BYTES) flush(conn);
         return;
       }
-      deliver();
+      arrive();
     });
   }
 
   function close(conn: Conn): void {
     if (!conn.open) return;
     conn.open = false;
+    log.closed(conn.id);
     conn.pooled = false;
     pool = pool.filter((other) => other !== conn);
     live = live.filter((other) => other !== conn);

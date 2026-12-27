@@ -1,369 +1,287 @@
 import "./visual.css";
 import type { Visual, VisualHost } from "../kit/types";
+import { onStageOpen, stageVisible } from "../../lib/stage.ts";
 import corpusFile from "./data/corpus.json";
 import variantsFile from "./data/variants.json";
-import { CHUNKINGS } from "./chunkings.ts";
-import { CorpusView } from "./corpus-view.ts";
+import { createControls, el, type Control } from "./controls.ts";
 import { loadCorpus, type CorpusFile, type VariantsFile } from "./data.ts";
-import { MapView } from "./map-view.ts";
-import { DEFAULTS, RagEngine, type Run, type SearchMode, type Settings } from "./pipeline.ts";
-import type { ListId, Panel, RagPreset } from "./preset.ts";
-import type { Order } from "./prompt.ts";
+import { DocumentView } from "./document-view.ts";
+import { IndexView } from "./index-view.ts";
+import { Ink, type Rect } from "./ink.ts";
+import { createLegend } from "./legend.ts";
+import { easeInOut, lerp, motionSettings } from "./motion.ts";
+import { fitCanvas, palette } from "./palette.ts";
+import { PathView } from "./path-view.ts";
+import { DEFAULTS, RagEngine, type Run, type Settings } from "./pipeline.ts";
+import type { ListId, RagPreset, ViewId } from "./preset.ts";
 import { PromptView } from "./prompt-view.ts";
+import { rankingLists } from "./ranking-layout.ts";
 import { RankingView } from "./ranking-view.ts";
-import { LIST_LABEL, SCORE_LABEL, chunkLabel, chunkSegments, defaultLists, formatScore, headingPath, listOf, plainText, type ViewState } from "./scene.ts";
-
-export type Control = "chunking" | "search" | "rerank" | "budget" | "order";
+import { LIST_LABEL, SCORE_LABEL, chunkLabel, chunkText, formatScore, headingPath, listOf, openDocument, type ViewState } from "./scene.ts";
+import type { Hit, ShowMode, View } from "./view.ts";
 
 export interface RagOptions {
   readonly controls?: readonly Control[];
   readonly defaults?: Partial<Settings>;
   readonly ks?: readonly number[];
   readonly budgets?: readonly number[];
-  readonly narrowPair?: boolean;
 }
 
-const ALL_LISTS: readonly ListId[] = ["keyword", "vector", "fused", "reranked"];
-
-function pairOf(s: Settings): readonly ListId[] {
-  if (s.rerank) return [s.search === "hybrid" ? "fused" : s.search, "reranked"];
-  return s.search === "hybrid" ? ["vector", "fused"] : ["keyword", "vector"];
+interface Flight {
+  readonly from: Rect;
+  readonly to: Rect;
 }
 
-const PANELS: readonly { id: Panel; label: string }[] = [
-  { id: "corpus", label: "Corpus" },
-  { id: "index", label: "Vector index" },
-  { id: "ranking", label: "Ranking" },
-  { id: "prompt", label: "Prompt" },
-];
-
-const SEARCH_LABEL: Record<SearchMode, string> = { vector: "Vector", keyword: "Keyword", hybrid: "Hybrid" };
-const SEARCH_NOTE: Record<SearchMode, string> = { vector: "Vector search", keyword: "Keyword search, BM25", hybrid: "Hybrid search, RRF" };
-const ORDER_LABEL: Record<Order, string> = { rank: "By rank", document: "By document", edges: "Best at the ends" };
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function button(cls: string, text: string): HTMLButtonElement {
-  const b = el("button", cls, text);
-  b.type = "button";
-  return b;
-}
-
-function chunkingNote(id: string): string {
-  const spec = CHUNKINGS.find((c) => c.id === id);
-  if (!spec) return "";
-  if (spec.kind === "fixed") return spec.overlap ? `Fixed ${spec.size} tokens, overlap ${spec.overlap}` : `Fixed ${spec.size} tokens`;
-  const base = `Sections, at most ${spec.size} tokens`;
-  if (spec.headers) return `${base}, with headers`;
-  if (spec.parents) return `${base}, with parents`;
-  return base;
-}
+const FLIGHT = 560;
+const SWITCH = 320;
 
 export function createRagVisual(options: RagOptions = {}): Visual<RagPreset> {
   const corpus = loadCorpus(corpusFile as unknown as CorpusFile, variantsFile as unknown as VariantsFile);
   const engine = new RagEngine(corpus);
   const controls = new Set(options.controls ?? []);
-  const ks = options.ks ?? [3, 5, 8];
-  const budgets = options.budgets ?? [300, 600, 1000];
+  const compare = controls.has("search") || controls.has("rerank");
+  motionSettings.still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   let host: VisualHost | null = null;
   let settings: Settings = { ...DEFAULTS, ...options.defaults };
-  let run: Run = engine.run(settings);
-  let presetLists: readonly ListId[] | null = null;
-  let presetPair: readonly ListId[] | null = null;
-  let fullInstructions = false;
-  let narrow = false;
-  let emphasis: Panel | null = null;
-  let panel: Panel = "ranking";
+  let run: Run | null = null;
+  let view: ViewId = "path";
+  let pair: readonly ListId[] | null = null;
+  let doc: number | null = null;
   let hover: number | null = null;
-  let termHover: number | null = null;
+  let termRank: number | null = null;
+  let compact = false;
+  let width = 0;
+  let height = 0;
+  let raf = 0;
+  let owed = false;
+  let switched = -Infinity;
+  let flights: Flight[] = [];
   const terms = new Set<string>();
-  let queued = 0;
+  const sized = new Set<ViewId>();
 
   const frame = el("div", "rag-frame");
   const root = el("div", "rag");
   frame.append(root);
-
-  const bar = el("div", "rag-bar");
-  const qWrap = el("label", "rag-field rag-qfield");
-  qWrap.append(el("span", "rag-flabel", "Question"));
-  const qSelect = el("select", "rag-select rag-question");
-  for (const q of corpus.questions) {
-    const o = el("option", undefined, q.text);
-    o.value = q.id;
-    qSelect.append(o);
-  }
-  const qBox = el("span", "rag-selectbox");
-  qBox.append(qSelect);
-  qWrap.append(qBox);
-  const kGroup = el("div", "rag-group");
-  kGroup.setAttribute("role", "group");
-  kGroup.setAttribute("aria-label", "Number of chunks retrieved");
-  kGroup.append(el("span", "rag-flabel", "Top"));
-  const kButtons = ks.map((k) => {
-    const b = button("cw-tab rag-tab", String(k));
-    b.dataset.k = String(k);
-    kGroup.append(b);
+  const stage = el("div", "rag-stage");
+  stage.id = "rag-stage";
+  stage.setAttribute("role", "tabpanel");
+  const canvas = el("canvas", "rag-canvas");
+  canvas.setAttribute("role", "img");
+  const shelf = el("div", "rag-shelf");
+  shelf.setAttribute("role", "group");
+  shelf.setAttribute("aria-label", "Document");
+  const books = corpus.docs.map((d, i) => {
+    const b = el("button", "rag-book");
+    b.type = "button";
+    b.setAttribute("aria-label", d.title);
+    b.addEventListener("click", () => openDoc(i));
+    shelf.append(b);
     return b;
   });
-  bar.append(qWrap, kGroup);
+  stage.append(canvas, shelf);
 
-  const bar2 = el("div", "rag-bar rag-bar2");
-  let chunkSelect: HTMLSelectElement | null = null;
-  const searchButtons: HTMLButtonElement[] = [];
-  let rerankButton: HTMLButtonElement | null = null;
-  const budgetButtons: HTMLButtonElement[] = [];
-  const orderButtons: HTMLButtonElement[] = [];
-  if (controls.has("chunking")) {
-    const f = el("label", "rag-field");
-    f.append(el("span", "rag-flabel", "Chunking"));
-    chunkSelect = el("select", "rag-select rag-chunking");
-    for (const c of CHUNKINGS) {
-      const o = el("option", undefined, c.label);
-      o.value = c.id;
-      chunkSelect.append(o);
-    }
-    const box = el("span", "rag-selectbox");
-    box.append(chunkSelect);
-    f.append(box);
-    bar2.append(f);
-  }
-  if (controls.has("search")) {
-    const g = el("div", "rag-group");
-    g.setAttribute("role", "group");
-    g.setAttribute("aria-label", "Search");
-    g.append(el("span", "rag-flabel", "Search"));
-    for (const m of ["vector", "keyword", "hybrid"] as const) {
-      const b = button("cw-tab rag-tab", SEARCH_LABEL[m]);
-      b.dataset.search = m;
-      g.append(b);
-      searchButtons.push(b);
-    }
-    bar2.append(g);
-  }
-  if (controls.has("rerank")) {
-    rerankButton = button("cw-tab rag-tab", "Reranker");
-    const g = el("div", "rag-group");
-    g.append(rerankButton);
-    bar2.append(g);
-  }
-  if (controls.has("budget")) {
-    const g = el("div", "rag-group");
-    g.setAttribute("role", "group");
-    g.setAttribute("aria-label", "Token budget");
-    g.append(el("span", "rag-flabel", "Budget"));
-    for (const n of budgets) {
-      const b = button("cw-tab rag-tab", n.toLocaleString("en-US"));
-      b.dataset.budget = String(n);
-      g.append(b);
-      budgetButtons.push(b);
-    }
-    bar2.append(g);
-  }
-  if (controls.has("order")) {
-    const g = el("div", "rag-group");
-    g.setAttribute("role", "group");
-    g.setAttribute("aria-label", "Order of sources");
-    g.append(el("span", "rag-flabel", "Order"));
-    for (const o of ["rank", "document", "edges"] as const) {
-      const b = button("cw-tab rag-tab", ORDER_LABEL[o]);
-      b.dataset.order = o;
-      g.append(b);
-      orderButtons.push(b);
-    }
-    bar2.append(g);
-  }
+  const ctx = canvas.getContext("2d")!;
+  const ink = new Ink(ctx, palette());
+  const views: Record<ViewId, View> = {
+    path: new PathView(),
+    corpus: new DocumentView(ink),
+    index: new IndexView(),
+    ranking: new RankingView((id) => engine.index(id)),
+    prompt: new PromptView(ink),
+  };
 
-  const tabs = el("div", "rag-tabs");
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Panel");
-  const tabButtons = PANELS.map((p) => {
-    const b = button("cw-tab rag-tab", p.label);
-    b.setAttribute("role", "tab");
-    b.setAttribute("aria-controls", `rag-panel-${p.id}`);
-    b.dataset.panel = p.id;
-    tabs.append(b);
-    return b;
+  const panel = createControls({
+    corpus,
+    controls,
+    ks: options.ks ?? [3, 5, 8],
+    budgets: options.budgets ?? [300, 600, 1000],
+    onSettings: (next) => {
+      settings = { ...settings, ...next };
+      if (next.search !== undefined || next.rerank !== undefined) pair = null;
+      if (next.question !== undefined) doc = null;
+      hover = null;
+      run = null;
+      render(next.question !== undefined && view === "prompt" ? "play" : "update");
+      if (next.question !== undefined) announce();
+    },
+    onView: (id) => {
+      if (id !== view) switchTo(id, "enter");
+    },
+    onReplay: () => render("play"),
   });
-
-  function panelBox(id: Panel, label: string): { box: HTMLElement; note: HTMLElement } {
-    const box = el("section", `rag-panel rag-${id}`);
-    box.id = `rag-panel-${id}`;
-    box.dataset.panel = id;
-    const head = el("div", "rag-phead");
-    const note = el("span", "rag-pnote");
-    head.append(el("span", "rag-plabel", label), note);
-    box.append(head);
-    return { box, note };
-  }
-
-  const corpusPanel = panelBox("corpus", "Corpus");
-  const corpusCanvas = el("canvas", "rag-canvas");
-  corpusCanvas.setAttribute("role", "img");
-  corpusPanel.box.append(corpusCanvas);
-
-  const indexPanel = panelBox("index", "Vector index");
-  const mapCanvas = el("canvas", "rag-canvas");
-  mapCanvas.setAttribute("role", "img");
-  indexPanel.box.append(mapCanvas);
-  indexPanel.note.textContent = `2D projection of ${corpus.model.dims} dimensions`;
-
-  const rankingPanel = panelBox("ranking", "Ranking");
-  const rankingBody = el("div", "rag-ranking-body");
-  rankingPanel.box.append(rankingBody);
-
-  const promptPanel = panelBox("prompt", "Prompt");
-  const promptBody = el("div", "rag-prompt-body");
-  promptPanel.box.append(promptBody);
-
+  const legend = createLegend(compare);
   const readout = el("div", "rag-readout");
   const metrics = el("p", "rag-line rag-metrics");
-  const mRecall = el("span", "rag-metric");
-  const mFirst = el("span", "rag-metric");
-  const mTop = el("span", "rag-metric");
-  metrics.append(mRecall, mFirst, mTop);
+  const metricNodes = ["recall", "first-relevant", "similarity"].map((term) => {
+    const node = el("span", "rag-metric");
+    const key = el("span", "rag-mkey");
+    const value = el("span", "rag-mval");
+    node.append(key, value);
+    metrics.append(node);
+    return { term, node, key, value };
+  });
   const hoverLine = el("p", "rag-line rag-hoverline");
   readout.append(metrics, hoverLine);
+  root.append(...panel.nodes, stage, legend.node, readout);
+  root.classList.toggle("has-extra", panel.nodes.length > 2);
 
-  root.append(bar, bar2, tabs, corpusPanel.box, indexPanel.box, rankingPanel.box, promptPanel.box, readout);
-  root.classList.toggle("has-bar2", bar2.childElementCount > 0);
-
-  const corpusView = new CorpusView(corpusCanvas);
-  const mapView = new MapView(mapCanvas);
-  const rankingView = new RankingView(rankingBody);
-  const promptView = new PromptView(promptBody);
-
-  function recompute(): void {
-    run = engine.run(settings);
-  }
+  const current = (): Run => (run ??= engine.run(settings));
 
   function lists(): readonly ListId[] {
-    if (options.narrowPair && narrow) return presetPair ?? pairOf(settings);
-    if (presetLists) return presetLists;
-    return controls.has("search") || controls.has("rerank") ? ALL_LISTS : defaultLists(run);
+    const all = rankingLists(current(), compare);
+    if (!compact || !compare) return compact && all.length > 2 ? all.slice(0, 2) : all;
+    if (pair) return pair;
+    if (settings.rerank) return all;
+    return settings.search === "hybrid" ? ["vector", "fused"] : ["keyword", "vector"];
+  }
+
+  function hovered(): number | null {
+    if (hover !== null) return hover;
+    return termRank === null ? null : (current().final[termRank - 1]?.chunk ?? null);
   }
 
   function state(): ViewState {
-    return { corpus, run, lists: lists(), hover: hover ?? termHover, terms, fullInstructions };
+    const r = current();
+    return { corpus, run: r, lists: lists(), doc: doc ?? openDocument(r), hover: hovered(), terms };
   }
 
-  function metric(node: HTMLElement, key: string, value: string, token: boolean): void {
-    node.replaceChildren(el("span", "rag-mkey", key), el("span", "rag-mval", value));
-    node.classList.toggle("is-token", token);
-  }
-
-  function describeHover(v: ViewState): void {
-    const i = v.hover;
-    if (i === null || !run.variant.chunks[i]) {
-      hoverLine.textContent = "";
-      return;
+  function fit(): void {
+    const v = views[view];
+    if (!sized.has(view)) {
+      v.resize(width, height, compact);
+      sized.add(view);
     }
-    const ranks: string[] = [];
-    for (const id of v.lists) {
-      const r = listOf(run, id).find((x) => x.chunk === i);
-      ranks.push(r ? `${LIST_LABEL[id]} rank ${r.rank}, ${SCORE_LABEL[id]} ${formatScore(id, r.score)}` : `${LIST_LABEL[id]}, ${id === "keyword" ? "no match" : "not a candidate"}`);
-    }
-    if (!v.lists.includes("vector")) ranks.push(`similarity ${run.similarity[i].toFixed(3)}`);
-    hoverLine.textContent = `${chunkLabel(corpus, run.variant, i)}. ${headingPath(corpus, run.variant, i)}. ${ranks.join("; ")}. ${plainText(chunkSegments(corpus, run.variant, i))}`;
   }
 
-  function render(): void {
-    queued = 0;
-    const v = state();
-    corpusView.draw(v);
-    mapView.draw(v);
-    rankingView.update(v);
-    promptView.update(v);
-    const k = settings.k;
-    const r = run.recall;
-    metric(mRecall, `Recall@${k}`, r.total ? `${r.found} of ${r.total} ${r.total === 1 ? "passage" : "passages"}` : "none in corpus", terms.has("recall"));
-    metric(mFirst, "First relevant", run.firstRelevant !== null ? `rank ${run.firstRelevant}` : "none", terms.has("first-relevant"));
-    const best = run.top[0];
-    metric(mTop, "Top similarity", best ? run.similarity[best.chunk].toFixed(3) : "", terms.has("similarity"));
-    describeHover(v);
-    corpusPanel.note.textContent = chunkingNote(settings.chunking);
-    rankingPanel.note.textContent = `${SEARCH_NOTE[settings.search]}${settings.rerank ? ", reranked" : ""}`;
-    qSelect.value = settings.question;
-    if (chunkSelect) chunkSelect.value = settings.chunking;
-    for (const b of kButtons) b.setAttribute("aria-pressed", String(Number(b.dataset.k) === k));
-    for (const b of searchButtons) b.setAttribute("aria-pressed", String(b.dataset.search === settings.search));
-    rerankButton?.setAttribute("aria-pressed", String(settings.rerank));
-    for (const b of budgetButtons) b.setAttribute("aria-pressed", String(Number(b.dataset.budget) === settings.budget));
-    for (const b of orderButtons) b.setAttribute("aria-pressed", String(b.dataset.order === settings.order));
-    for (const b of tabButtons) b.setAttribute("aria-selected", String(b.dataset.panel === panel));
-    root.dataset.panel = panel;
-    if (v.lists.length >= 3) root.dataset.wide = "";
-    else delete root.dataset.wide;
-    if (emphasis) root.dataset.emphasis = emphasis;
-    else delete root.dataset.emphasis;
-    for (const p of PANELS) root.classList.toggle(`is-${p.id}-token`, terms.has(p.id));
-    corpusCanvas.setAttribute("aria-label", `${corpus.docs.length} documents split into ${run.variant.chunks.length} chunks`);
-    mapCanvas.setAttribute("aria-label", `Chunk embeddings and the query vector, projected to two dimensions`);
+  function size(): void {
+    const tall = Math.round(views[view].extent());
+    ink.dpr = fitCanvas(canvas, width, tall);
+    canvas.style.height = `${tall}px`;
+  }
+
+  function draw(): void {
+    raf = 0;
+    if (!width || !height) return;
+    const now = performance.now();
+    const v = views[view];
+    ink.begin(ink.dpr, width, canvas.height / ink.dpr);
+    const shown = motionSettings.still ? 1 : Math.min(1, (now - switched) / SWITCH);
+    ink.fade(shown, () => v.draw(ink, now));
+    const t = (now - switched) / FLIGHT;
+    if (t < 1 && flights.length) {
+      const e = easeInOut(Math.max(0, t));
+      const { p } = ink;
+      ink.fade(t < 0.75 ? 1 : (1 - t) * 4, () => {
+        for (const f of flights) {
+          const r: Rect = { x: lerp(f.from.x, f.to.x, e), y: lerp(f.from.y, f.to.y, e), w: lerp(f.from.w, f.to.w, e), h: lerp(f.from.h, f.to.h, e) };
+          ink.fill(r, p.rgba(p.cyan, 0.16));
+          ink.box(r, p.cyan, [], 1.4);
+        }
+      });
+    } else flights = [];
+    if (v.busy(now) || shown < 1 || flights.length) queue();
   }
 
   function queue(): void {
-    if (!queued) queued = requestAnimationFrame(render);
+    if (!raf) raf = requestAnimationFrame(draw);
   }
 
-  function change(next: Partial<Settings>, resetLists = false): void {
-    settings = { ...settings, ...next };
-    if (resetLists) {
-      presetLists = null;
-      presetPair = null;
+  function describe(): void {
+    const r = current();
+    const { recall, settings: s } = r;
+    const best = r.top[0];
+    const values: readonly (readonly [string, string])[] = [
+      [`Recall@${s.k}`, recall.total ? `${recall.found} of ${recall.total} ${recall.total === 1 ? "passage" : "passages"}` : "none in corpus"],
+      ["First relevant", r.firstRelevant !== null ? `rank ${r.firstRelevant}` : "none"],
+      ["Top similarity", best ? r.similarity[best.chunk].toFixed(3) : ""],
+    ];
+    metricNodes.forEach((m, i) => {
+      m.key.textContent = values[i][0];
+      m.value.textContent = values[i][1];
+      m.node.classList.toggle("is-token", terms.has(m.term));
+    });
+    const chunk = hovered();
+    if (chunk === null || !r.variant.chunks[chunk]) {
+      hoverLine.textContent = "";
+      return;
     }
-    hover = null;
-    recompute();
-    render();
+    const all: readonly ListId[] = compare ? ["keyword", "vector", ...(r.lists.fused ? (["fused"] as const) : []), ...(r.lists.reranked ? (["reranked"] as const) : [])] : ["vector"];
+    const ranks = all.map((id) => {
+      const at = listOf(r, id).find((x) => x.chunk === chunk);
+      return at ? `${LIST_LABEL[id]} rank ${at.rank}, ${SCORE_LABEL[id]} ${formatScore(id, at.score)}` : `${LIST_LABEL[id]}, ${id === "keyword" ? "no match" : "not a candidate"}`;
+    });
+    hoverLine.textContent = `${chunkLabel(corpus, r.variant, chunk)}. ${headingPath(corpus, r.variant, chunk)}. ${ranks.join("; ")}. ${chunkText(corpus, r.variant, chunk)}`;
+  }
+
+  function refresh(): void {
+    views[view].touch(state());
+    describe();
+    queue();
+  }
+
+  function render(mode: ShowMode): void {
+    if (!width || !height) return;
+    fit();
+    const seen = stageVisible() && !document.hidden;
+    owed = !seen && mode === "play";
+    const v = state();
+    views[view].show(v, performance.now(), seen && !(motionSettings.still && mode === "play") ? mode : "enter");
+    size();
+    if (compact && view === "corpus") {
+      const at = (views.corpus as DocumentView).focusAt();
+      if (at !== null) stage.scrollTop = at;
+    } else stage.scrollTop = 0;
+    panel.sync(settings, view);
+    legend.show(view);
+    books.forEach((b, i) => b.setAttribute("aria-pressed", String(i === v.doc)));
+    root.dataset.view = view;
+    canvas.setAttribute("aria-label", views[view].describe());
+    describe();
+    if (seen) queue();
+    else draw();
+  }
+
+  function anchors(): Map<number, Rect> {
+    const out = new Map<number, Rect>();
+    if (!run) return out;
+    for (const r of run.top) {
+      const at = views[view].anchor(r.chunk);
+      if (at) out.set(r.chunk, { ...at, y: at.y - stage.scrollTop });
+    }
+    return out;
+  }
+
+  function switchTo(id: ViewId, mode: ShowMode, before = anchors(), variant = run?.variant): void {
+    view = id;
+    render(mode);
+    const same = variant === current().variant;
+    flights = [];
+    switched = performance.now();
+    if (!same || motionSettings.still || (mode === "play" && (id === "path" || id === "prompt"))) return;
+    for (const r of current().top) {
+      const from = before.get(r.chunk);
+      const to = views[id].anchor(r.chunk);
+      if (from && to) flights.push({ from, to });
+    }
+    queue();
+  }
+
+  function openDoc(i: number): void {
+    doc = i;
+    if (view === "corpus") render("update");
+    else switchTo("corpus", "enter");
   }
 
   function announce(): void {
-    const q = run.question;
-    const r = run.recall;
-    host?.announce(r.total ? `${q.text} ${r.found} of ${r.total} relevant passages in the top ${settings.k}.` : `${q.text} No passage in the corpus answers it.`);
-  }
-
-  qSelect.addEventListener("change", () => {
-    change({ question: qSelect.value });
-    announce();
-  });
-  chunkSelect?.addEventListener("change", () => change({ chunking: chunkSelect!.value }));
-  for (const b of kButtons) b.addEventListener("click", () => change({ k: Number(b.dataset.k) }));
-  for (const b of searchButtons) b.addEventListener("click", () => change({ search: b.dataset.search as SearchMode }, true));
-  rerankButton?.addEventListener("click", () => change({ rerank: !settings.rerank }, true));
-  for (const b of budgetButtons) b.addEventListener("click", () => change({ budget: Number(b.dataset.budget) }));
-  for (const b of orderButtons) b.addEventListener("click", () => change({ order: b.dataset.order as Order }));
-  for (const b of tabButtons)
-    b.addEventListener("click", () => {
-      panel = b.dataset.panel as Panel;
-      render();
-    });
-
-  const setHover = (i: number | null): void => {
-    if (i === hover) return;
-    hover = i;
-    queue();
-  };
-  rankingView.onHover = setHover;
-  promptView.onHover = setHover;
-  for (const [canvas, view] of [
-    [corpusCanvas, corpusView],
-    [mapCanvas, mapView],
-  ] as const) {
-    canvas.addEventListener("pointermove", (e) => {
-      if (e.pointerType !== "mouse") return;
-      setHover(view.hit(e.clientX, e.clientY, state()));
-    });
-    canvas.addEventListener("pointerleave", () => setHover(null));
-    canvas.addEventListener("click", (e) => setHover(view.hit(e.clientX, e.clientY, state())));
+    const { question, recall } = current();
+    host?.announce(recall.total ? `${question.text} ${recall.found} of ${recall.total} relevant passages in the top ${settings.k}.` : `${question.text} No passage in the corpus answers it.`);
   }
 
   function apply(preset: RagPreset): void {
     const base: Settings = { ...DEFAULTS, ...options.defaults };
     const pick = <K extends keyof Settings>(key: K): Settings[K] => (preset[key as keyof RagPreset] as Settings[K] | undefined) ?? base[key];
+    const before = anchors();
+    const variant = run?.variant;
     settings = {
       question: preset.question,
       chunking: pick("chunking"),
@@ -379,44 +297,80 @@ export function createRagVisual(options: RagOptions = {}): Visual<RagPreset> {
       instructions: pick("instructions"),
       dates: pick("dates"),
     };
-    presetLists = preset.lists ?? null;
-    presetPair = preset.pair ?? null;
-    fullInstructions = preset.fullInstructions ?? false;
-    emphasis = preset.emphasis ?? null;
-    panel = preset.panel ?? emphasis ?? "ranking";
+    pair = preset.pair ?? null;
+    doc = null;
     hover = null;
-    recompute();
-    render();
+    run = null;
+    const next = preset.emphasis;
+    const fresh = next !== view || !width;
+    const plays = next === "path" || next === "prompt" || (fresh && next !== "corpus");
+    if (fresh) switchTo(next, plays ? "play" : "enter", before, variant);
+    else render(plays ? "play" : "update");
+  }
+
+  function pointer(e: PointerEvent | MouseEvent): Hit | null {
+    const box = canvas.getBoundingClientRect();
+    return views[view].hit(e.clientX - box.left, e.clientY - box.top);
+  }
+
+  const setHover = (chunk: number | null): void => {
+    if (chunk === hover) return;
+    hover = chunk;
+    refresh();
+  };
+
+  const opens = (hit: Hit | null): number | null => (hit && hit.doc !== null && (view === "path" || view === "corpus") && !(view === "corpus" && hit.doc === state().doc) ? hit.doc : null);
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse") return;
+    const hit = pointer(e);
+    canvas.style.cursor = opens(hit) === null ? "" : "pointer";
+    setHover(hit?.chunk ?? null);
+  });
+  canvas.addEventListener("pointerleave", () => setHover(null));
+  canvas.addEventListener("click", (e) => {
+    const hit = pointer(e);
+    const target = opens(hit);
+    if (target !== null) openDoc(target);
+    else setHover(hit?.chunk ?? null);
+  });
+
+  function resize(): void {
+    const w = stage.clientWidth;
+    const h = stage.clientHeight;
+    if (!w || !h || (w === width && h === height)) return;
+    width = w;
+    height = h;
+    compact = frame.clientWidth < 560;
+    sized.clear();
+    render("enter");
   }
 
   return {
     mount(h) {
       host = h;
       h.root.append(frame);
-      const resize = (): void => {
-        if (options.narrowPair) narrow = frame.clientWidth < 40 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
-        corpusView.resize();
-        mapView.resize();
-        rankingView.resize();
-        render();
-      };
-      new ResizeObserver(resize).observe(root);
-      void document.fonts?.ready.then(resize);
+      new ResizeObserver(resize).observe(stage);
+      void document.fonts?.ready.then(() => {
+        ink.forget();
+        sized.clear();
+        if (width) render("enter");
+      });
+      onStageOpen(() => {
+        if (owed) render("play");
+        else queue();
+      });
       resize();
     },
     apply,
     focus(ids, on) {
       for (const id of ids) {
-        if (on) terms.add(id);
+        const rank = /^rank:(\d+)$/.exec(id);
+        if (rank) termRank = on ? Number(rank[1]) : null;
+        else if (on) terms.add(id);
         else terms.delete(id);
       }
-      termHover = null;
-      for (const t of terms) {
-        if (!t.startsWith("rank:")) continue;
-        const r = run.final[Number(t.slice(5)) - 1];
-        if (r) termHover = r.chunk;
-      }
-      render();
+      if (width) refresh();
     },
   };
 }

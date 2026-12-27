@@ -37,3 +37,15 @@ export function rerank(candidates: readonly Ranked[], scores: ArrayLike<number>)
 export function rankOf(list: readonly Ranked[], chunk: number): number | null {
   return list.find((r) => r.chunk === chunk)?.rank ?? null;
 }
+
+export interface RrfPart {
+  readonly rank: number;
+  readonly score: number;
+}
+
+export function rrfParts(lists: readonly (readonly Ranked[])[], chunk: number, k = RRF_K): (RrfPart | null)[] {
+  return lists.map((list) => {
+    const rank = rankOf(list, chunk);
+    return rank === null ? null : { rank, score: 1 / (k + rank) };
+  });
+}

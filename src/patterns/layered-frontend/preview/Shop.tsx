@@ -4,12 +4,13 @@ import type { Product } from "../example/logic/cart";
 import { AddButton } from "../example/presentation/AddButton";
 import { useCart } from "../example/presentation/use-cart";
 import { PRODUCTS, money } from "./catalog";
+import { noteClick } from "./tracing";
 
 function traceClick(event: MouseEvent<HTMLElement>): void {
   const target = event.target as Element;
   const host = target.closest<HTMLElement>("[data-act]");
   if (!host || host.dataset.act !== "add" || !target.closest("button")) return;
-  emitTrace({ layer: "presentation", piece: "views", label: `AddButton click (${host.dataset.sku ?? ""})` });
+  noteClick(emitTrace({ layer: "presentation", piece: "views", label: `AddButton click (${host.dataset.sku ?? ""})`, from: null }).id);
 }
 
 function ProductRow({ product }: { readonly product: Product }) {

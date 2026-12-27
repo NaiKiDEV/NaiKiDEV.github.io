@@ -1,9 +1,24 @@
-import { useMemo } from "react";
-import { setFocus, useFigureState } from "../kit/flags";
-import { Timeline, Transport, inputAt, useTape, valueAt, type LaneSpec } from "../kit/tape/index.ts";
+import { useCallback, useMemo } from "react";
+import { useFigureState } from "../kit/flags";
+import {
+  Legend,
+  PlayButton,
+  Plot,
+  TimeText,
+  Transport,
+  describeRuns,
+  inputAt,
+  seconds,
+  useHead,
+  useTape,
+  type LegendItem,
+  type Recording,
+} from "../kit/tape/index.ts";
 import { CATEGORIES } from "./api.ts";
 import { BUGS } from "./broken.ts";
-import { CALLERS, FIGURE, INPUT_LANE, SCRIPTED, STATE_KEY, TIMEOUT, requests, seenKey, type Readout, type Seen } from "./scenario.ts";
+import { RequestsChart } from "./RequestsChart.tsx";
+import { layoutFor } from "./requests-view.ts";
+import { FIGURE, SCRIPTED, STATE_KEY, TIMEOUT, requests, seenKey, type Readout, type Seen } from "./scenario.ts";
 import "../figures.css";
 import "./thunk-middleware.css";
 
@@ -12,61 +27,41 @@ interface Props {
   readonly flags?: boolean;
 }
 
-const LANE_PARTS: Readonly<Record<string, string>> = { condition: "header" };
-const MAIN_ROWS = { list: 3, header: 1 } as const;
-const DOCKED_ROWS = { list: 2, header: 2 } as const;
+const WIDE = layoutFor("wide");
+const NARROW = layoutFor("narrow");
+const DOCKED = layoutFor("docked");
 
-const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+const LEGEND: readonly LegendItem[] = [
+  { label: "running", mark: <rect className="lg-live" x={0.5} y={1.5} width={17} height={9} rx={1} /> },
+  { label: "aborted, still going", mark: <line className="lg-strip" x1={1} x2={17} y1={0} y2={0} transform="translate(0 6) skewX(-35)" /> },
+  { label: "discarded", mark: <path className="lg-cross" d="M6 3l6 6M12 3l-6 6" /> },
+  { label: "current items", mark: <rect className="lg-good" x={0} y={1} width={18} height={10} /> },
+];
 
-function SeenText({ seen, compact }: { seen: Seen | undefined; compact: boolean }) {
-  if (!seen) return <span className="thk-seen is-muted">{compact ? "" : "no call yet"}</span>;
-  return <span className={`thk-seen is-${seen.tone}`}>{compact ? seen.short : seen.long}</span>;
-}
-
-function StatePanel({ state }: { state: Readout | undefined }) {
-  const rows: readonly [string, string, string][] = [
-    ["status", state?.status ?? "idle", `is-${state?.status ?? "idle"}`],
-    ["waiting for", state?.waiting ?? "none", ""],
-    ["items", state?.items ?? "none", `is-${state?.itemsTone ?? "plain"}`],
-    ["error", state?.error ?? "none", state && state.error !== "none" ? "is-error" : ""],
-  ];
-  return (
-    <dl className="thk-state">
-      {rows.map(([term, value, tone]) => (
-        <div key={term} className="thk-state-row">
-          <dt>{term}</dt>
-          <dd className={tone}>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+function latest<T>(recording: Recording, key: string, t: number): T | undefined {
+  return recording.changes.filter((change) => change.key === key && change.at <= t).at(-1)?.value as T | undefined;
 }
 
 export default function RequestsFigure({ compact = false, flags = false }: Props) {
   const figure = useFigureState(FIGURE);
   const bug = flags ? (BUGS.find((name) => figure.flags[name]) ?? null) : null;
   const scenario = useMemo(() => requests(bug), [bug]);
-  const tape = useTape({ scenario, initial: SCRIPTED });
-  const selected = inputAt(tape.tape, tape.t)?.value ?? null;
-  const state = valueAt<Readout>(tape.frame, STATE_KEY);
-  const seen = valueAt<Seen>(tape.frame, seenKey("list"));
-  const focus = figure.focus === null ? null : (LANE_PARTS[figure.focus] ?? figure.focus);
-  const layout = useMemo(() => {
-    const rows = compact ? DOCKED_ROWS : MAIN_ROWS;
-    return {
-      rows: new Map([...tape.layout.rows].map(([id, row]) => [id, Math.min(row, rows.list - 1)])),
-      counts: new Map([...tape.layout.counts, ...CALLERS.map((caller) => [caller, rows[caller]] as const)]),
-    };
-  }, [tape.layout, compact]);
+  const tape = useTape({ scenario, initial: SCRIPTED, tail: 900 });
+  const { head, recording } = tape;
+  const selected = useHead(head, (t) => inputAt(tape.tape, t)?.value ?? null);
 
-  const lanes: LaneSpec[] = [
-    { id: INPUT_LANE, label: "category", marks: true },
-    { id: "list", label: "list", detail: <SeenText seen={seen} compact={compact} /> },
-    { id: "header", label: "header", detail: compact ? <span /> : undefined },
-  ];
+  const describe = useCallback(
+    (t: number) => {
+      const state = latest<Readout>(recording, STATE_KEY, t);
+      const seen = latest<Seen>(recording, seenKey("list"), t);
+      const values = state ? `Status ${state.status}; waiting for ${state.waiting}; items ${state.items}; error ${state.error}.` : "";
+      return `${describeRuns(recording, t)} ${values}${seen ? ` Caller: ${seen.long}.` : ""}`;
+    },
+    [recording],
+  );
 
   return (
-    <figure className={`fig thk thk-requests${compact ? " is-compact" : ""}`} data-bug={bug ?? undefined}>
+    <figure ref={tape.root} className={`fig has-tape thk thk-requests${compact ? " is-compact" : ""}`} data-bug={bug ?? undefined}>
       {!compact && (
         <div className="thk-picker">
           <div className="thk-tabs" role="group" aria-label="Category">
@@ -86,29 +81,40 @@ export default function RequestsFigure({ compact = false, flags = false }: Props
           <span className="thk-timeout">list timeout {seconds(TIMEOUT)}</span>
         </div>
       )}
-      {!compact && <StatePanel state={state} />}
-      <Timeline
-        frame={tape.frame}
-        duration={tape.duration}
-        end={tape.end}
-        lanes={lanes}
-        layout={layout}
+      <Plot
+        tape={tape}
+        wide={compact ? DOCKED : WIDE}
+        narrow={compact ? DOCKED : NARROW}
+        top={compact ? DOCKED.tick[1] : WIDE.tick[1]}
+        name="Requests and state"
         label="Time"
-        focus={focus}
-        compact={compact}
-        onFocus={(part) => setFocus(FIGURE, part === "header" ? "condition" : part)}
-        onSeek={tape.seek}
-        onScrub={tape.pause}
-        playing={tape.playing}
-      />
-      <Transport t={tape.t} end={tape.end} playing={tape.playing} onToggle={tape.toggle}>
-        {compact && (
-          <span className="thk-mini">
-            <span className={`thk-mini-status is-${state?.status ?? "idle"}`}>{state?.status ?? "idle"}</span>
-            <span className={`thk-mini-items is-${state?.itemsTone ?? "plain"}`}>{state?.items ?? "none"}</span>
-          </span>
+        describe={describe}
+        focus={figure.focus}
+        corner={
+          compact && (
+            <>
+              <PlayButton tape={tape} />
+              <TimeText head={head} />
+            </>
+          )
+        }
+      >
+        {(plot) => (
+          <RequestsChart
+            plot={plot}
+            recording={recording}
+            tape={tape.tape}
+            head={head}
+            size={compact ? "docked" : plot.narrow ? "narrow" : "wide"}
+            focus={figure.focus}
+          />
         )}
-      </Transport>
+      </Plot>
+      {!compact && (
+        <Transport tape={tape}>
+          <Legend items={LEGEND} />
+        </Transport>
+      )}
     </figure>
   );
 }

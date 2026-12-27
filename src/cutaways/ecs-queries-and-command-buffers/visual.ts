@@ -1,3 +1,3 @@
 import { createEcsVisual } from "../ecs/visual";
 
-export const visual = createEcsVisual({ seed: 7, modes: true, commands: true });
+export const visual = createEcsVisual({ page: "queries", seed: 7 });

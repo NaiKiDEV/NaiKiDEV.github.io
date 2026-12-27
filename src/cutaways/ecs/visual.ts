@@ -1,414 +1,375 @@
 import "./visual.css";
+import { onStageOpen, stageVisible } from "../../lib/stage";
 import type { Visual, VisualHost } from "../kit/types";
-import { ArchetypeStorage } from "./archetype.ts";
-import { generationOf, indexOf, type Entity } from "./entity.ts";
-import type { EcsPreset, Panel, StorageView as StorageMode } from "./preset.ts";
-import { DT, SYSTEMS, createScene, pick } from "./scene.ts";
-import type { Runner } from "./schedule.ts";
-import { ScheduleView } from "./schedule-view.ts";
-import type { StorageKind } from "./storage.ts";
-import { StorageView, num, type Hit } from "./storage-view.ts";
-import { ENTITY_LANE, type Touches } from "./trace.ts";
-import { WorldView } from "./world-view.ts";
+import { paintOf } from "./compose.ts";
+import type { Effect } from "./effects.ts";
+import type { Entity } from "./entity.ts";
+import type { Paint } from "./paint.ts";
+import { Panel } from "./panel.ts";
+import { Pen } from "./pen.ts";
+import { Player } from "./player.ts";
+import type { EcsPreset, Show } from "./preset.ts";
+import { hintOf, linesOf, sceneText, stepText } from "./readout.ts";
+import { C, fire } from "./scene.ts";
+import { INPUT } from "./schedule.ts";
+import { Tape, finish, type Prepared } from "./session.ts";
+import { idShown } from "./slots-view.ts";
+import { Stage, type Page } from "./stage.ts";
 
 export interface EcsOptions {
-  readonly modes?: boolean;
-  readonly commands?: boolean;
+  readonly page: Page;
   readonly seed?: number;
 }
 
-const KIND_LABEL: Record<StorageKind, string> = { archetype: "Archetype tables", sparse: "Sparse sets" };
+const SLICE = 5;
+const NARROW = 480;
+const FIRST: Record<Page, Show> = { model: "systems", storage: "storage", queries: "query", schedule: "schedule" };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function button(cls: string, text: string): HTMLButtonElement {
-  const b = el("button", cls, text);
-  b.type = "button";
-  return b;
-}
-
-export function createEcsVisual(options: EcsOptions = {}): Visual<EcsPreset> {
+export function createEcsVisual(options: EcsOptions): Visual<EcsPreset> {
+  const { page } = options;
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let host: VisualHost | null = null;
-  let runner: Runner = createScene("archetype", options.seed ?? 7);
-  let playing = false;
-  let selected: Entity | null = null;
-  let lastPos: { x: number; y: number } | null = null;
-  let focusSystem: string | null = null;
-  let tokenSystem: string | null = null;
+  const tape = new Tape(options.seed ?? 7);
+  const stage = new Stage(page);
   const tokens = new Set<string>();
-  let mode: StorageMode = "access";
-  let hover: Hit | null = null;
-  let hoverEntity: Entity | null = null;
-  let panel: Panel = "storage";
+  let host: VisualHost | null = null;
+  let pen: Pen | null = null;
+  let player: Player | null = null;
+  let kept: Entity | null = null;
+  let lost: { x: number; y: number } | null = null;
+  let focus: string | null = null;
+  let hovered: Entity | null = null;
+  let hint = "";
+  let show: Show = FIRST[page];
+  let slow = page === "queries" || page === "schedule";
+  let loading: { preset: EcsPreset; work: Generator<undefined, Prepared> } | null = null;
+  let waiting: EcsPreset | null = null;
   let raf = 0;
-  let queued = 0;
-  let lastTime = 0;
-  let acc = 0;
+  let dirty = false;
+  let inView = true;
+  let labelled = 0;
+  let drawn = -1;
 
-  const root = el("div", "ecs");
-  const bar = el("div", "ecs-bar");
-  const play = button("cw-btn ecs-play", "Play");
-  const stepFrame = button("cw-btn", "Step frame");
-  const stepSystem = button("cw-btn", "Step system");
-  const frameOut = el("span", "ecs-frame", "Frame 0");
-  frameOut.setAttribute("aria-live", "off");
-  bar.append(play, stepFrame, stepSystem, frameOut);
-
-  const worldBox = el("div", "ecs-world");
-  const worldCanvas = el("canvas", "ecs-world-canvas");
-  worldCanvas.setAttribute("role", "img");
-  worldCanvas.setAttribute("aria-label", "World");
-  worldBox.append(el("span", "ecs-label", "World"), worldCanvas);
-
-  const scheduleBox = el("div", "ecs-schedule");
-  scheduleBox.id = "ecs-panel-schedule";
-  scheduleBox.append(el("span", "ecs-label", "Schedule"));
-  const scheduleBody = el("div", "ecs-sbody");
-  scheduleBox.append(scheduleBody);
-
-  const tabs = el("div", "ecs-tabs");
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Panel");
-  const storageTab = button("cw-tab", "Storage");
-  const scheduleTab = button("cw-tab", "Schedule");
-  for (const [t, id] of [
-    [storageTab, "storage"],
-    [scheduleTab, "schedule"],
-  ] as const) {
-    t.setAttribute("role", "tab");
-    t.setAttribute("aria-controls", `ecs-panel-${id}`);
-    t.dataset.panel = id;
-    tabs.append(t);
-  }
-
-  const storageBox = el("div", "ecs-storage");
-  storageBox.id = "ecs-panel-storage";
-  const storageHead = el("div", "ecs-shead-row");
-  const storageLabel = el("span", "ecs-label", "Storage");
-  const kindLabel = el("span", "ecs-kind", KIND_LABEL.archetype);
-  const modes = el("div", "ecs-modes");
-  modes.setAttribute("role", "group");
-  modes.setAttribute("aria-label", "Storage");
-  const modeButtons = (["archetype", "sparse"] as const).map((k) => {
-    const b = button("cw-tab", k === "archetype" ? "Archetypes" : "Sparse sets");
-    b.dataset.mode = k;
-    b.setAttribute("aria-pressed", String(k === "archetype"));
-    modes.append(b);
-    return b;
+  const panel = new Panel(page, {
+    show(id) {
+      interrupt();
+      show = id;
+      arrange();
+      refresh();
+    },
+    storage(id) {
+      interrupt();
+      if (!player || id === player.runner.world.kind) return;
+      player.runner.swapWorld(player.runner.world.convert(id));
+      player.recount();
+      hovered = null;
+      arrange();
+      refresh();
+    },
+    cores(n) {
+      interrupt();
+      if (!player) return;
+      player.cores = n;
+      player.relayout();
+      refresh();
+    },
+    mode(id) {
+      interrupt();
+      if (!player) return;
+      player.mode = id;
+      player.relayout();
+      refresh();
+    },
+    system: focusOn,
+    play() {
+      const was = player?.playing ?? false;
+      interrupt();
+      if (!was) player?.start(slow ? pace() : "fast", Infinity, performance.now());
+      refresh();
+    },
+    stepSystem: () => go("step"),
+    stepFrame: () => go("frame"),
+    slow() {
+      const was = player?.playing ?? false;
+      interrupt();
+      slow = !slow;
+      if (was) player?.start(slow ? pace() : "fast", Infinity, performance.now());
+      refresh();
+    },
+    act,
   });
-  storageHead.append(storageLabel, options.modes ? modes : kindLabel);
-  const scroll = el("div", "ecs-scroll");
-  const storageCanvas = el("canvas", "ecs-storage-canvas");
-  storageCanvas.setAttribute("role", "img");
-  scroll.append(storageCanvas);
-  const legend = el("div", "ecs-legend");
-  legend.setAttribute("aria-hidden", "true");
-  for (const [cls, text] of [
-    ["read", "read"],
-    ["write", "written"],
-    ["visit", "visited"],
-    ["lookup", "looked up"],
-    ["changed", "changed"],
-  ] as const) {
-    const item = el("span", `ecs-key ecs-key-${cls}`, text);
-    legend.append(item);
-  }
-  storageBox.append(storageHead, scroll, legend);
-
-  const readout = el("div", "ecs-readout");
-  const lineId = el("p", "ecs-line ecs-line-id");
-  const lineValues = el("p", "ecs-line");
-  const lineHover = el("p", "ecs-line ecs-line-hover");
-  readout.append(lineId, lineValues, lineHover);
-
-  root.append(bar, worldBox, scheduleBox, tabs, storageBox, readout);
-
-  const worldView = new WorldView(worldCanvas);
-  const storageView = new StorageView(storageCanvas);
-  const scheduleView = new ScheduleView(scheduleBody, options.commands ?? false);
+  const { canvas, frame } = panel;
 
   function track(): void {
-    if (selected !== null) {
-      const pos = worldView.position(runner.world, selected);
-      if (pos) lastPos = pos;
-    }
+    if (!player || kept === null) return;
+    const at = stage.world.position(player.runner.world, kept);
+    if (at) lost = at;
   }
 
-  function highlight(): { touches: Touches | null; since: number | null } {
-    const system = tokenSystem ?? focusSystem;
-    if (system) {
-      const since = mode === "changed" ? (runner.lastRun.get(system) ?? 0) : null;
-      return { touches: mode === "changed" ? null : (runner.ran.get(system)?.touches ?? null), since };
-    }
-    if (!playing && runner.last?.kind === "system") return { touches: runner.ran.get(runner.last.system.name)?.touches ?? null, since: null };
-    return { touches: playing ? runner.frameTouches : null, since: null };
+  function painting(now: number): Paint | null {
+    return player && paintOf(player, { kept, lost, hovered, focus, tokens }, now, stage.width < NARROW);
   }
 
-  function focusTypes(): Set<number> {
-    const out = new Set<number>();
-    for (const t of tokens) {
-      if (!t.startsWith("c:")) continue;
-      const type = runner.world.types.find((x) => x.name === t.slice(2));
-      if (type) out.add(type.id);
-    }
-    return out;
+  function arrange(): void {
+    if (!player || stage.width < 40) return;
+    stage.arrange(stage.width, stage.height, show, player.runner.world.kind === "sparse", stage.width < NARROW);
+    player.timed = stage.has(stage.timeline);
+    player.lookAhead();
   }
 
-  function idText(e: Entity): string {
-    return `index ${indexOf(e)}, generation ${generationOf(e)}`;
+  function resize(): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = frame.clientWidth;
+    const h = frame.clientHeight;
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    stage.width = w;
+    stage.height = h;
+    arrange();
+    draw(performance.now());
   }
 
-  function describeSelection(): void {
-    const world = runner.world;
-    if (selected === null) {
-      lineId.textContent = "";
-      lineValues.textContent = "";
-      return;
+  function draw(now: number): void {
+    dirty = false;
+    const p = painting(now);
+    if (!p || !player || !pen || stage.width < 40) return;
+    drawn = player.runner.frame;
+    stage.timeline.timeline = player.timeline;
+    stage.timeline.domain = player.domain;
+    stage.timeline.reference = player.reference;
+    const at = player;
+    stage.timeline.progress = { bar: (b) => at.barProgress(b, now), wall: (w) => at.wallProgress(w), head: at.head(now) };
+    if (player.ledger) {
+      const { current } = player.ledger;
+      const mid = player.runner.cursor > 0 && !player.fast;
+      stage.cost.cost = player.fast ? player.ledger.average() : mid || !player.ledger.last.lookups.sparse ? current : player.ledger.last;
+      stage.cost.period = player.fast ? "per frame, average" : "this frame";
     }
-    if (!world.alive(selected)) {
-      const now = world.entities.current(indexOf(selected));
-      lineId.textContent = `Selected ${idText(selected)}: stale`;
-      lineValues.textContent =
-        now !== null && !world.pending.has(now) ? `Index ${indexOf(selected)} now holds generation ${generationOf(now)}` : `Index ${indexOf(selected)} is free`;
-      return;
-    }
-    const types = world.typesOf(selected);
-    let where = "";
-    if (world.storage instanceof ArchetypeStorage) {
-      const at = world.storage.locate(selected);
-      if (at) where = `, row ${at.row} of the ${at.table.types.map((t) => t.name).join(" ")} table`;
-    } else {
-      where = `, in ${types.length} ${types.length === 1 ? "set" : "sets"}`;
-    }
-    lineId.textContent = `Selected ${idText(selected)}${where}`;
-    lineValues.textContent = types.map((t) => (t.tag ? t.name : `${t.name} ${t.fields.map((f) => num(world.get(selected!, t, f))).join(" ")}`)).join("   ");
+    pen.begin(stage.width, stage.height, canvas.width / stage.width);
+    stage.draw(pen, p);
+    write(p, now);
   }
 
-  function describeHover(): void {
-    const world = runner.world;
-    if (hover) {
-      lineHover.textContent = storageView.describe(hover);
-      return;
-    }
-    if (hoverEntity !== null && world.alive(hoverEntity)) {
-      lineHover.textContent = `${idText(hoverEntity)}: ${world
-        .typesOf(hoverEntity)
-        .map((t) => t.name)
-        .join(" ")}`;
-      return;
-    }
-    lineHover.textContent = "";
-  }
-
-  function render(): void {
-    queued = 0;
-    const world = runner.world;
-    const types = focusTypes();
-    const h = highlight();
-    const alive = selected !== null && world.alive(selected);
-    worldView.draw({
-      world,
-      selected: alive ? selected : null,
-      ghost: selected !== null && !alive ? lastPos : null,
-      visited: h.touches && (tokenSystem ?? focusSystem ?? (!playing && runner.last?.kind === "system")) ? (h.touches.cells.get(ENTITY_LANE) ?? new Map()) : null,
-      focusTypes: types,
-      hovered: hoverEntity,
+  function write(p: Paint, now: number): void {
+    if (!player) return;
+    const { world } = p.runner;
+    const lines = linesOf(stage.has(stage.slots) ? { ...p, kept: idShown(p) } : p, hint);
+    const unit = p.selected !== null && world.has(p.selected, C.Health);
+    panel.set({
+      playing: player.playing,
+      slow,
+      frame: `Frame ${p.runner.frame}`,
+      step: stepText(p),
+      show,
+      kind: world.kind,
+      cores: player.cores,
+      mode: player.mode,
+      system: focus ?? (p.shown && !player.fast ? p.shown.system.name : null),
+      lines,
+      idToken: tokens.has("id"),
+      action: page === "queries" ? "Despawn" : unit && world.has(p.selected!, C.Burning) ? "Remove Burning" : "Add Burning",
+      idle: page === "queries" ? p.selected === null || p.runner.buffer(INPUT).length > 0 : !unit,
     });
-    const occupant = selected !== null && !alive ? world.entities.current(indexOf(selected)) : null;
-    storageView.draw({
-      world,
-      touches: h.touches,
-      since: h.since,
-      selected: alive ? selected : null,
-      occupant: occupant !== null && world.alive(occupant) ? occupant : null,
-      focusTypes: types,
-      idLanes: tokens.has("id"),
-      hover,
-    });
-    lineId.classList.toggle("is-token", tokens.has("id"));
-    scheduleView.update({ runner, playing, focus: tokenSystem ?? focusSystem, tokens });
-    frameOut.textContent = `Frame ${runner.frame}`;
-    play.textContent = playing ? "Pause" : "Play";
-    play.setAttribute("aria-pressed", String(playing));
-    kindLabel.textContent = KIND_LABEL[world.kind];
-    for (const b of modeButtons) b.setAttribute("aria-pressed", String(b.dataset.mode === world.kind));
-    root.dataset.panel = panel;
-    root.dataset.view = mode;
-    root.classList.toggle("is-sparse", world.kind === "sparse");
-    storageTab.setAttribute("aria-selected", String(panel === "storage"));
-    scheduleTab.setAttribute("aria-selected", String(panel === "schedule"));
-    storageCanvas.setAttribute("aria-label", `${KIND_LABEL[world.kind]}, ${world.count} entities`);
-    describeSelection();
-    describeHover();
+    if (now <= labelled + 1000 && player.running) return;
+    labelled = now;
+    panel.describe(sceneText(p, lines.id));
   }
 
-  function queue(): void {
-    if (!queued) queued = requestAnimationFrame(render);
+  function awake(): boolean {
+    return inView && !document.hidden && stageVisible();
   }
 
-  function loop(now: number): void {
-    if (!playing) {
-      raf = 0;
+  function refresh(): void {
+    dirty = true;
+    schedule();
+  }
+
+  function schedule(): void {
+    if (!raf && pen && awake()) raf = requestAnimationFrame(tick);
+  }
+
+  function tick(now: number): void {
+    raf = 0;
+    if (loading) {
+      const until = performance.now() + SLICE;
+      while (loading && performance.now() < until) {
+        const r = loading.work.next();
+        if (r.done) begin(loading.preset, r.value, now);
+      }
+      schedule();
       return;
     }
-    acc += Math.min(0.1, (now - lastTime) / 1000);
-    lastTime = now;
-    let n = 0;
-    while (acc >= DT && n < 3) {
-      runner.stepFrame();
-      track();
-      acc -= DT;
-      n++;
-    }
-    if (n) render();
-    raf = requestAnimationFrame(loop);
+    if (!player) return;
+    const before = player.running;
+    player.advance(now);
+    const busy = stage.busy(now);
+    const still = player.fast && player.runner.frame === drawn;
+    if (dirty || busy || ((player.running || before) && !still)) draw(now);
+    if (dirty || busy || player.running) schedule();
   }
 
-  function setPlaying(on: boolean): void {
-    playing = on;
-    if (on && !raf) {
-      lastTime = performance.now();
-      acc = DT;
-      raf = requestAnimationFrame(loop);
+  function interrupt(): void {
+    if (loading) {
+      const { preset, work } = loading;
+      begin(preset, finish(work), performance.now());
     }
-    if (!on && raf) {
-      cancelAnimationFrame(raf);
-      raf = 0;
-    }
-    render();
+    if (!player) return;
+    player.finish();
+    stage.settle();
+  }
+
+  function begin(preset: EcsPreset, ready: Prepared, now: number): void {
+    loading = null;
+    player = new Player(
+      ready.runner,
+      {
+        effect(e: Effect, at: number, length: number) {
+          const p = painting(at);
+          if (p) stage.effect(p, e, at, length);
+        },
+        moved: track,
+      },
+      false,
+      page === "storage",
+    );
+    player.cores = preset.cores ?? 3;
+    player.mode = preset.mode ?? "batches";
+    kept = ready.selected;
+    player.followed = kept;
+    lost = null;
+    focus = preset.focus ?? null;
+    hovered = null;
+    hint = "";
+    show = preset.show ?? FIRST[page];
+    slow = preset.slow ?? (page === "queries" || page === "schedule");
+    stage.settle();
+    track();
+    arrange();
+    if (preset.live) player.start("fast", 0, now + 250, ready.until);
+    else if (ready.left > 0) player.start(ready.left > 3 ? (page === "schedule" ? "clock" : "frame") : "step", ready.left, now + 350);
+    else if (preset.play) player.start(slow ? pace() : "fast", Infinity, now);
+    if (reduced) interrupt();
+    refresh();
+  }
+
+  function pace(): "clock" | "frame" {
+    return stage.has(stage.timeline) ? "clock" : "frame";
   }
 
   function apply(preset: EcsPreset): void {
-    const kind = preset.storage ?? "archetype";
-    runner = createScene(kind, preset.seed ?? options.seed ?? 7);
-    runner.configure(preset.systems ?? SYSTEMS.map((s) => s.name), preset.sees ?? {});
-    const pickAt = Math.max(0, Math.min(preset.pickAt ?? preset.frame, preset.frame));
-    runner.run(pickAt);
-    selected = preset.select ? pick(runner.world, preset.select) : null;
-    lastPos = null;
-    track();
-    for (let f = pickAt; f < preset.frame; f++) {
-      runner.stepFrame();
-      track();
-    }
-    for (let i = 0; i < (preset.step ?? 0); i++) runner.step();
-    track();
-    focusSystem = preset.focus ?? null;
-    mode = preset.view ?? "access";
-    panel = preset.panel ?? "storage";
-    hover = null;
-    hoverEntity = null;
-    setPlaying(Boolean(preset.play) && !reduced);
-    reveal();
+    if (!stageVisible()) {
+      waiting = preset;
+      if (player) return;
+    } else waiting = null;
+    loading = { preset, work: tape.prepare(preset) };
+    schedule();
   }
 
-  function reveal(): void {
-    const view = scroll.clientHeight;
-    if (!view) return;
-    if (scroll.scrollHeight <= view) {
-      scroll.scrollTop = 0;
+  function focusOn(name: string): void {
+    interrupt();
+    focus = focus === name ? null : name;
+    const s = player?.runner.all.find((x) => x.name === focus);
+    if (s && !reduced) player?.replay(s, performance.now());
+    refresh();
+  }
+
+  function go(kind: "step" | "frame"): void {
+    interrupt();
+    if (!player) return;
+    focus = null;
+    const { runner } = player;
+    const now = performance.now();
+    if (kind === "step") player.start("step", 1, now);
+    else player.start(pace(), runner.plan.steps.length - runner.cursor, now);
+    const next = runner.next;
+    if (reduced) interrupt();
+    host?.announce(kind === "frame" ? `Frame ${runner.frame + (reduced ? 0 : 1)}` : next?.kind === "system" ? `${next.system.name} ran` : "Sync point applied the commands");
+    refresh();
+  }
+
+  function pickAt(event: MouseEvent): { x: number; y: number } {
+    const r = canvas.getBoundingClientRect();
+    return { x: event.clientX - r.left, y: event.clientY - r.top };
+  }
+
+  function act(): void {
+    interrupt();
+    if (!player || kept === null || !player.runner.world.alive(kept)) return;
+    const { runner } = player;
+    if (page === "queries") {
+      runner.buffer(INPUT).despawn(kept);
+      if (show !== "commands") show = "commands";
+      arrange();
+      host?.announce("Despawn recorded");
+    } else {
+      const command = fire(runner.world, kept);
+      focus = null;
+      player.perform(command, performance.now());
+      if (reduced) stage.settle();
+      host?.announce(command.kind === "add" ? "Burning added" : "Burning removed");
+    }
+    refresh();
+  }
+
+  canvas.addEventListener("click", (event) => {
+    const at = pickAt(event);
+    const name = stage.systemAt(at.x, at.y);
+    if (name) {
+      focusOn(name);
       return;
     }
-    const range = storageView.focusRange(focusSystem === null);
-    const pad = 6;
-    if (!range) scroll.scrollTop = 0;
-    else if (range.selected) scroll.scrollTop = Math.max(0, range.bottom + pad - view);
-    else scroll.scrollTop = Math.max(0, Math.min(range.bottom + pad - view, range.top - pad));
-  }
-
-  play.addEventListener("click", () => setPlaying(!playing));
-  stepFrame.addEventListener("click", () => {
-    setPlaying(false);
-    runner.stepFrame();
+    const p = painting(performance.now());
+    if (!p || !player) return;
+    const next = stage.pick(p, at.x, at.y);
+    if (next === null && stage.under(at.x, at.y) !== stage.world) return;
+    kept = next;
+    player.followed = kept;
+    lost = null;
     track();
-    render();
-    host?.announce(`Frame ${runner.frame}`);
+    refresh();
   });
-  stepSystem.addEventListener("click", () => {
-    setPlaying(false);
-    const step = runner.step();
-    track();
-    render();
-    if (step) host?.announce(step.kind === "system" ? `${step.system.name} ran` : "Sync point applied the commands");
-  });
-
-  worldCanvas.addEventListener("click", (event) => {
-    selected = worldView.pick(runner.world, event.clientX, event.clientY);
-    lastPos = null;
-    track();
-    if (!playing) render();
-  });
-  worldCanvas.addEventListener("pointermove", (event) => {
+  canvas.addEventListener("pointermove", (event) => {
     if (event.pointerType !== "mouse") return;
-    const next = worldView.pick(runner.world, event.clientX, event.clientY);
-    if (next !== hoverEntity) {
-      hoverEntity = next;
-      if (!playing) queue();
-    }
+    const p = painting(performance.now());
+    if (!p) return;
+    const at = pickAt(event);
+    const next = stage.pick(p, at.x, at.y);
+    const said = stage.describe(p, at.x, at.y) || hintOf(p, next);
+    canvas.style.cursor = next !== null || stage.systemAt(at.x, at.y) ? "pointer" : "";
+    if (next === hovered && said === hint) return;
+    hovered = next;
+    hint = said;
+    refresh();
   });
-  worldCanvas.addEventListener("pointerleave", () => {
-    hoverEntity = null;
-    if (!playing) queue();
+  canvas.addEventListener("pointerleave", () => {
+    if (hovered === null && !hint) return;
+    hovered = null;
+    hint = "";
+    refresh();
   });
-
-  storageCanvas.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse") return;
-    hover = storageView.hit(event.clientX, event.clientY);
-    if (!playing) queue();
-  });
-  storageCanvas.addEventListener("pointerleave", () => {
-    hover = null;
-    if (!playing) queue();
-  });
-  storageCanvas.addEventListener("click", (event) => {
-    const hit = storageView.hit(event.clientX, event.clientY);
-    const e = hit ? storageView.entityAt(hit) : null;
-    if (e === null) return;
-    selected = e;
-    lastPos = null;
-    track();
-    if (!playing) render();
-  });
-
-  scheduleView.onPick = (name) => {
-    focusSystem = focusSystem === name ? null : name;
-    render();
-  };
-
-  for (const t of [storageTab, scheduleTab]) {
-    t.addEventListener("click", () => {
-      panel = t.dataset.panel === "schedule" ? "schedule" : "storage";
-      render();
-    });
-  }
-
-  for (const b of modeButtons) {
-    b.addEventListener("click", () => {
-      const kind = b.dataset.mode === "sparse" ? "sparse" : "archetype";
-      if (kind === runner.world.kind) return;
-      runner.swapWorld(runner.world.convert(kind));
-      hover = null;
-      render();
-    });
-  }
 
   return {
     mount(h) {
       host = h;
-      h.root.append(root);
-      const resize = (): void => {
-        worldView.resize();
-        render();
-      };
-      new ResizeObserver(resize).observe(root);
-      void document.fonts?.ready.then(render);
-      runner.run(90);
+      h.root.append(panel.root);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      pen = new Pen(ctx);
+      new ResizeObserver(resize).observe(frame);
+      new IntersectionObserver((entries) => {
+        inView = entries[entries.length - 1]?.isIntersecting ?? true;
+        schedule();
+      }).observe(panel.root);
+      document.addEventListener("visibilitychange", schedule);
+      onStageOpen(() => {
+        const next = waiting;
+        waiting = null;
+        if (next) apply(next);
+        else refresh();
+      });
+      void document.fonts?.ready.then(refresh);
       resize();
     },
     apply,
@@ -417,9 +378,7 @@ export function createEcsVisual(options: EcsOptions = {}): Visual<EcsPreset> {
         if (on) tokens.add(id);
         else tokens.delete(id);
       }
-      tokenSystem = null;
-      for (const t of tokens) if (t.startsWith("s:")) tokenSystem = t.slice(2);
-      render();
+      refresh();
     },
   };
 }

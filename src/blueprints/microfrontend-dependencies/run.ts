@@ -1,259 +1,152 @@
-import type { BlueprintRuntime, RunContext, Tone } from "../kit/types";
-import { compare, highest, maxSatisfying, parse, satisfies } from "./semver";
+import type { BlueprintRuntime, RunContext } from "../kit/types";
+import { BASE, REMOTES, UnsatisfiedSingleton, World, resolve, sizeOf, type Change, type Copy, type PartId, type VariantId } from "./model";
+import { satisfies } from "./semver";
+import { view } from "./view";
 
-type Variant = "own" | "shared" | "singleton" | "importmap";
-type Part = "shell" | "seats" | "checkout";
-type Remote = Exclude<Part, "shell">;
-type Change = "none" | "seats19" | "shell19";
-
-const REMOTES: readonly Remote[] = ["seats", "checkout"];
-const PARTS: readonly Part[] = ["shell", ...REMOTES];
-const COPY: Record<Part, string> = { shell: "fw-shell", seats: "fw-seats", checkout: "fw-checkout" };
-const BASE: Record<Part, string> = { shell: "/shell/", seats: "/seats/", checkout: "/checkout/" };
-
-interface Build {
-  version: string;
-  range: string;
-  strict: boolean;
+interface Run {
+  readonly ctx: RunContext;
+  readonly w: World;
+  readonly arriving: Map<Copy, Promise<void>>;
 }
 
-function builds(v: Variant, change: Change): Record<Part, Build> {
-  const out: Record<Part, Build> = {
-    shell: { version: "18.3.1", range: "^18.3.1", strict: false },
-    seats: { version: "18.2.0", range: "^18.2.0", strict: false },
-    checkout: { version: "18.3.1", range: "^18.3.0", strict: v === "singleton" },
-  };
-  if (change === "seats19") out.seats = { version: "19.1.0", range: "^19.0.0", strict: false };
-  if (change === "shell19") out.shell = { version: "19.1.0", range: "^19.1.0", strict: false };
-  return out;
+const worlds = new Map<string, World>();
+
+function world(variant: string): World {
+  let w = worlds.get(variant);
+  if (!w) {
+    w = new World(variant as VariantId);
+    worlds.set(variant, w);
+  }
+  return w;
 }
 
-class UnsatisfiedSingleton extends Error {}
-
-interface Provided {
-  version: string;
-  from: Part;
-  loaded: boolean;
-  users: Set<Part>;
+async function fetchCopy(r: Run, copy: Copy, arrow: string, label: string): Promise<void> {
+  copy.loading = true;
+  await r.ctx.hop(arrow, label, { ms: 340, tone: "read", carry: `${sizeOf(copy.version)} kB, ${copy.version}` });
+  copy.loading = false;
+  copy.loaded = true;
 }
 
-class ShareScope {
-  private readonly versions = new Map<string, Provided>();
-
-  register(version: string, from: Part): void {
-    parse(version);
-    const current = this.versions.get(version);
-    if (!current || (!current.loaded && from > current.from)) {
-      this.versions.set(version, { version, from, loaded: false, users: new Set() });
-    }
-  }
-
-  list(): string[] {
-    return [...this.versions.keys()].sort((a, b) => compare(parse(a), parse(b)));
-  }
-
-  inRange(range: string): Provided {
-    const version = maxSatisfying(this.list(), range);
-    if (!version) throw new Error(`No version of react in ${range}`);
-    return this.versions.get(version)!;
-  }
-
-  singleton(): Provided {
-    const loaded = [...this.versions.values()].find((p) => p.loaded);
-    if (loaded) return loaded;
-    return this.versions.get(highest(this.list())!)!;
-  }
-
-  loadedCount(): number {
-    return [...this.versions.values()].filter((p) => p.loaded).length;
-  }
-
-  all(): Provided[] {
-    return [...this.versions.values()];
-  }
+function download(r: Run, copy: Copy, arrow: string, label: string): Promise<void> {
+  const known = r.arriving.get(copy);
+  if (known) return known;
+  const arrival = fetchCopy(r, copy, arrow, label);
+  r.arriving.set(copy, arrival);
+  return arrival;
 }
 
-interface ImportMap {
-  imports: Record<string, string>;
-  scopes: Record<string, Record<string, string>>;
-}
-
-const fileOf = (version: string): string => `/libs/react@${version}/index.js`;
-const versionOf = (url: string): string => /react@([^/]+)\//.exec(url)![1]!;
-
-function writeMap(b: Record<Part, Build>): ImportMap {
-  const available = PARTS.map((p) => b[p].version);
-  const top = b.shell.version;
-  const map: ImportMap = { imports: { react: fileOf(top) }, scopes: {} };
-  for (const part of REMOTES) {
-    if (satisfies(top, b[part].range)) continue;
-    const pick = maxSatisfying(available, b[part].range);
-    if (!pick) throw new Error(`No version of react in ${b[part].range}`);
-    map.scopes[BASE[part]] = { react: fileOf(pick) };
-  }
-  return map;
-}
-
-function resolve(map: ImportMap, specifier: string, referrer: string): string {
-  const prefixes = Object.keys(map.scopes)
-    .filter((prefix) => referrer.startsWith(prefix))
-    .sort((a, b) => b.length - a.length);
-  for (const prefix of prefixes) {
-    const hit = map.scopes[prefix]![specifier];
-    if (hit) return hit;
-  }
-  const hit = map.imports[specifier];
-  if (!hit) throw new TypeError(`Failed to resolve module specifier "${specifier}"`);
-  return hit;
-}
-
-const scopeCount = (map: ImportMap): number => Object.keys(map.scopes).length;
-const mapMark = (map: ImportMap): string => {
-  const n = scopeCount(map);
-  const top = `react ${versionOf(map.imports.react!)}`;
-  return n === 0 ? top : `${top}, ${n} scope${n === 1 ? "" : "s"}`;
-};
-
-const copies = (n: number): string => `${n} ${n === 1 ? "copy" : "copies"} of React`;
-const needs = (b: Build): string => `needs ${b.range}${b.strict ? ", strict" : ""}`;
-
-async function loadOwn(ctx: RunContext, b: Record<Part, Build>): Promise<void> {
-  for (const p of PARTS) ctx.mark(COPY[p], `${b[p].version}, not loaded`);
-  await ctx.hop("c-browser-shell", "GET shell", { ms: 380 });
-  let loaded = 0;
-  const own = async (part: Part, arrow: string): Promise<void> => {
-    await ctx.hop(arrow, "import react from its bundle", { ms: 320 });
-    loaded += 1;
-    ctx.mark(COPY[part], `${b[part].version}, loaded`, "write");
-    ctx.mark(part, `${b[part].version}, own copy`, "ok");
+async function loadOwn(r: Run): Promise<void> {
+  const { ctx, w } = r;
+  await ctx.hop("c-browser-shell", "GET shell", { ms: 380, tone: "read", carry: "GET shell" });
+  w.ready = true;
+  const own = async (part: PartId, arrow: string): Promise<void> => {
+    const copy = w.copies[part];
+    await download(r, copy, arrow, `react ${copy.version} from its own bundle`);
+    copy.users.push(part);
+    w.results.set(part, { version: copy.version, from: part, fits: true, failed: false });
+    w.mounted.add(part);
   };
   await own("shell", "c-shell-fwshell");
   await Promise.all(
     REMOTES.map(async (part) => {
-      await ctx.hop(`c-shell-${part}`, `load ${part}`, { ms: 340 });
+      await ctx.hop(`c-shell-${part}`, `load ${part}`, { ms: 340, tone: "read", carry: `load ${part}` });
       await own(part, `c-${part}-fw${part}`);
     }),
   );
-  ctx.mark("browser", copies(loaded), loaded > 1 ? "write" : "ok");
 }
 
-function copyMark(p: Provided): string {
-  return p.loaded ? `${p.version}, used by ${p.users.size}` : `${p.version}, not loaded`;
-}
-
-async function loadShared(ctx: RunContext, v: Variant, b: Record<Part, Build>): Promise<void> {
-  const scope = new ShareScope();
-  for (const p of PARTS) ctx.mark(COPY[p], `${b[p].version}, not loaded`);
-  ctx.mark("scope", "empty");
-  await ctx.hop("c-browser-shell", "GET shell", { ms: 380 });
-
-  await ctx.hop("c-shell-scope", `provide ${b.shell.version}`, { ms: 300 });
+async function loadShared(r: Run): Promise<void> {
+  const { ctx, w } = r;
+  const { builds: b, scope } = w;
+  await ctx.hop("c-browser-shell", "GET shell", { ms: 380, tone: "read", carry: "GET shell" });
+  w.ready = true;
+  await ctx.hop("c-shell-scope", `provide ${b.shell.version}`, { ms: 340, tone: "event", carry: `has ${b.shell.version}` });
   scope.register(b.shell.version, "shell");
-  ctx.mark("scope", `has ${scope.list().join(", ")}`, "event");
   await Promise.all(
     REMOTES.map(async (part) => {
-      await ctx.hop(`c-shell-${part}`, `load ${part} entry`, { ms: 340 });
-      await ctx.hop(`c-${part}-scope`, `provide ${b[part].version}`, { ms: 300 });
+      await ctx.hop(`c-shell-${part}`, `load the entry file of ${part}`, { ms: 340, tone: "read", carry: "entry file" });
+      await ctx.hop(`c-${part}-scope`, `provide ${b[part].version}`, { ms: 340, tone: "event", carry: `has ${b[part].version}` });
       scope.register(b[part].version, part);
-      ctx.mark("scope", `has ${scope.list().join(", ")}`, "event");
     }),
   );
 
-  const failed: Part[] = [];
-  const consume = async (part: Part): Promise<void> => {
+  const consume = async (part: PartId): Promise<void> => {
     const build = b[part];
     const arrow = `c-${part}-scope`;
-    await ctx.hop(arrow, `react ${build.range}`, { ms: 300 });
-    const chosen = v === "singleton" ? scope.singleton() : scope.inRange(build.range);
+    await ctx.hop(arrow, `react ${build.range}`, { ms: 320, tone: "read", carry: `react ${build.range}` });
+    const chosen = w.variant === "singleton" ? scope.singleton() : scope.inRange(build.range);
     const fits = satisfies(chosen.version, build.range);
-    if (!fits && build.strict) {
-      await ctx.hop(arrow, `unsatisfied ${chosen.version}, strict`, { back: true, ms: 300, tone: "fail" });
+    const failed = !fits && build.strict;
+    const result = { version: chosen.version, from: chosen.from, fits, failed };
+    w.picks.set(part, result);
+    if (failed) {
+      ctx.mark(part, "", "fail");
+      await ctx.hop(arrow, `only ${chosen.version}, strict`, { back: true, ms: 320, tone: "fail", carry: `only ${chosen.version}` });
+      w.results.set(part, result);
       throw new UnsatisfiedSingleton(part);
     }
-    const tone: Tone = fits ? "ok" : "write";
-    await ctx.hop(arrow, chosen.version, { back: true, ms: 300, tone });
-    if (!chosen.loaded) {
-      chosen.loaded = true;
-      await ctx.hop(`c-scope-fw${chosen.from}`, `load ${chosen.version}`, { ms: 300 });
-    }
-    chosen.users.add(part);
-    ctx.mark(COPY[chosen.from], copyMark(chosen), "write");
-    if (!fits) ctx.mark(part, `${chosen.version}, not ${build.range}`, "write");
-    else ctx.mark(part, `${chosen.version}, ${chosen.from === part ? "own copy" : `from ${chosen.from}`}`, "ok");
+    await ctx.hop(arrow, fits ? chosen.version : `${chosen.version}, with a warning`, { back: true, ms: 320, tone: fits ? "ok" : "write", carry: fits ? chosen.version : `${chosen.version}, warning` });
+    w.results.set(part, result);
+    const copy = w.copies[chosen.from];
+    chosen.loaded = true;
+    await download(r, copy, `c-scope-fw${chosen.from}`, `load ${chosen.version}`);
+    copy.users.push(part);
+    w.mounted.add(part);
   };
 
   await consume("shell");
   await Promise.all(
     REMOTES.map(async (part) => {
-      await ctx.hop(`c-shell-${part}`, `mount ${part}`, { ms: 300 });
+      await ctx.hop(`c-shell-${part}`, `mount ${part}`, { ms: 300, tone: "read", carry: "mount" });
       try {
         await consume(part);
       } catch (err) {
         if (!(err instanceof UnsatisfiedSingleton)) throw err;
-        failed.push(part);
-        ctx.mark(part, `error, needs ${b[part].range}`, "fail");
-        await ctx.hop(`c-shell-${part}`, "failed, fallback shown", { back: true, ms: 300, tone: "fail" });
+        await ctx.hop(`c-shell-${part}`, "failed, fallback shown", { back: true, ms: 300, tone: "fail", carry: "failed" });
+        w.fallbacks.add(part);
       }
     }),
   );
-
-  for (const p of scope.all()) ctx.mark(COPY[p.from], copyMark(p), p.loaded ? "write" : undefined);
-  const n = scope.loadedCount();
-  const summary = failed.length ? `${copies(n)}, ${failed.length} failed` : copies(n);
-  ctx.mark("browser", summary, failed.length ? "fail" : n > 1 ? "write" : "ok");
 }
 
-async function loadMapped(ctx: RunContext, b: Record<Part, Build>): Promise<void> {
-  const map = writeMap(b);
-  const fetched = new Set<string>();
-  ctx.mark("map", mapMark(map), "event");
-  ctx.mark("cdn", "nothing fetched");
-  await ctx.hop("c-browser-shell", "GET shell with import map", { ms: 380 });
-
-  const importReact = async (part: Part): Promise<void> => {
+async function loadMapped(r: Run): Promise<void> {
+  const { ctx, w } = r;
+  await ctx.hop("c-browser-shell", "GET shell with its import map", { ms: 380, tone: "read", carry: "GET shell" });
+  w.ready = true;
+  const importReact = async (part: PartId): Promise<void> => {
     const arrow = `c-${part}-map`;
-    await ctx.hop(arrow, `import "react"`, { ms: 300 });
-    const url = resolve(map, "react", `${BASE[part]}main.js`);
-    const scoped = url !== map.imports.react;
-    await ctx.hop(arrow, url, { back: true, ms: 300 });
-    if (!fetched.has(url)) {
-      fetched.add(url);
-      await ctx.hop("c-map-cdn", `GET ${url}`, { ms: 320 });
-      ctx.mark("cdn", `fetched ${[...fetched].map(versionOf).join(", ")}`, "write");
-    }
-    ctx.mark(part, `${versionOf(url)}, ${scoped ? "scoped" : "shared"}`, scoped ? "write" : "ok");
+    await ctx.hop(arrow, `import "react"`, { ms: 320, tone: "read", carry: `import "react"` });
+    const url = resolve(w.map, "react", `${BASE[part]}main.js`);
+    const file = w.files.get(url)!;
+    const result = { version: file.version, from: "map", fits: satisfies(file.version, w.builds[part].range), failed: false } as const;
+    w.picks.set(part, result);
+    await ctx.hop(arrow, url, { back: true, ms: 320, tone: "ok", carry: `react@${file.version}` });
+    w.results.set(part, result);
+    await download(r, file, "c-map-cdn", `GET ${url}`);
+    file.users.push(part);
+    w.mounted.add(part);
   };
-
   await importReact("shell");
   await Promise.all(
     REMOTES.map(async (part) => {
-      await ctx.hop(`c-shell-${part}`, `import ${part}`, { ms: 340 });
+      await ctx.hop(`c-shell-${part}`, `import ${part}`, { ms: 340, tone: "read", carry: `load ${part}` });
       await importReact(part);
     }),
   );
-  ctx.mark("browser", copies(fetched.size), fetched.size > 1 ? "write" : "ok");
 }
 
 function load(change: Change) {
   return async (ctx: RunContext): Promise<void> => {
-    const v = ctx.variant as Variant;
-    const b = builds(v, change);
-    if (v === "own") return loadOwn(ctx, b);
-    if (v === "importmap") return loadMapped(ctx, b);
-    return loadShared(ctx, v, b);
+    const w = new World(ctx.variant as VariantId, change);
+    worlds.set(ctx.variant, w);
+    const r: Run = { ctx, w, arriving: new Map() };
+    if (w.variant === "own") return loadOwn(r);
+    if (w.variant === "importmap") return loadMapped(r);
+    return loadShared(r);
   };
 }
 
 export const runtime: BlueprintRuntime = {
   scenarios: { load: load("none"), seats19: load("seats19"), shell19: load("shell19") },
-  marks: (variant) => {
-    const v = variant as Variant;
-    const b = builds(v, "none");
-    const out: Record<string, string> = {};
-    for (const p of PARTS) out[COPY[p]] = b[p].version;
-    if (v === "own") return out;
-    for (const p of PARTS) out[p] = needs(b[p]);
-    if (v === "importmap") out.map = mapMark(writeMap(b));
-    return out;
-  },
+  view: (variant) => view(world(variant)),
 };

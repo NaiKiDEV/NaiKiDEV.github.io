@@ -106,7 +106,7 @@ fn rings(p: vec2f) -> f32 {
 fn fs_main(in: VertexOut) -> @location(0) vec4f {
   let n = normalize(in.normal);
   let diffuse = max(dot(n, frame.light), 0.0);
-  let stripe = u32(in.clip.x) / 16u;
+  let stripe = u32(in.clip.x + in.clip.y * 0.5) / 16u;
   var tint: vec3f;
   if (stripe % 2u == 0u) {
     tint = vec3f(0.85, 0.76, 0.63) * (0.9 + 0.1 * waves(in.uv));

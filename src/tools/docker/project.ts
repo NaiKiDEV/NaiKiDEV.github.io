@@ -1,5 +1,5 @@
-import type { Preset } from "../kit/types";
-import { digestOf, type ContextFile } from "./model";
+import type { Preset } from "../kit/types.ts";
+import { digestOf, type ContextFile } from "./model.ts";
 
 export interface DockerPreset extends Preset {
   readonly files: { readonly Dockerfile: string; readonly ".dockerignore": string };
@@ -83,7 +83,7 @@ USER node
 CMD ["node", "dist/server.js"]
 `;
 
-export function multiStage(runtimeBase: string, link: boolean): string {
+function multiStage(runtimeBase: string, link: boolean): string {
   const l = link ? " --link" : "";
   return `# syntax=docker/dockerfile:1
 FROM ${BASE} AS base

@@ -49,7 +49,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "Chunk size sets how much text one embedding stands for. A small chunk is about one thing, so a question about that thing matches it closely and the prompt gets little else with it. Its cost is context, since the sentence that names the subject or finishes a list may sit in another chunk. A large chunk keeps that context, but one vector has to represent everything in it, so a [[relevant|one-sentence answer]] in a long chunk can rank below [[rank:1|chunks that don't contain it]]. Each large chunk also takes more of the [[budget|token budget]], the most tokens the prompt may use, so fewer of the retrieved chunks fit.",
         "The upper bound is the embedding model's input limit, counted in that model's tokens with any header included. The Sentence Transformers library cuts longer input at the limit, 512 tokens for bge-small-en-v1.5, so the end of an oversized chunk has no effect on its embedding, while OpenAI's embedding API rejects input over 8,192 tokens. A size counted in characters can pass the limit, and LangChain's text splitters count characters by default; their default of 4,000 characters is well over 512 tokens of English text.",
       ],
-      preset: { question: "hearing-loop", chunking: "fixed-400", emphasis: "ranking" },
+      preset: { question: "hearing-loop", chunking: "fixed-400", emphasis: "corpus" },
     },
     {
       id: "headers",
@@ -58,7 +58,7 @@ export const cutaway: Cutaway<RagPreset> = {
         "A contextual chunk header is text added in front of a chunk before it is embedded and indexed, most often the [[header|document title and the heading path]], the chain of headings from the top of the document down to the chunk. A section body often leaves its subject to the headings above it, and the header adds that subject back, so a question that names it can find [[relevant|the section]]. The header is part of the text that is embedded and searched; the prompt can take the chunk as written and name the document in the label of its [[sources|numbered source]].",
         "Because the header repeats the title in every chunk of a document, it raises all of them when the title matches the question, and [[topk|the k chunks returned]] can fill with sections of one document that don't answer it. Its tokens count toward the chunk size and the embedding model's input limit. A header repeats the headings, so it adds little to a document whose headings are generic or missing; Anthropic's contextual retrieval covers that case by having a language model write a short context for each chunk from the whole document.",
       ],
-      preset: { question: "cloakroom-price", chunking: "sections-headers", emphasis: "ranking" },
+      preset: { question: "cloakroom-price", chunking: "sections-headers", emphasis: "corpus" },
     },
     {
       id: "parents",

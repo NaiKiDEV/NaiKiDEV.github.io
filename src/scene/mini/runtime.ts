@@ -478,8 +478,10 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, spec: SceneSpec, to
   }
 
   let onScreen = false;
+  const pane = root.closest<HTMLElement>("[data-window]");
   function sync(): void {
-    const want = !disposed && onScreen && !document.hidden;
+    const shown = !pane || canvas.checkVisibility({ visibilityProperty: true });
+    const want = !disposed && onScreen && shown && !document.hidden;
     if (want === running) return;
     running = want;
     if (want) {
@@ -496,6 +498,11 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, spec: SceneSpec, to
     sync();
   });
   intersection.observe(root);
+  const paneObserver = new MutationObserver(() => {
+    sync();
+    window.setTimeout(sync, 600);
+  });
+  if (pane) paneObserver.observe(pane, { attributes: true, attributeFilter: ["class", "style"] });
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(root);
   canvas.addEventListener(
@@ -514,6 +521,7 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, spec: SceneSpec, to
     cancelAnimationFrame(frame);
     listeners.abort();
     intersection.disconnect();
+    paneObserver.disconnect();
     resizeObserver.disconnect();
     try {
       endBeat();

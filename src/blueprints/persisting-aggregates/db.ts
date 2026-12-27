@@ -29,34 +29,50 @@ export interface DocumentRow {
   readonly document: string;
 }
 
+type Table = "orders" | "tickets" | "fees";
+type Verb = "insert" | "update" | "delete";
+
+type AnyRow = OrderRow | TicketRow | FeeRow | DocumentRow;
+
+export interface Change {
+  readonly table: Table;
+  readonly verb: Verb;
+  readonly n: number;
+  readonly before: AnyRow | null;
+  readonly after: AnyRow | null;
+  open: boolean;
+}
+
 export class VersionConflict extends Error {
-  constructor(
-    readonly expected: number,
-    readonly actual: number,
-  ) {
-    super(`expected v${expected}, found v${actual}`);
+  readonly expected: number;
+  readonly actual: number;
+
+  constructor(expected: number, actual: number) {
+    super(`expected version ${expected}, found ${actual}`);
+    this.expected = expected;
+    this.actual = actual;
   }
 }
 
-const childKey = (order: number, n: number): string => `${order}:${n}`;
-
 export class Database {
   readonly orders = new Map<number, OrderRow>();
-  readonly tickets = new Map<string, TicketRow>();
-  readonly fees = new Map<string, FeeRow>();
+  readonly tickets = new Map<number, TicketRow>();
+  readonly fees = new Map<number, FeeRow>();
   readonly documents = new Map<number, DocumentRow>();
+  changes: Change[] = [];
+  missed: number | null = null;
   private readonly locks = new Map<number, Promise<void>>();
 
   begin(): Transaction {
     return new Transaction(this);
   }
 
-  ticketsOf(order: number): TicketRow[] {
-    return [...this.tickets.values()].filter((r) => r.order_id === order).sort((a, b) => a.number - b.number);
+  ticketRows(): TicketRow[] {
+    return [...this.tickets.values()].sort((a, b) => a.number - b.number);
   }
 
-  feesOf(order: number): FeeRow[] {
-    return [...this.fees.values()].filter((r) => r.order_id === order).sort((a, b) => a.position - b.position);
+  feeRows(): FeeRow[] {
+    return [...this.fees.values()].sort((a, b) => a.position - b.position);
   }
 
   async lock(order: number): Promise<() => void> {
@@ -75,23 +91,27 @@ export class Database {
 }
 
 export class Transaction {
-  private readonly log: (() => void)[] = [];
+  private readonly db: Database;
+  private readonly log: { change: Change; apply: () => void }[] = [];
   private release: (() => void) | null = null;
 
-  constructor(private readonly db: Database) {}
+  constructor(db: Database) {
+    this.db = db;
+  }
 
   async insertOrder(row: OrderRow): Promise<number> {
     this.release ??= await this.db.lock(row.id);
     if (this.db.orders.has(row.id)) return 0;
-    this.log.push(() => this.db.orders.set(row.id, row));
+    this.add({ table: "orders", verb: "insert", n: row.id, before: null, after: row }, () => this.db.orders.set(row.id, row));
     return 1;
   }
 
   async updateOrder(row: OrderRow, expected: number): Promise<number> {
     this.release ??= await this.db.lock(row.id);
     const current = this.db.orders.get(row.id);
-    if (!current || current.version !== expected) return 0;
-    this.log.push(() => this.db.orders.set(row.id, { ...row, version: expected + 1 }));
+    if (current?.version !== expected) return this.miss(expected);
+    const next = { ...row, version: expected + 1 };
+    this.add({ table: "orders", verb: "update", n: row.id, before: current, after: next }, () => this.db.orders.set(row.id, next));
     return 1;
   }
 
@@ -99,72 +119,66 @@ export class Transaction {
     return this.db.orders.get(order)?.version ?? this.db.documents.get(order)?.version ?? 0;
   }
 
-  insertTicket(row: TicketRow): number {
-    this.log.push(() => this.db.tickets.set(childKey(row.order_id, row.number), row));
-    return 1;
+  insertTicket(row: TicketRow): void {
+    this.add({ table: "tickets", verb: "insert", n: row.number, before: null, after: row }, () => this.db.tickets.set(row.number, row));
   }
 
-  updateTicket(row: TicketRow): number {
-    const key = childKey(row.order_id, row.number);
-    if (!this.db.tickets.has(key)) return 0;
-    this.log.push(() => this.db.tickets.set(key, row));
-    return 1;
+  updateTicket(row: TicketRow): void {
+    this.add({ table: "tickets", verb: "update", n: row.number, before: this.db.tickets.get(row.number) ?? null, after: row }, () => this.db.tickets.set(row.number, row));
   }
 
-  deleteTicket(order: number, n: number): number {
-    const key = childKey(order, n);
-    if (!this.db.tickets.has(key)) return 0;
-    this.log.push(() => this.db.tickets.delete(key));
-    return 1;
+  deleteTicket(n: number): void {
+    this.add({ table: "tickets", verb: "delete", n, before: this.db.tickets.get(n) ?? null, after: null }, () => this.db.tickets.delete(n));
   }
 
-  insertFee(row: FeeRow): number {
-    this.log.push(() => this.db.fees.set(childKey(row.order_id, row.position), row));
-    return 1;
+  insertFee(row: FeeRow): void {
+    this.add({ table: "fees", verb: "insert", n: row.position, before: null, after: row }, () => this.db.fees.set(row.position, row));
   }
 
-  updateFee(row: FeeRow): number {
-    const key = childKey(row.order_id, row.position);
-    if (!this.db.fees.has(key)) return 0;
-    this.log.push(() => this.db.fees.set(key, row));
-    return 1;
-  }
-
-  deleteFee(order: number, position: number): number {
-    const key = childKey(order, position);
-    if (!this.db.fees.has(key)) return 0;
-    this.log.push(() => this.db.fees.delete(key));
-    return 1;
-  }
-
-  deleteFeesOf(order: number): number {
-    const keys = this.db.feesOf(order).map((r) => childKey(order, r.position));
-    this.log.push(() => keys.forEach((k) => this.db.fees.delete(k)));
-    return keys.length;
+  deleteFee(n: number): void {
+    this.add({ table: "fees", verb: "delete", n, before: this.db.fees.get(n) ?? null, after: null }, () => this.db.fees.delete(n));
   }
 
   async insertDocument(row: DocumentRow): Promise<number> {
     this.release ??= await this.db.lock(row.id);
     if (this.db.documents.has(row.id)) return 0;
-    this.log.push(() => this.db.documents.set(row.id, row));
+    this.add({ table: "orders", verb: "insert", n: row.id, before: null, after: row }, () => this.db.documents.set(row.id, row));
     return 1;
   }
 
   async updateDocument(row: DocumentRow, expected: number): Promise<number> {
     this.release ??= await this.db.lock(row.id);
     const current = this.db.documents.get(row.id);
-    if (!current || current.version !== expected) return 0;
-    this.log.push(() => this.db.documents.set(row.id, { ...row, version: expected + 1 }));
+    if (current?.version !== expected) return this.miss(expected);
+    const next = { ...row, version: expected + 1 };
+    this.add({ table: "orders", verb: "update", n: row.id, before: current, after: next }, () => this.db.documents.set(row.id, next));
     return 1;
   }
 
   commit(): void {
-    for (const apply of this.log) apply();
+    for (const { change, apply } of this.log) {
+      apply();
+      change.open = false;
+    }
     this.end();
   }
 
   rollback(): void {
+    const mine = new Set(this.log.map((x) => x.change));
+    this.db.changes = this.db.changes.filter((c) => !mine.has(c));
     this.end();
+  }
+
+  private miss(expected: number): number {
+    this.db.missed = expected;
+    return 0;
+  }
+
+  private add(change: Omit<Change, "open">, apply: () => void): void {
+    if (this.log.length === 0) this.db.changes = [];
+    const full = { ...change, open: true };
+    this.db.changes.push(full);
+    this.log.push({ change: full, apply });
   }
 
   private end(): void {

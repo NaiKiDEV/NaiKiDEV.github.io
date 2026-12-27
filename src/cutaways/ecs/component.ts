@@ -21,12 +21,6 @@ export function defineComponents<const T extends Record<string, readonly string[
   return out as { readonly [K in keyof T]: ComponentType };
 }
 
-export function fieldIndex(type: ComponentType, name: string): number {
-  const at = type.field[name];
-  if (at === undefined) throw new Error(`${type.name} has no field ${name}`);
-  return at;
-}
-
 export function sortTypes(types: Iterable<ComponentType>): ComponentType[] {
   const seen = new Map<number, ComponentType>();
   for (const t of types) seen.set(t.id, t);

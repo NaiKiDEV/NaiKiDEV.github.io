@@ -1,14 +1,16 @@
 ---
 import FileDiff from "./FileDiff.astro";
-import FileTree from "./FileTree.astro";
+import Structure from "./Structure.astro";
+import type { Places } from "./layout";
 import type { Stage } from "./stages";
 
 interface Props {
   stage: Stage;
-  most: number;
+  before?: Stage;
+  places: Places;
 }
 
-const { stage, most } = Astro.props;
+const { stage, before, places } = Astro.props;
 const id = `stage-${stage.n}`;
 ---
 
@@ -24,10 +26,10 @@ const id = `stage-${stage.n}`;
   <div class="gr-body">
     <h2 id={`${id}-title`}><span class="visually-hidden">{stage.n}. </span>{stage.title}</h2>
     <p class="gr-ask">{stage.ask}</p>
-    <div class="gr-split">
-      <FileTree files={stage.tree} most={most} />
-      <div class="gr-why">
-        <h3>Why now</h3>
+    <Structure stage={stage} before={before} places={places} />
+    <div class="gr-why">
+      <h3>Why now</h3>
+      <div>
         {stage.why.map((p) => <p>{p}</p>)}
       </div>
     </div>

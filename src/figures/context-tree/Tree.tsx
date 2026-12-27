@@ -1,142 +1,188 @@
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { Fresh, SERVER_WIDTH, longestFit, useFreshAt, useHead, useSize, useTick, type Head, type Recording } from "../kit/tape/index.ts";
+import { HOP, layoutTree, treeHeight, type CardBox, type Size, type Wire } from "./layout.ts";
 import { ROOT } from "./program.ts";
-import { countdown, type NodeView } from "./view.ts";
+import { countdown, deadlineOwner, skewAt, viewAt, type NodeView, type Shape } from "./view.ts";
 
 interface Props {
-  readonly nodes: readonly NodeView[];
-  readonly slots: number;
-  readonly depth: number;
-  readonly compact: boolean;
+  readonly tree: Shape;
+  readonly recording: Recording;
+  readonly head: Head;
+  readonly wide: Size;
+  readonly narrow: Size;
   readonly label: string;
   readonly selected?: string | null;
   readonly focus?: string | null;
   readonly onSelect?: (id: string) => void;
 }
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-const PAD_X = 8;
-const TOP = 12;
-const PILL_H = 20;
-const STATUS_H = 22;
-const STATUS_CHAR = 6;
 const CAUSES = { done: "done", canceled: "canceled", deadline: "deadline", other: "aborted" } as const;
 
-function status(node: NodeView): string {
-  if (!node.born || node.id === ROOT) return "";
-  if (!node.live) return node.cause ? CAUSES[node.cause] : "";
-  if (node.dropped) return "dropped";
-  return node.remaining === null ? "" : countdown(node.remaining);
+interface EdgeProps {
+  readonly node: NodeView;
+  readonly wire: Wire;
+  readonly head: Head;
 }
 
-function edgePath(from: Point, to: Point): string {
-  const top = from.y + PILL_H / 2;
-  const bottom = to.y - PILL_H / 2;
-  const mid = (top + bottom) / 2;
-  return `M${from.x} ${top}C${from.x} ${mid} ${to.x} ${mid} ${to.x} ${bottom}`;
+function Edge({ node, wire, head }: EdgeProps) {
+  const fresh = useFreshAt(head, node.endedAt);
+  const delay = { "--delay": `${Math.max(0, node.hop - 1) * HOP}ms` } as CSSProperties;
+  const state = !node.born ? " is-ghost" : node.edge ? " is-on" : " is-off";
+  const pulled = fresh && node.hop === 0;
+  return (
+    <g className={`ct-edge${state}${pulled ? " is-pulled" : ""}`} style={delay}>
+      <path className="ct-wire" d={wire.path} />
+      {(node.edge || fresh) && <path className="ct-listener" d={wire.path} pathLength={1} />}
+      {node.hop > 0 && node.endedAt !== null && (
+        <Fresh head={head} at={node.endedAt} className={`ct-pulse is-${node.cause}`}>
+          <path d={wire.path} pathLength={1} />
+        </Fresh>
+      )}
+      {node.born && <circle className="ct-plug" cx={wire.plug.x} cy={wire.plug.y} r={3} />}
+    </g>
+  );
 }
 
-function nodeClasses(node: NodeView, selected: boolean, focused: boolean): string {
-  return [
+function Remaining({ node, owner, head, recording, width }: { node: NodeView; owner: string | null; head: Head; recording: Recording; width: number }) {
+  const text = useHead(head, (t) => {
+    if (node.dropped) return longestFit(["never cancelled", "dropped"], width) ?? "";
+    if (node.deadline === null) return longestFit(["no deadline", "no limit"], width) ?? "";
+    const left = countdown(node.deadline - (t + skewAt(recording, t)));
+    return longestFit(owner === null || owner === node.id ? [`${left} left`, left] : [`${left} from ${owner}`, `${left} left`, left], width) ?? "";
+  });
+  return <>{text}</>;
+}
+
+interface CardProps {
+  readonly node: NodeView;
+  readonly box: CardBox;
+  readonly owner: string | null;
+  readonly head: Head;
+  readonly recording: Recording;
+  readonly selected: boolean;
+  readonly focused: boolean;
+  readonly onSelect?: (id: string) => void;
+}
+
+function Card({ node, box, owner, head, recording, selected, focused, onSelect }: CardProps) {
+  const timer = useRef<SVGRectElement>(null);
+  const fresh = useFreshAt(head, node.endedAt);
+  const isRoot = node.id === ROOT;
+  const ticking = node.live && node.timer && node.deadline !== null;
+  const inner = box.width - 2;
+
+  useTick(
+    head,
+    (t) => {
+      if (!ticking || node.deadline === null || node.bornAt === null) return;
+      const total = Math.max(1, node.deadline - node.bornAt);
+      const left = Math.max(0, Math.min(1, (node.deadline - (t + skewAt(recording, t))) / total));
+      timer.current?.setAttribute("width", String(inner * left));
+    },
+    ticking,
+  );
+
+  const interactive = Boolean(onSelect) && !isRoot;
+  const ended = node.cause ? CAUSES[node.cause] : "";
+  const classes = [
     "ct-node",
-    node.id === ROOT ? "is-root" : "",
+    isRoot ? "is-root" : "",
     !node.born ? "is-ghost" : node.live ? "is-live" : `is-dead is-${node.cause}`,
     node.timer ? "has-timer" : "",
-    node.live && node.remaining !== null && !node.timer ? "is-inherited" : "",
     node.dropped ? "is-dropped" : "",
     selected ? "is-selected" : "",
     focused ? "is-focus" : "",
+    interactive ? "is-button" : "",
     ...node.tags.map((tag) => `tag-${tag}`),
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
+  ];
+  const style = { "--delay": fresh ? `${node.hop * HOP}ms` : "0ms" } as CSSProperties;
 
-export function Tree({ nodes, slots, depth, compact, label, selected = null, focus = null, onSelect }: Props) {
-  const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(560);
-
-  useEffect(() => {
-    const node = box.current;
-    if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  const level = compact ? 44 : 52;
-  const charW = compact ? 6 : 6.6;
-  const height = TOP + depth * level + PILL_H / 2 + STATUS_H;
-  const span = Math.max(1, width - 2 * PAD_X);
-  const at = new Map<string, Point>(
-    nodes.map((node) => [node.id, { x: PAD_X + (node.slot / slots) * span, y: TOP + PILL_H / 2 + node.depth * level }]),
-  );
-
-  const onKey = (id: string) => (event: KeyboardEvent<SVGGElement>) => {
+  const onKeyDown = (event: KeyboardEvent<SVGGElement>) => {
     if (event.key !== "Enter" && event.key !== " ") return;
     event.preventDefault();
-    onSelect?.(id);
+    onSelect?.(node.id);
   };
 
   return (
-    <div className={`ct-tree${nodes.some((node) => node.id === focus) ? " has-focus" : ""}`} ref={box}>
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="group" aria-label={label}>
+    <g
+      className={classes.filter(Boolean).join(" ")}
+      style={style}
+      transform={`translate(${box.x - box.width / 2} ${box.y})`}
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      aria-pressed={interactive ? selected : undefined}
+      aria-label={interactive ? `${node.id} ${node.born ? (node.live ? "running" : ended) : "not started"}` : undefined}
+      onClick={interactive ? () => onSelect?.(node.id) : undefined}
+      onKeyDown={interactive ? onKeyDown : undefined}
+    >
+      {selected && <rect className="ct-ring" x={-3.5} y={-3.5} width={box.width + 7} height={box.height + 7} rx={4} />}
+      <rect className="ct-card" width={box.width} height={box.height} rx={2} />
+      <text className="ct-name" x={7} y={14.5}>
+        {node.id}
+      </text>
+      {isRoot && (
+        <text className="ct-status" x={7} y={28}>
+          {node.listeners === 1 ? "1 listener" : `${node.listeners} listeners`}
+        </text>
+      )}
+      {!isRoot && node.live && (
+        <text className="ct-status" x={7} y={28}>
+          <Remaining node={node} owner={owner} head={head} recording={recording} width={box.width - 10} />
+        </text>
+      )}
+      {ticking && <rect className="ct-timer" ref={timer} x={1} y={box.height - 3} width={inner} height={2} />}
+      {!isRoot && node.endedAt !== null && (
+        <Fresh head={head} at={node.endedAt} className="ct-ended">
+          <text className="ct-status" x={7} y={28}>
+            {ended}
+          </text>
+        </Fresh>
+      )}
+    </g>
+  );
+}
+
+export function Tree({ tree, recording, head, wide, narrow, label, selected = null, focus = null, onSelect }: Props) {
+  const area = useRef<HTMLDivElement>(null);
+  const measured = useSize(area);
+  const changes = useHead(head, (t) => recording.changes.filter((change) => change.at <= t).length);
+
+  const width = measured?.width ?? SERVER_WIDTH;
+  const size = measured?.narrow ? narrow : wide;
+  const layout = useMemo(() => layoutTree(tree, width, size), [tree, width, size]);
+  const nodes = useMemo(() => viewAt(tree, recording, changes), [tree, recording, changes]);
+  const heights = { "--wide-h": `${treeHeight(wide)}px`, "--narrow-h": `${treeHeight(narrow)}px` } as CSSProperties;
+
+  return (
+    <div className={`ct-tree tape-sized${nodes.some((node) => node.id === focus) ? " has-focus" : ""}`} ref={area} style={heights}>
+      <svg
+        className="tape-svg"
+        width="100%"
+        height="100%"
+        viewBox={measured === null ? `0 0 ${SERVER_WIDTH} ${treeHeight(size)}` : undefined}
+        role="group"
+        aria-label={label}
+      >
         {nodes.map((node) => {
-          const from = node.parent === null ? undefined : at.get(node.parent);
-          const to = at.get(node.id);
-          if (!from || !to) return null;
-          const style = { "--hop": node.hop } as CSSProperties;
-          const classes = ["ct-edge", !node.born ? "is-ghost" : "", node.edge ? "is-on" : "", node.live ? "" : "is-dead"];
-          return (
-            <g key={`edge-${node.id}`} className={classes.filter(Boolean).join(" ")} style={style}>
-              <path className="ct-wire" d={edgePath(from, to)} />
-              <path className="ct-listener" d={edgePath(from, to)} />
-            </g>
-          );
+          const wire = layout.wires.get(node.id);
+          return wire && <Edge key={`edge-${node.id}`} node={node} wire={wire} head={head} />;
         })}
         {nodes.map((node) => {
-          const point = at.get(node.id);
-          if (!point) return null;
-          const w = Math.max(compact ? 32 : 38, node.id.length * charW + 14);
-          const interactive = Boolean(onSelect) && node.id !== ROOT;
-          const style = { "--hop": node.hop } as CSSProperties;
-          const text = status(node);
-          const plate = text.length * STATUS_CHAR + 6;
+          const box = layout.cards.get(node.id);
           return (
-            <g
-              key={node.id}
-              className={nodeClasses(node, selected === node.id, focus === node.id)}
-              style={style}
-              transform={`translate(${point.x} ${point.y})`}
-              role={interactive ? "button" : undefined}
-              tabIndex={interactive ? 0 : undefined}
-              aria-pressed={interactive ? selected === node.id : undefined}
-              aria-label={interactive ? `${node.id} ${text}`.trim() : undefined}
-              onClick={interactive ? () => onSelect?.(node.id) : undefined}
-              onKeyDown={interactive ? onKey(node.id) : undefined}
-            >
-              <rect className="ct-hit" x={-w / 2 - 4} y={-PILL_H / 2 - 4} width={w + 8} height={PILL_H + STATUS_H + 4} />
-              <rect className="ct-pill" x={-w / 2} y={-PILL_H / 2} width={w} height={PILL_H} rx={3} />
-              {node.timer && node.live && (
-                <rect className="ct-bar" x={-w / 2} y={PILL_H / 2 - 1} width={Math.max(0, w * node.fraction)} height={2} />
-              )}
-              <text className="ct-label" y={0.5} dominantBaseline="middle">
-                {node.id}
-              </text>
-              {text !== "" && <rect className="ct-plate" x={-plate / 2} y={PILL_H / 2 + 2} width={plate} height={12} rx={2} />}
-              <text className="ct-status" y={PILL_H / 2 + 11}>
-                {text}
-              </text>
-              {node.listeners > 0 && (
-                <g className="ct-count" transform={`translate(${w / 2} ${-PILL_H / 2})`}>
-                  <circle r={6.5} />
-                  <text dominantBaseline="central">{node.listeners}</text>
-                </g>
-              )}
-            </g>
+            box && (
+              <Card
+                key={node.id}
+                node={node}
+                box={box}
+                owner={deadlineOwner(nodes, node)}
+                head={head}
+                recording={recording}
+                selected={selected === node.id}
+                focused={focus === node.id}
+                onSelect={onSelect}
+              />
+            )
           );
         })}
       </svg>

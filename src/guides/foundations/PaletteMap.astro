@@ -1,0 +1,43 @@
+---
+import { resolve } from "../kit/resolve";
+import { BOX_OFFICE } from "../kit/tokens";
+import { HUE_RANGES, MARKS, STEPS, placeOf } from "./palette";
+import { ROLE_START, roleOverrides } from "./roles";
+
+const resolved = resolve(BOX_OFFICE, { mode: ROLE_START.mode, overrides: roleOverrides(ROLE_START.hue) });
+---
+
+<div class="fd-map" style={`--n:${STEPS.length};--hues:${HUE_RANGES.length};--rows:${MARKS.length}`} data-palette-map>
+  <ul class="fd-map-roles" data-part="c-roles">
+    {MARKS.map((m) => <li data-term={m.id} data-part={m.id}>{m.role}</li>)}
+  </ul>
+  <div class="fd-map-field" aria-hidden="true">
+    {
+      MARKS.map((m) => {
+        const at = placeOf(resolved, m.path);
+        return (
+          <div class="fd-map-row" data-part={m.id} style={`--row:${m.row}`}>
+            <span class="fd-map-mark" data-mark={m.id} style={`--col:${at.column};--gap:${at.range}`} />
+          </div>
+        );
+      })
+    }
+    <div class="fd-map-axis" data-part="c-palette">
+      {
+        HUE_RANGES.map((h, range) => (
+          <div class="fd-map-hue">
+            {h.steps.map((s) => (
+              <span class="fd-map-step" data-palette-step={s.path}>
+                <span class="fd-map-chip" style={`background:${s.value}`} />
+                <span class="fd-map-number">{s.name}</span>
+              </span>
+            ))}
+            <span class="fd-map-name" data-low={range % 2 ? "" : undefined}>
+              {h.name}
+            </span>
+          </div>
+        ))
+      }
+    </div>
+  </div>
+</div>

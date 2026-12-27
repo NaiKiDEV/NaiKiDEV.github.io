@@ -23,11 +23,19 @@ export interface Cell {
 
 export interface Row {
   readonly id: number;
+  readonly parent: number | null;
+  readonly nested: boolean;
   readonly label: string;
   readonly note: string;
   readonly depth: number;
   readonly fn: boolean;
   readonly cells: Partial<Record<Stage, Cell>>;
+  readonly change: Change | null;
+}
+
+export interface Change {
+  readonly before: State;
+  readonly after: State;
 }
 
 export interface Rig {
@@ -81,14 +89,15 @@ export function createRig(order: Order, extra: Extra): Rig {
   const parents = new WeakMap<object, number>();
   const labels = new WeakMap<object, string>();
   const depths = new Map<number, number>();
+  let calling: number | null = null;
 
   const emit = () => listeners.forEach((listener) => listener());
 
-  const setCell = (value: unknown, stage: Stage, cell: Cell) => {
+  const setCell = (value: unknown, stage: Stage, cell: Cell, change: Change | null = null) => {
     const key = keyOf(value);
     const id = key ? ids.get(key) : undefined;
     if (id === undefined) return;
-    rows = rows.map((row) => (row.id === id ? { ...row, cells: { ...row.cells, [stage]: cell } } : row));
+    rows = rows.map((row) => (row.id === id ? { ...row, cells: { ...row.cells, [stage]: cell }, change: change ?? row.change } : row));
     emit();
   };
 
@@ -103,7 +112,8 @@ export function createRig(order: Order, extra: Extra): Rig {
     depths.set(id, depth);
     const fn = typeof value === "function";
     const label = fn ? (labels.get(key) ?? "function") : String((value as { type?: unknown }).type);
-    rows = [...rows, { id, label, note: noteOf(value), depth, fn, cells: {} }].slice(-SLOTS);
+    const nested = parent !== undefined && parent === calling;
+    rows = [...rows, { id, parent: parent ?? null, nested, label, note: noteOf(value), depth, fn, cells: {}, change: null }].slice(-SLOTS);
     emit();
   };
 
@@ -116,7 +126,13 @@ export function createRig(order: Order, extra: Extra): Rig {
         if (key && id !== undefined) parents.set(key, id);
         return dispatch(value);
       };
-      return fn(child, getState, extraArg);
+      const outer = calling;
+      calling = id ?? null;
+      try {
+        return fn(child, getState, extraArg);
+      } finally {
+        calling = outer;
+      }
     };
   };
 
@@ -139,7 +155,7 @@ export function createRig(order: Order, extra: Extra): Rig {
 
   const tracedReducer = (state: State, action: AppAction): State => {
     const next = reducer(state, action);
-    setCell(action, "reducer", describe(state, next, action));
+    setCell(action, "reducer", describe(state, next, action), { before: state, after: next });
     return next;
   };
 

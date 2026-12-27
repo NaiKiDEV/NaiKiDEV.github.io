@@ -1,16 +1,40 @@
-import type { Blueprint } from "../kit/types";
+import type { Blueprint, Box, Route } from "../kit/types";
+import { across, along } from "../microfrontends/layout";
 
-const browser = { x: 140, y: 4, w: 140, h: 32 };
-const shell = { x: 130, y: 90, w: 160, h: 46 };
-const events = { x: 22, y: 230, w: 96, h: 46 };
-const seats = { x: 188, y: 230, w: 96, h: 46 };
-const checkout = { x: 354, y: 230, w: 96, h: 46 };
-const cdn = { x: 540, y: 60, w: 100, h: 62 };
-const lower = { x: 540, y: 250, w: 100, h: 62 };
-const pipeline = { x: 300, y: 400, w: 140, h: 46 };
-const page = { x: 10, y: 56, w: 506, h: 240 };
+const browser: Box = { x: 12, y: 28, w: 328, h: 256 };
+const right = (y: number, h: number): Box => ({ x: 392, y, w: 328, h });
+const three = (x: number, w: number, gap: number, y: number, h: number): Record<"events" | "seats" | "checkout", Box> => ({
+  events: { x, y, w, h },
+  seats: { x: x + w + gap, y, w, h },
+  checkout: { x: x + (w + gap) * 2, y, w, h },
+});
 
-const parts = { browser, shell, events, seats, checkout, cdn, pipeline };
+const inPage = { browser, shell: { x: 12, y: 322, w: 328, h: 84 }, ...three(12, 100, 14, 442, 112) };
+const page = { x: 0, y: 2, w: 352, h: 560 };
+
+const build = {
+  browser,
+  cdn: right(2, 166),
+  shell: { x: 404, y: 238, w: 304, h: 99 },
+  ...three(404, 92, 14, 377, 92),
+  pipeline: { x: 12, y: 322, w: 328, h: 72 },
+  registry: { x: 12, y: 434, w: 328, h: 130 },
+};
+const server = {
+  browser,
+  shell: right(2, 180),
+  ...three(392, 98, 17, 220, 80),
+  pipeline: right(336, 99),
+  manifest: right(469, 100),
+  cdn: { x: 12, y: 322, w: 328, h: 150 },
+};
+const client = { ...inPage, cdn: right(2, 208), pipeline: right(256, 99), manifest: right(402, 116) };
+
+const mounts = (at: number): Record<string, Route> => ({
+  "c-shell-events": { out: "bottom", in: "top", outAt: at, inAt: 0.5 },
+  "c-shell-seats": { out: "bottom", in: "top", outAt: 0.5, inAt: 0.5 },
+  "c-shell-checkout": { out: "bottom", in: "top", outAt: 1 - at, inAt: 0.5 },
+});
 
 export const blueprint: Blueprint = {
   slug: "microfrontend-composition",
@@ -18,21 +42,21 @@ export const blueprint: Blueprint = {
   summary: "Where separately built parts of a frontend are put together into one page, and how a shell finds, caches and rolls back the parts it loads.",
   topics: ["structure"],
   order: 13,
-  size: { w: 720, h: 470 },
+  size: { w: 720, h: 570 },
   intro: [
     "A frontend split into separately built parts, also called microfrontends, micro apps or remotes, has to be put back together before a user sees a page. Composition is where that happens: at build time, when the parts are packages compiled into one app; on a server or at the edge, when their HTML fragments are stitched into one response; or in the browser, when a shell (the app that owns the layout and the top-level routes) loads each part's code at runtime, sometimes into an iframe. The choice decides whether a part can be released on its own, how many requests a page load makes, and how far one part can affect another.",
     "The examples use a venue's ticket shop: a shell with three parts, Events for listings, Seats for the seat picker and Checkout.",
   ],
   pieces: [
-    { id: "browser", label: "Browser", shape: "actor" },
-    { id: "shell", label: "Shell", sub: "layout, routes" },
-    { id: "events", label: "Events", sub: "listings" },
-    { id: "seats", label: "Seats", sub: "seat picker" },
-    { id: "checkout", label: "Checkout", sub: "payment" },
-    { id: "cdn", label: "CDN", sub: "static files", shape: "store" },
-    { id: "manifest", label: "Manifest", sub: "entry URLs", shape: "store" },
-    { id: "registry", label: "Registry", sub: "packages", shape: "store" },
-    { id: "pipeline", label: "Seats pipeline", sub: "build and deploy" },
+    { id: "browser", label: "Browser", sheet: true },
+    { id: "shell", label: "Shell", sheet: true },
+    { id: "events", label: "Events", sheet: true },
+    { id: "seats", label: "Seats", sheet: true },
+    { id: "checkout", label: "Checkout", sheet: true },
+    { id: "cdn", label: "CDN", shape: "store", sheet: true },
+    { id: "manifest", label: "Manifest", shape: "store", sheet: true },
+    { id: "registry", label: "Registry", shape: "store", sheet: true },
+    { id: "pipeline", label: "Seats pipeline", sheet: true },
   ],
   regions: [
     { id: "bundle", label: "One build, one deploy" },
@@ -46,31 +70,45 @@ export const blueprint: Blueprint = {
     { id: "c-shell-checkout", from: "shell", to: "checkout", kind: "call" },
     { id: "c-shell-cdn", from: "shell", to: "cdn", kind: "call" },
     { id: "c-shell-manifest", from: "shell", to: "manifest", kind: "call" },
-    { id: "c-shell-registry", from: "shell", to: "registry", kind: "call", label: "install" },
+    { id: "c-shell-registry", from: "shell", to: "registry", kind: "call" },
     { id: "c-events-cdn", from: "events", to: "cdn", kind: "call" },
     { id: "c-seats-cdn", from: "seats", to: "cdn", kind: "call" },
     { id: "c-checkout-cdn", from: "checkout", to: "cdn", kind: "call" },
     { id: "c-pipeline-cdn", from: "pipeline", to: "cdn", kind: "call" },
     { id: "c-pipeline-manifest", from: "pipeline", to: "manifest", kind: "call" },
-    { id: "c-pipeline-registry", from: "pipeline", to: "registry", kind: "call", label: "publish" },
+    { id: "c-pipeline-registry", from: "pipeline", to: "registry", kind: "call" },
     { id: "c-pipeline-seats", from: "pipeline", to: "seats", kind: "call" },
   ],
   variants: [
     {
       id: "build",
       label: "Build time",
-      pieces: { ...parts, registry: lower },
-      regions: { bundle: page },
-      subs: { shell: "one bundle", events: "package", seats: "package", checkout: "package" },
-      arrowLabels: { "c-shell-cdn": "deploy" },
+      pieces: build,
+      regions: { bundle: { x: 392, y: 208, w: 328, h: 274 } },
+      routes: {
+        ...mounts(46 / 304),
+        "c-browser-cdn": across(browser, build.cdn, 96),
+        "c-shell-cdn": along(build.shell, build.cdn, 660),
+        "c-shell-registry": { out: "left", in: "right", mid: 0.7 },
+        "c-pipeline-registry": { out: "bottom", in: "top" },
+      },
       arrows: ["c-browser-cdn", "c-shell-events", "c-shell-seats", "c-shell-checkout", "c-shell-registry", "c-shell-cdn", "c-pipeline-registry"],
     },
     {
       id: "server",
       label: "Server or edge",
-      pieces: { ...parts, manifest: lower },
+      pieces: server,
       regions: {},
-      subs: { shell: "edge or server", events: "HTML fragment", seats: "HTML fragment", checkout: "HTML fragment" },
+      labels: { shell: "Shell, on the server" },
+      routes: {
+        ...mounts(49 / 328),
+        "c-browser-shell": across(browser, server.shell, 110),
+        "c-browser-cdn": { out: "bottom", in: "top" },
+        "c-shell-manifest": { out: "left", in: "left", outAt: 0.88 },
+        "c-pipeline-seats": along(server.pipeline, server.seats, 556),
+        "c-pipeline-cdn": across(server.pipeline, server.cdn, 386),
+        "c-pipeline-manifest": { out: "bottom", in: "top" },
+      },
       arrows: [
         "c-browser-shell",
         "c-browser-cdn",
@@ -86,17 +124,33 @@ export const blueprint: Blueprint = {
     {
       id: "client",
       label: "Client runtime",
-      pieces: { ...parts, manifest: lower },
+      pieces: client,
       regions: { page },
-      subs: { shell: "loads and mounts" },
+      routes: {
+        ...mounts(50 / 328),
+        "c-browser-cdn": across(browser, client.cdn, 96),
+        "c-shell-cdn": { out: "right", in: "left", outAt: 0.35, inAt: 0.82 },
+        "c-shell-manifest": { out: "right", in: "left", outAt: 0.7 },
+        "c-pipeline-cdn": { out: "top", in: "bottom" },
+        "c-pipeline-manifest": { out: "bottom", in: "top" },
+      },
       arrows: ["c-browser-cdn", "c-shell-manifest", "c-shell-cdn", "c-shell-events", "c-shell-seats", "c-shell-checkout", "c-pipeline-cdn", "c-pipeline-manifest"],
     },
     {
       id: "iframe",
       label: "Iframes",
-      pieces: { ...parts, manifest: lower },
-      regions: { page },
-      subs: { shell: "places frames", events: "iframe", seats: "iframe", checkout: "iframe" },
+      pieces: { ...inPage, ...three(12, 100, 14, 442, 80), manifest: right(2, 116), pipeline: right(190, 99), cdn: right(362, 208) },
+      regions: { page: { ...page, h: 530 } },
+      routes: {
+        ...mounts(50 / 328),
+        "c-browser-cdn": { out: "right", in: "left", outAt: 0.7, inAt: 0.2, mid: 0.7 },
+        "c-shell-manifest": { out: "right", in: "left", inAt: 0.6, mid: 0.4 },
+        "c-events-cdn": { out: "bottom", in: "left", inAt: 0.93 },
+        "c-seats-cdn": { out: "bottom", in: "left", inAt: 0.86 },
+        "c-checkout-cdn": { out: "bottom", in: "left", inAt: 0.79 },
+        "c-pipeline-cdn": { out: "bottom", in: "top" },
+        "c-pipeline-manifest": { out: "top", in: "bottom" },
+      },
       arrows: [
         "c-browser-cdn",
         "c-shell-manifest",
@@ -113,10 +167,11 @@ export const blueprint: Blueprint = {
   ],
   scenarios: [
     { id: "load", label: "Load the seat page", tone: "read" },
+    { id: "again", label: "Load it again", tone: "read" },
     { id: "checkout", label: "Go to checkout", tone: "read" },
     { id: "release", label: "Release Seats", tone: "write" },
     { id: "rollback", label: "Roll back Seats", tone: "event" },
-    { id: "fail", label: "Seats fails to load", tone: "fail" },
+    { id: "fail", label: "Seats fails to load", tone: "fail", variants: ["server", "client", "iframe"] },
   ],
   sections: [
     {
@@ -202,7 +257,7 @@ export const blueprint: Blueprint = {
       title: "Cache headers",
       variant: "client",
       focus: ["browser", "cdn", "manifest"],
-      play: "load",
+      play: "again",
       body: [
         "A file whose name contains a hash of its content never changes, so the [[cdn|CDN]] serves it with a long max-age and the immutable directive, and the browser reuses it on later visits without a request. The [[manifest|manifest]] and any file with a fixed name, such as the page itself, are served with no-cache, so the browser asks every time and gets a short not-modified response when nothing changed.",
         "A manifest with a long max-age keeps sending browsers to the previous release until it expires, including after a rollback. A file at a fixed name marked immutable stays in every browser that has it, whatever is deployed in the meantime.",

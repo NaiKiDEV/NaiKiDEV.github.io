@@ -1,28 +1,20 @@
 .rs {
-  --cell: 1.75rem;
-  --cell-h: 1.3rem;
-  --cell-gap: 3px;
-  --total-w: 3.2rem;
+  position: relative;
   container-type: inline-size;
-  gap: 0.85rem;
-}
-
-.rs-bar {
-  display: flex;
-  gap: 0.4rem;
-  align-items: flex-start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
 }
 
 .rs-actions {
   display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
   gap: 0.4rem;
+  padding-right: 2.2rem;
 }
 
 .rs .fig-button {
   padding: 0.3rem 0.65rem;
   font-size: 0.8125rem;
+  white-space: nowrap;
 }
 
 .rs .fig-button:focus-visible,
@@ -32,10 +24,12 @@
 }
 
 .rs-replay {
+  position: absolute;
+  top: var(--rs-pad, 1rem);
+  right: var(--rs-pad, 1rem);
   display: inline-grid;
   place-items: center;
   width: 1.75rem;
-  flex: none;
   height: 1.75rem;
   padding: 0;
   border: 1px solid var(--line-strong);
@@ -51,236 +45,287 @@
   color: var(--accent);
 }
 
-.rs-board {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.rs-stores {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.2rem 1.5rem;
-  min-height: 1.3rem;
-  margin-bottom: 0.4rem;
-  color: var(--text-soft);
-}
-
-.rs-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.3rem 0.9rem;
-  align-items: center;
-  margin-inline: -0.4rem;
-  padding: 0.3rem 0.4rem;
-  border-radius: 2px;
-  transition: background-color 160ms ease;
-}
-
-.rs-axis {
-  padding-block: 0;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.625rem;
-}
-
-.rs-head {
-  display: grid;
-  grid-template-columns: 3.6rem minmax(0, 1fr);
-  gap: 0 0.6rem;
-  align-items: baseline;
+.rs-stage {
+  position: relative;
   min-width: 0;
+  height: 251px;
 }
 
-.rs-name {
+.rs.is-compact .rs-stage {
+  height: 161px;
+}
+
+.rs-said {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rs-board {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.rs-board text {
+  fill: var(--text);
+  white-space: pre;
+}
+
+.rs-board .rs-label {
+  fill: var(--muted);
+  font-family: var(--sans);
+}
+
+.rs-board .rs-name {
+  font-family: var(--sans);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.rs-value {
-  grid-column: 2;
-  overflow: hidden;
-  color: var(--text);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.rs-board .rs-reads {
+  fill: var(--muted);
 }
 
-.rs-reads {
-  overflow: hidden;
-  color: var(--muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: color 160ms ease;
+.rs-tracks path,
+.rs-wire {
+  fill: none;
+  stroke: var(--line-strong);
 }
 
-.rs-cells {
-  display: flex;
-  gap: var(--cell-gap);
-  align-items: center;
+.rs-tracks .rs-join {
+  stroke: var(--error);
+  stroke-dasharray: 3 3;
 }
 
-.rs-cells .rs-cell {
-  flex: 0 0 var(--cell);
+.rs-wire {
+  stroke: var(--text);
+  stroke-width: 1.75;
 }
 
-.rs-axis .rs-cell {
-  height: auto;
-  text-align: center;
+.rs-wire.is-foreign {
+  stroke: var(--error);
 }
 
-.rs-total {
-  flex: none;
-  width: var(--total-w);
-  color: var(--accent);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+.rs-pulse {
+  fill: var(--accent);
+  stroke: var(--bg);
+  stroke-width: 1.5;
 }
 
-.rs-axis .rs-total {
-  color: var(--muted);
-  font-size: 0.625rem;
+.rs-port {
+  fill: var(--bg);
+  stroke: var(--muted);
 }
 
-.rs-cell {
-  display: grid;
-  place-items: center;
-  height: var(--cell-h);
-  border-radius: 2px;
-  font-family: var(--mono);
-  font-size: 0.625rem;
-  line-height: 1;
-  transition: outline-color 160ms ease, opacity 160ms ease;
-  outline: 1px solid transparent;
-  outline-offset: 1px;
+.rs-store-box {
+  fill: var(--surface);
+  stroke: var(--muted);
 }
 
-.rs-line:not(.rs-axis) .rs-cell {
-  animation: rs-in 260ms ease-out both;
+.rs-board .rs-held {
+  fill: var(--text-soft);
 }
 
-.rs-cell.is-idle {
-  background: radial-gradient(circle, var(--line-strong) 1.5px, transparent 2px);
+.rs-board .rs-ref {
+  fill: var(--text);
+  font-weight: 500;
 }
 
-.rs-cell.is-wake {
-  box-shadow: inset 0 0 0 1px var(--muted);
+.rs-board .is-changed {
+  fill: var(--text);
+  font-weight: 500;
 }
 
-.rs-cell.is-render {
-  background: var(--accent);
-  box-shadow: 0 0 8px rgb(255 178 62 / 0.3);
-  color: #17191b;
-  font-weight: 600;
+.rs-board .rs-key,
+.rs-board .rs-rest {
+  fill: var(--muted);
 }
 
-.rs[data-focus="count"] .rs-line[data-row="count"],
-.rs[data-focus="shallow"] .rs-line[data-row="pair"],
-.rs[data-focus="copy"] .rs-line[data-row="whole"] {
-  background: rgb(255 178 62 / 0.07);
+.rs-board .is-unused {
+  opacity: 0.55;
 }
 
-.rs[data-focus="count"] .rs-line[data-row="count"] .rs-name,
-.rs[data-focus="shallow"] .rs-line[data-row="pair"] .rs-name,
-.rs[data-focus="copy"] .rs-line[data-row="whole"] .rs-name,
+.rs-slot {
+  fill: none;
+  stroke: var(--line-strong);
+}
+
+.rs-slot.is-empty {
+  stroke-dasharray: 2 3;
+}
+
+.rs-sign {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.rs-check.is-render .rs-sign {
+  stroke: var(--accent);
+}
+
+.rs-check:is(.is-wasted, .is-foreign, .is-stale) .rs-sign {
+  stroke: var(--error);
+}
+
+.rs-check:is(.is-wasted, .is-foreign, .is-stale) .is-now {
+  stroke: var(--error);
+}
+
+.rs-board .is-stale .rs-rest {
+  fill: var(--error);
+}
+
+.rs-check {
+  transition: opacity 160ms ease;
+}
+
+.rs-check.is-old {
+  opacity: 0.5;
+}
+
+.rs-board :is([data-t], [data-until]) {
+  transition: opacity 120ms ease;
+}
+
+.rs-board [data-wait] {
+  opacity: 0;
+  transition: none;
+}
+
+.rs-history {
+  transition: transform 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.rs-dot {
+  fill: var(--line-strong);
+}
+
+.rs-mark rect:not(.rs-over) {
+  fill: none;
+  stroke: var(--muted);
+}
+
+.rs-mark.is-render rect:not(.rs-over) {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+
+.rs-mark.is-foreign rect {
+  stroke: var(--error);
+}
+
+.rs-mark.is-stale rect {
+  stroke: var(--error);
+  stroke-dasharray: 3 2;
+}
+
+.rs-mark.is-wasted rect:not(.rs-over) {
+  fill: var(--error);
+  stroke: var(--error);
+}
+
+.rs-hatch-line {
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+.rs-board .rs-mark text {
+  fill: var(--bg);
+  font-weight: 500;
+}
+
+.rs-board .rs-number.is-same {
+  fill: var(--muted);
+}
+
+.rs-board .rs-total {
+  fill: var(--accent);
+  font-size: 12px;
+}
+
+.rs-reach {
+  fill: transparent;
+  transition: fill 160ms ease;
+}
+
+.rs[data-focus="count"] [data-row="count"] .rs-reach,
+.rs[data-focus="shallow"] [data-row="pair"] .rs-reach,
+.rs[data-focus="copy"] [data-row="whole"] .rs-reach {
+  fill: rgb(255 178 62 / 0.07);
+}
+
+.rs[data-focus="copy"] .rs-store .rs-ref,
+.rs[data-focus="copy"] .rs-number {
+  fill: var(--accent);
+}
+
+.rs[data-focus="notify"] .rs-tracks path,
+.rs[data-focus="notify"] .rs-wire,
+.rs[data-focus="select"] .rs-slot.is-now,
+.rs[data-focus="render"] .rs-line .rs-sign,
+.rs[data-focus="skip"] .rs-patch .rs-sign,
+.rs[data-focus="increment"] .rs-patch .rs-sign {
+  stroke: var(--accent);
+}
+
+.rs[data-focus="render"] .rs-line .rs-sign {
+  stroke-width: 2.25;
+}
+
 .rs[data-focus="select"] .rs-reads {
+  fill: var(--accent);
+}
+
+.rs[data-focus="skip"] .rs-patch text,
+.rs[data-focus="increment"] .rs-patch text {
+  fill: var(--accent);
+}
+
+.rs[data-focus="increment"] .fig-button[data-action="+1"],
+.rs[data-focus="skip"] .fig-button[data-action="same"] {
+  border-color: var(--accent);
   color: var(--accent);
 }
 
-.rs[data-focus="skip"] .rs-cell[data-action="same"],
-.rs[data-focus="increment"] .rs-cell[data-action="+1"],
-.rs[data-focus="notify"] .rs-cell.has-wake,
-.rs[data-focus="render"] .rs-cell.is-render {
-  outline-color: var(--accent);
-}
-
-.rs[data-focus="skip"] .fig-button[data-action="same"],
-.rs[data-focus="increment"] .fig-button[data-action="+1"] {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-}
-
-.rs.is-compact {
-  --cell: 1.45rem;
-  --cell-h: 1.05rem;
-  --total-w: 2.6rem;
-  gap: 0.5rem;
-  padding: 0.7rem 0.85rem;
-}
-
-.rs.is-compact .fig-button {
-  padding: 0.2rem 0.5rem;
-  font-size: 0.75rem;
-}
-
-.rs.is-compact .rs-replay {
-  width: 1.5rem;
-  height: 1.5rem;
-}
-
-.rs.is-compact .rs-stores {
-  display: none;
-}
-
-.rs.is-compact .rs-line {
-  padding-block: 0.15rem;
-}
-
-.rs.is-compact .rs-head {
-  grid-template-columns: 3.2rem minmax(0, 1fr);
-}
-
-.rs.is-compact .rs-value {
-  display: none;
-}
-
-.rs.is-compact .rs-cells .rs-cell:nth-child(-n + 2) {
-  display: none;
-}
-
-@container (max-width: 34rem) {
-  .rs-line {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .rs-line.rs-axis .rs-head {
-    display: none;
-  }
-
-  .rs-cells .rs-cell {
-    flex: 1 1 0;
-    min-width: 0;
+@container (max-width: 32.49rem) {
+  .rs-actions {
+    gap: 0.3rem;
+    padding-right: 2rem;
   }
 
   .rs .fig-button {
-    padding: 0.3rem 0.5rem;
+    padding-inline: 0.45rem;
   }
 
-  .rs-cells .rs-cell:nth-child(-n + 2) {
-    display: none;
+  .rs-stage {
+    height: 299px;
   }
 
-  .rs.is-compact .rs-line {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.15rem;
+  .rs.is-compact .rs-stage {
+    height: 227px;
   }
 
-}
-
-@keyframes rs-in {
-  from {
-    opacity: 0;
+  .rs-stage:not([data-ready]) {
+    visibility: hidden;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rs-line:not(.rs-axis) .rs-cell {
-    animation: none;
-  }
-
-  .rs-line,
-  .rs-cell,
-  .rs-reads,
-  .rs-replay {
+  .rs-history,
+  .rs-check,
+  .rs-board :is([data-t], [data-until]) {
     transition: none;
   }
 }

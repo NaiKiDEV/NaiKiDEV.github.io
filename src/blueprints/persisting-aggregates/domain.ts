@@ -1,14 +1,17 @@
 export const ORDER = 1041;
 export const PERFORMANCE = 12;
-export const MAX_TICKETS = 6;
+const MAX_TICKETS = 6;
 const ROWS = "ABCDEFGHIJKLMNOPQRST";
 const PER_ROW = 24;
 
 export class SeatId {
-  private constructor(
-    readonly row: string,
-    readonly number: number,
-  ) {}
+  readonly row: string;
+  readonly number: number;
+
+  private constructor(row: string, number: number) {
+    this.row = row;
+    this.number = number;
+  }
 
   static parse(text: string): SeatId {
     const m = /^([A-Z])(\d{1,2})$/.exec(text);
@@ -27,10 +30,13 @@ export class SeatId {
 }
 
 export class Money {
-  private constructor(
-    readonly cents: number,
-    readonly currency: string,
-  ) {}
+  readonly cents: number;
+  readonly currency: string;
+
+  private constructor(cents: number, currency: string) {
+    this.cents = cents;
+    this.currency = currency;
+  }
 
   static of(amount: string, currency = "EUR"): Money {
     if (!/^\d+\.\d{2}$/.test(amount)) throw new BrokenOrder(`${amount} is not an amount`);
@@ -61,10 +67,13 @@ export class Money {
 }
 
 export class Fee {
-  constructor(
-    readonly name: string,
-    readonly price: Money,
-  ) {}
+  readonly name: string;
+  readonly price: Money;
+
+  constructor(name: string, price: Money) {
+    this.name = name;
+    this.price = price;
+  }
 
   equals(other: Fee): boolean {
     return this.name === other.name && this.price.equals(other.price);
@@ -72,11 +81,15 @@ export class Fee {
 }
 
 export class Ticket {
-  constructor(
-    readonly number: number,
-    readonly seat: SeatId,
-    private priceValue: Money,
-  ) {}
+  readonly number: number;
+  readonly seat: SeatId;
+  private priceValue: Money;
+
+  constructor(number: number, seat: SeatId, price: Money) {
+    this.number = number;
+    this.seat = seat;
+    this.priceValue = price;
+  }
 
   get price(): Money {
     return this.priceValue;
@@ -88,10 +101,10 @@ export class Ticket {
 }
 
 export const PRICE = Money.of("45.00");
-export const CONCESSION = Money.of("36.00");
-export const BOOKING_FEE = new Fee("booking fee", Money.of("2.50"));
+const CONCESSION = Money.of("36.00");
+const BOOKING_FEE = new Fee("booking fee", Money.of("2.50"));
 
-export type Status = "awaiting payment" | "paid";
+type Status = "awaiting payment" | "paid";
 
 export interface OrderState {
   readonly id: number;
@@ -102,44 +115,46 @@ export interface OrderState {
   readonly fees: readonly Fee[];
 }
 
+export const addUp = (s: OrderState): Money => [...s.tickets, ...s.fees].reduce((sum, x) => sum.plus(x.price), Money.zero(s.total.currency));
+
 export class BrokenOrder extends Error {}
 
 export class PaymentMismatch extends Error {
-  constructor(
-    readonly paid: Money,
-    readonly total: Money,
-  ) {
+  readonly total: Money;
+
+  constructor(paid: Money, total: Money) {
     super(`paid ${paid}, total is ${total}`);
+    this.total = total;
   }
 }
 
 export class Order {
-  private constructor(
-    readonly id: number,
-    readonly performance: number,
-    private status: Status,
-    private tickets: Ticket[],
-    private fees: Fee[],
-    private total: Money,
-  ) {}
+  readonly id: number;
+  readonly performance: number;
+  private status: Status;
+  private tickets: Ticket[];
+  private fees: Fee[];
+  private total: Money;
+
+  private constructor(state: Pick<OrderState, "id" | "performance" | "status" | "total">, tickets: Ticket[], fees: Fee[]) {
+    this.id = state.id;
+    this.performance = state.performance;
+    this.status = state.status;
+    this.total = state.total;
+    this.tickets = tickets;
+    this.fees = fees;
+  }
 
   static place(id: number, performance: number, seats: readonly SeatId[], price: Money): Order {
     const tickets = seats.map((seat, i) => new Ticket(i + 1, seat, price));
-    const order = new Order(id, performance, "awaiting payment", tickets, tickets.map(() => BOOKING_FEE), Money.zero(price.currency));
+    const order = new Order({ id, performance, status: "awaiting payment", total: Money.zero(price.currency) }, tickets, tickets.map(() => BOOKING_FEE));
     order.total = order.sum();
     order.check();
     return order;
   }
 
   static restore(state: OrderState): Order {
-    const order = new Order(
-      state.id,
-      state.performance,
-      state.status,
-      state.tickets.map((t) => new Ticket(t.number, t.seat, t.price)),
-      [...state.fees],
-      state.total,
-    );
+    const order = new Order(state, state.tickets.map((t) => new Ticket(t.number, t.seat, t.price)), [...state.fees]);
     order.check();
     return order;
   }
@@ -191,10 +206,7 @@ export class Order {
   }
 
   private sum(): Money {
-    let sum = Money.zero(this.total.currency);
-    for (const t of this.tickets) sum = sum.plus(t.price);
-    for (const f of this.fees) sum = sum.plus(f.price);
-    return sum;
+    return addUp(this.state);
   }
 
   private check(): void {

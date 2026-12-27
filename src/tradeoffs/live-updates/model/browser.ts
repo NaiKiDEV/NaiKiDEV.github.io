@@ -11,7 +11,7 @@ import {
   WS_CLIENT_FRAME_BYTES,
   WS_CLOSE_BYTES,
 } from "./constants.ts";
-import type { Log, WireHandle } from "./log.ts";
+import type { Label, Log, WireHandle } from "./log.ts";
 import type { Conn, Net } from "./net.ts";
 import type { Plan } from "./plan.ts";
 import type { Headers, Incoming, Outgoing, Server } from "./server.ts";
@@ -53,6 +53,15 @@ function response(status: number, headers: Headers, body: string): Response {
 
 const nothing = () => {};
 
+function eventLabel(text: string): Label {
+  const id = /^id: (\d+)$/m.exec(text);
+  if (id) return { note: "change", change: Number(id[1]) };
+  return { note: text.startsWith("event: ping") ? "ping" : "retry" };
+}
+
+const frameLabel = (text: string): Label =>
+  text === "pong" ? { note: "pong" } : { note: "change", change: (JSON.parse(text) as { id: number }).id };
+
 export function createWeb({ clock, net, server, log, plan }: BrowserOptions): Web {
   const connect = (use: (conn: Conn) => void) => {
     const pooled = net.take();
@@ -88,10 +97,12 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
           return;
         }
         conn = c;
+        wire.use(c.id);
         c.onCut = () => fail("cut", new TypeError("Failed to fetch"));
         const out: Outgoing = {
           respond(status, resHeaders, body) {
-            net.send(c, "down", responseBytes(status, resHeaders, body), () => {
+            const note = status === 200 ? "changes" : status < 400 ? "empty" : "refused";
+            net.send(c, "down", responseBytes(status, resHeaders, body), { note, wire, status }, () => {
               if (done) return;
               done = true;
               wire.end(status === 200 ? "data" : status < 400 ? "empty" : "refused");
@@ -102,7 +113,7 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
           open: nothing,
           write: nothing,
         };
-        net.send(c, "up", requestBytes(target, headers), () => server.handle(c, incoming(target, headers), out));
+        net.send(c, "up", requestBytes(target, headers), { note: "ask", wire }, () => server.handle(c, incoming(target, headers), out));
       });
     });
   }
@@ -152,21 +163,22 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
           return;
         }
         this.conn = c;
+        wire.use(c.id);
         c.onCut = () => this.dropped(c, wire);
         const out: Outgoing = {
-          respond: (status) => net.send(c, "down", EMPTY_RESPONSE_BYTES, () => this.failed(c, status)),
+          respond: (status) => net.send(c, "down", EMPTY_RESPONSE_BYTES, { note: status < 400 ? "empty" : "refused", wire, status }, () => this.failed(c, status)),
           open: (resHeaders) =>
-            net.send(c, "down", RESPONSE_HEADER_BYTES + headerBytes(resHeaders), () => {
+            net.send(c, "down", RESPONSE_HEADER_BYTES + headerBytes(resHeaders), { note: "open", wire, status: 200 }, () => {
               if (this.conn !== c) return;
               this.readyState = 1;
               this.onopen?.({ type: "open" });
             }),
           write: (text) =>
-            net.send(c, "down", text.length + CHUNK_BYTES, () => {
+            net.send(c, "down", text.length + CHUNK_BYTES, { ...eventLabel(text), wire }, () => {
               if (this.conn === c) this.parse(text);
             }, true),
         };
-        net.send(c, "up", requestBytes(this.url, headers), () => server.handle(c, incoming(this.url, headers), out));
+        net.send(c, "up", requestBytes(this.url, headers), { note: "ask", wire }, () => server.handle(c, incoming(this.url, headers), out));
       });
     }
 
@@ -231,18 +243,19 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
           return;
         }
         this.conn = c;
+        this.wire.use(c.id);
         c.onCut = () => this.ended(c);
-        net.send(c, "up", UPGRADE_REQUEST_BYTES + url.length, () => {
+        net.send(c, "up", UPGRADE_REQUEST_BYTES + url.length, { note: "ask", wire: this.wire }, () => {
           if (net.path === "buffer") {
-            net.send(c, "down", EMPTY_RESPONSE_BYTES, () => this.refused(c));
+            net.send(c, "down", EMPTY_RESPONSE_BYTES, { note: "refused", wire: this.wire }, () => this.refused(c));
             return;
           }
           this.receive = server.socket(c, (text) =>
-            net.send(c, "down", text.length + (text.length < 126 ? 2 : 4), () => {
+            net.send(c, "down", text.length + (text.length < 126 ? 2 : 4), { ...frameLabel(text), wire: this.wire }, () => {
               if (this.conn === c && this.readyState === 1) this.onmessage?.({ type: "message", data: text });
             }),
           );
-          net.send(c, "down", UPGRADE_RESPONSE_BYTES, () => {
+          net.send(c, "down", UPGRADE_RESPONSE_BYTES, { note: "open", wire: this.wire, status: 101 }, () => {
             if (this.conn !== c || this.readyState !== 0) return;
             this.readyState = 1;
             this.onopen?.({ type: "open" });
@@ -254,7 +267,7 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
     send(data: string): void {
       const c = this.conn;
       if (!c || this.readyState !== 1) return;
-      net.send(c, "up", data.length + WS_CLIENT_FRAME_BYTES, () => this.receive?.(data));
+      net.send(c, "up", data.length + WS_CLIENT_FRAME_BYTES, { note: data === "ping" ? "ping" : "after", wire: this.wire }, () => this.receive?.(data));
     }
 
     close(): void {
@@ -264,7 +277,7 @@ export function createWeb({ clock, net, server, log, plan }: BrowserOptions): We
       this.conn = null;
       this.wire.end("lost");
       if (c) {
-        net.send(c, "up", WS_CLOSE_BYTES, nothing);
+        net.send(c, "up", WS_CLOSE_BYTES, { note: "close", wire: this.wire }, nothing);
         net.close(c);
       }
       clock.setTimeout(() => this.onclose?.({ type: "close", code: 1000 }), RTT_MS);

@@ -1,9 +1,25 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { setFocus, useFigureState } from "../kit/flags";
-import { Timeline, Transport, useTape, valueAt, type LaneSpec } from "../kit/tape/index.ts";
-import { ACTIONS, BUGS, CAPACITY, FIGURE, HISTORY, SCRIPTED, TRACE, causality, type Action, type Node, type Snapshot } from "./scenario.ts";
-import { chainView, defaultPin, lastValue, place, type ChainView } from "./layout.ts";
-import { Graph, PAD } from "./Graph.tsx";
+import {
+  Legend,
+  PlayButton,
+  Plot,
+  RULER,
+  TimeText,
+  Transport,
+  describeRuns,
+  useHead,
+  useTape,
+  type Head,
+  type LegendItem,
+  type PlotView,
+  type Recording,
+} from "../kit/tape/index.ts";
+import { ACTIONS, BUGS, FIGURE, HISTORY, CAPACITY, SCRIPTED, TRACE, causality, type Action, type Node, type Snapshot } from "./scenario.ts";
+import { chainView, defaultPin, lastValue, litOrder, type ChainView } from "./chain.ts";
+import { Buffer } from "./Buffer.tsx";
+import { Graph, type GraphProps } from "./Graph.tsx";
+import { draw } from "./layout.ts";
 import type { Bug } from "./broken.ts";
 import "../figures.css";
 import "./causality.css";
@@ -11,12 +27,6 @@ import "./causality.css";
 interface Props {
   readonly compact?: boolean;
   readonly flags?: boolean;
-}
-
-interface Box {
-  readonly width: number;
-  readonly offset: number;
-  readonly span: number;
 }
 
 interface Pin {
@@ -27,60 +37,49 @@ interface Pin {
 const EMPTY: Snapshot = { kept: [], size: 0 };
 const NO_HISTORY: readonly Node[] = [];
 const MAX_SPAN = 15000;
-const HEIGHT = 176;
-const COMPACT_HEIGHT = 116;
-const GAP = 11;
-const MAX_ROW = 26;
-const MIN_ROW = 9;
-const COMPACT_GAP = 9;
+const BANDS = 4;
+const HEIGHT = 270;
+const COMPACT_HEIGHT = 177;
+const TOP = 1;
 
-const LANES: LaneSpec[] = [
-  { id: "command", label: "command" },
-  { id: "event", label: "event" },
+const LEGEND: readonly LegendItem[] = [
+  { label: "command", mark: <rect className="cz-key-command" x="1" y="2" width="16" height="8" rx="1" /> },
+  { label: "event", mark: <circle className="cz-key-event" cx="9" cy="6" r="3.8" /> },
+  { label: "from the stack", mark: <path className="cz-key-ambient" d="M1 6h16" /> },
+  { label: "passed on", mark: <path className="cz-key-explicit" d="M1 6h16" /> },
 ];
 
-function useTrack(compact: boolean) {
-  const host = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState<Box>({ width: 0, offset: 0, span: 0 });
-
-  useLayoutEffect(() => {
-    const node = host.current;
-    const track = node?.closest("figure")?.querySelector(".tape-overlay-track");
-    if (!node || !track) return;
-    const measure = () => {
-      const outer = node.getBoundingClientRect();
-      const inner = track.getBoundingClientRect();
-      setBox({ width: outer.width, offset: inner.left - outer.left, span: inner.width });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    observer.observe(track);
-    return () => observer.disconnect();
-  }, [compact]);
-
-  return { host, box };
+function snapshotsOf(recording: Recording): readonly Snapshot[] {
+  return recording.changes.filter((change) => change.key === TRACE).map((change) => change.value as Snapshot);
 }
 
-function chainStyle(scope: string, kept: readonly Node[], view: ChainView, active: number | null): string {
-  if (view.members.size === 0) return "";
-  const ids = (pick: (node: Node) => boolean) =>
-    kept
-      .filter(pick)
-      .map((node) => `[data-id="${node.span}"]`)
-      .join(",");
-  const members = ids((node) => view.members.has(node.entry.seq));
-  const self = ids((node) => node.entry.seq === active);
-  const root = `[data-cz="${scope}"] .tape`;
-  return [
-    `${root} .tape-span{opacity:0.22}`,
-    members && `${root} .tape-span:is(${members}){opacity:1}`,
-    members && `${root} .tape-span:is(${members}) :is(.tape-run,.tape-cap,.tape-trigger){background:var(--cz-chain)}`,
-    members && `${root} .tape-span:is(${members}) .tape-run-label{color:var(--bg)}`,
-    self && `${root} .tape-span:is(${self}) .tape-run{box-shadow:0 0 0 1px var(--text)}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
+function useCount(head: Head, history: readonly Node[]): number {
+  return useHead(head, (t) => {
+    let low = 0;
+    let high = history.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (history[middle].entry.at <= t) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  });
+}
+
+interface CanvasProps extends Omit<GraphProps, "drawing" | "scale"> {
+  readonly plot: PlotView;
+  readonly history: readonly Node[];
+  readonly recording: Recording;
+}
+
+function Canvas({ plot, history, recording, ...rest }: CanvasProps) {
+  const { left, width, duration } = plot.scale;
+  const { height } = plot;
+  const { scale, drawing } = useMemo(() => {
+    const fixed = { left, width, duration };
+    return { scale: fixed, drawing: draw(history, recording, fixed, { top: TOP, height: height - RULER - TOP - 6, bands: BANDS }) };
+  }, [history, recording, height, left, width, duration]);
+  return <Graph {...rest} drawing={drawing} scale={scale} />;
 }
 
 function Detail({ node, kept, view }: { node: Node | undefined; kept: readonly Node[]; view: ChainView }) {
@@ -96,24 +95,6 @@ function Detail({ node, kept, view }: { node: Node | undefined; kept: readonly N
       <span className={wrong ? "is-wrong" : undefined}>{entry.causedBy === null ? "root" : `from ${entry.causedBy}`}</span>
       {wrong && <span>should be {truth ?? "root"}</span>}
       {!wrong && lost && <span className="cz-muted">parent dropped</span>}
-    </span>
-  );
-}
-
-function Counts({ snapshot, wrong }: { snapshot: Snapshot; wrong: number }) {
-  return (
-    <span className="cz-counts" onPointerEnter={() => setFocus(FIGURE, "buffer")} onPointerLeave={() => setFocus(FIGURE, null)}>
-      <span>
-        kept <b>{snapshot.kept.length}</b>/{CAPACITY}
-      </span>
-      <span className={snapshot.size > CAPACITY ? "is-wrong" : undefined}>
-        index <b>{snapshot.size}</b>
-      </span>
-      {wrong > 0 && (
-        <span className="is-wrong">
-          wrong <b>{wrong}</b>
-        </span>
-      )}
     </span>
   );
 }
@@ -135,84 +116,99 @@ export default function CausalityFigure({ compact = false, flags = false }: Prop
   const bug = flags ? (BUGS.find((name) => figure.flags[name]) ?? null) : null;
   const scenario = useMemo(() => causality(bug), [bug]);
   const tape = useTape({ scenario, initial: SCRIPTED, maxSpan: MAX_SPAN });
-  const scope = useId();
-  const { host, box } = useTrack(compact);
+  const { head, recording } = tape;
   const [pin, setPin] = useState<Pin>({ bug, seq: undefined });
   const [hover, setHover] = useState<number | null>(null);
 
-  const snapshot = valueAt<Snapshot>(tape.frame, TRACE) ?? EMPTY;
-  const history = useMemo(() => lastValue<readonly Node[]>(tape.recording, HISTORY) ?? NO_HISTORY, [tape.recording]);
-  const layout = useMemo(
-    () => place(history, Math.max(1, box.span), tape.duration, compact ? COMPACT_GAP : GAP),
-    [history, box.span, tape.duration, compact],
-  );
-
-  const base = compact ? COMPACT_HEIGHT : HEIGHT;
-  const rowH = Math.max(MIN_ROW, Math.min(MAX_ROW, (base - PAD * 2) / layout.rows));
-  const height = Math.max(base, Math.ceil(layout.rows * rowH + PAD * 2));
+  const history = useMemo(() => lastValue<readonly Node[]>(recording, HISTORY) ?? NO_HISTORY, [recording]);
+  const snapshots = useMemo(() => snapshotsOf(recording), [recording]);
+  const count = useCount(head, history);
+  const snapshot = snapshots[count - 1] ?? EMPTY;
+  const kept = useMemo(() => new Set(snapshot.kept.map((node) => node.entry.seq)), [snapshot]);
 
   const chosen = pin.bug === bug ? pin.seq : undefined;
   const pinned = chosen === undefined ? defaultPin(bug, history, CAPACITY) : chosen;
-  const keptSeqs = new Set(snapshot.kept.map((node) => node.entry.seq));
   const candidate = hover ?? pinned;
-  const active = candidate !== null && keptSeqs.has(candidate) ? candidate : null;
-  const view = chainView(bug, snapshot.kept, active);
+  const active = candidate !== null && kept.has(candidate) ? candidate : null;
+  const view = useMemo(() => chainView(bug, snapshot.kept, active), [bug, snapshot, active]);
+  const order = useMemo(() => litOrder(view, snapshot.kept, active), [view, snapshot, active]);
   const activeNode = snapshot.kept.find((node) => node.entry.seq === active);
   const wrong = snapshot.kept.filter((node) => node.entry.causedBy !== node.truth).length;
 
+  const describe = useCallback((t: number) => describeRuns(recording, t), [recording]);
   const onPin = (seq: number | null) => setPin({ bug, seq });
+  const onTap = () => {
+    if (pinned === null || !kept.has(pinned)) return false;
+    onPin(null);
+    return true;
+  };
   const onInput = (action: Action) => {
-    if (tape.t > MAX_SPAN) setPin({ bug, seq: null });
+    if (head.read() > MAX_SPAN) setPin({ bug, seq: null });
     tape.input(action);
   };
 
+  const info = (
+    <div className="cz-info">
+      <Detail node={activeNode} kept={snapshot.kept} view={view} />
+    </div>
+  );
+
   return (
-    <figure className={`fig cz${compact ? " is-compact" : ""}`} data-cz={scope} data-bug={bug ?? undefined} data-focus={figure.focus ?? undefined}>
-      <style>{chainStyle(scope, snapshot.kept, view, active)}</style>
-      {!compact && <Actions onInput={onInput} />}
-      <div className="cz-stage" ref={host} style={{ height }}>
-        {box.span > 0 && (
-          <Graph
-            layout={layout}
-            kept={snapshot.kept}
-            t={tape.t}
-            offset={box.offset}
-            span={box.span}
-            width={box.width}
-            height={height}
-            rowH={rowH}
-            duration={tape.duration}
+    <figure
+      ref={tape.root}
+      className={`fig has-tape cz${compact ? " is-compact" : ""}`}
+      data-bug={bug ?? undefined}
+      data-focus={figure.focus ?? undefined}
+    >
+      {!compact && (
+        <div className="cz-head">
+          <Actions onInput={onInput} />
+          {info}
+        </div>
+      )}
+      <Plot
+        tape={tape}
+        wide={{ height: compact ? COMPACT_HEIGHT : HEIGHT, left: 0 }}
+        narrow={{ height: compact ? COMPACT_HEIGHT : HEIGHT, left: 0 }}
+        name="Messages"
+        label="Time"
+        describe={describe}
+        focus={figure.focus}
+        interactive
+        onTap={onTap}
+      >
+        {(plot) => (
+          <Canvas
+            plot={plot}
+            history={history}
+            recording={recording}
+            head={head}
+            count={count}
+            kept={kept}
             view={view}
+            order={order}
             active={active}
             pinned={pinned}
-            focus={figure.focus}
             onHover={setHover}
             onPin={onPin}
             onPart={(part) => setFocus(FIGURE, part)}
           />
         )}
-      </div>
-      <div className="cz-info">
-        <Detail node={activeNode} kept={snapshot.kept} view={view} />
-        <Counts snapshot={snapshot} wrong={wrong} />
-      </div>
-      <Timeline
-        frame={tape.frame}
-        duration={tape.duration}
-        end={tape.end}
-        lanes={LANES}
-        layout={tape.layout}
-        label="Time"
-        focus={figure.focus}
-        compact={compact}
-        onFocus={(part) => setFocus(FIGURE, part)}
-        onSeek={tape.seek}
-        onScrub={tape.pause}
-        playing={tape.playing}
-      />
-      <Transport t={tape.t} end={tape.end} playing={tape.playing} onToggle={tape.toggle}>
-        {compact && <Actions onInput={onInput} />}
-      </Transport>
+      </Plot>
+      {compact && info}
+      <Buffer snapshot={snapshot} view={view} />
+      {compact ? (
+        <div className="cz-transport">
+          <PlayButton tape={tape} />
+          <TimeText head={head} />
+          {wrong > 0 && <span className="cz-wrong">{wrong} wrong</span>}
+          <Actions onInput={onInput} />
+        </div>
+      ) : (
+        <Transport tape={tape}>
+          <Legend items={LEGEND} />
+        </Transport>
+      )}
     </figure>
   );
 }

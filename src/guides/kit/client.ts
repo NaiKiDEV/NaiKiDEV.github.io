@@ -62,28 +62,54 @@ function ids(el: Element): string[] {
   return (el.getAttribute("data-term") ?? "").split(/\s+/).filter(Boolean);
 }
 
-function light(source: Element | null): void {
-  const want = source ? ids(source) : [];
-  for (const term of document.querySelectorAll(".is-on[data-term]")) if (term !== source) term.classList.remove("is-on");
-  source?.classList.add("is-on");
-  for (const part of document.querySelectorAll<HTMLElement>("[data-part]")) {
-    const has = (part.dataset.part ?? "").split(/\s+/).some((id) => want.includes(id));
-    part.classList.toggle("is-lit", has);
+export const LIGHT_EVENT = "gd:light";
+
+interface Aim {
+  readonly el: Element;
+  readonly want: readonly string[];
+  readonly rows: readonly Element[];
+}
+
+function partIds(el: Element): string[] {
+  return ((el as HTMLElement).dataset.part ?? "").split(/\s+/).filter(Boolean);
+}
+
+function aimAt(target: Element | null): Aim | null {
+  const term = target?.closest("[data-term]");
+  if (term) return { el: term, want: ids(term), rows: [term] };
+  const figure = target?.closest<HTMLElement>("[data-mirror]");
+  if (!figure) return null;
+  for (let part = target?.closest("[data-part]"); part && figure.contains(part); part = part.parentElement?.closest("[data-part]")) {
+    const own = partIds(part);
+    const rows = [...figure.querySelectorAll("[data-term]")].filter((row) => ids(row).some((id) => own.includes(id)));
+    if (rows.length) return { el: part, want: rows.flatMap(ids).filter((id) => own.includes(id)), rows };
+    const twins = figure.dataset.mirror === "parts" ? own.filter((id) => figure.querySelectorAll(`[data-part~="${id}"]`).length > 1) : [];
+    if (twins.length) return { el: part, want: twins, rows };
   }
+  return null;
+}
+
+function light(aim: Aim | null): void {
+  for (const term of document.querySelectorAll(".is-on[data-term]")) if (!aim?.rows.includes(term)) term.classList.remove("is-on");
+  for (const row of aim?.rows ?? []) row.classList.add("is-on");
+  for (const part of document.querySelectorAll<HTMLElement | SVGElement>("[data-part]")) {
+    part.classList.toggle("is-lit", Boolean(aim) && partIds(part).some((id) => aim?.want.includes(id)));
+  }
+  document.dispatchEvent(new CustomEvent<readonly string[]>(LIGHT_EVENT, { detail: aim?.want ?? [] }));
 }
 
 function bindTerms(): void {
-  let current: Element | null = null;
+  let current: Aim | null = null;
   const enter = (event: Event) => {
-    const term = (event.target as Element | null)?.closest?.("[data-term]") ?? null;
-    if (!term || term === current) return;
-    current = term;
-    light(term);
+    const next = aimAt(event.target as Element | null);
+    if (!next || next.el === current?.el) return;
+    current = next;
+    light(next);
   };
   const leave = (event: Event) => {
     if (!current) return;
     const to = (event as PointerEvent | FocusEvent).relatedTarget as Node | null;
-    if (to && current.contains(to)) return;
+    if (to && current.el.contains(to)) return;
     current = null;
     light(null);
   };

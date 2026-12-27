@@ -38,9 +38,7 @@
   border-radius: var(--ds-card-radius);
   background: var(--ds-screen-background);
   color: var(--ds-screen-text);
-  transition:
-    background-color var(--ds-motion-duration) var(--ds-motion-easing),
-    border-radius var(--ds-motion-duration) var(--ds-motion-easing);
+  transition: border-radius 240ms ease;
 }
 
 .ds .ds-bar {
@@ -102,6 +100,7 @@
 }
 
 .ds .ds-button {
+  --ds-hover: 0%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -109,9 +108,9 @@
   min-height: 36px;
   margin: 0;
   padding: var(--ds-button-padding-y) var(--ds-button-padding-x);
-  border: 1px solid var(--ds-button-primary-background);
-  border-radius: var(--ds-button-radius);
-  background: var(--ds-button-primary-background);
+  border: 1px solid color-mix(in srgb, var(--ds-button-primary-background-hover) var(--ds-hover), var(--ds-button-primary-background));
+  border-radius: min(var(--ds-button-radius), 24px);
+  background: color-mix(in srgb, var(--ds-button-primary-background-hover) var(--ds-hover), var(--ds-button-primary-background));
   color: var(--ds-button-primary-text);
   font: inherit;
   font-weight: var(--ds-button-font-weight);
@@ -119,25 +118,18 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color var(--ds-motion-duration) var(--ds-motion-easing),
-    border-color var(--ds-motion-duration) var(--ds-motion-easing),
-    border-radius var(--ds-motion-duration) var(--ds-motion-easing),
-    color var(--ds-motion-duration) var(--ds-motion-easing);
+    --ds-hover var(--ds-motion-duration) var(--ds-motion-easing),
+    border-radius 240ms ease;
 }
 
 .ds .ds-button:hover {
-  border-color: var(--ds-button-primary-background-hover);
-  background: var(--ds-button-primary-background-hover);
+  --ds-hover: 100%;
 }
 
 .ds .ds-button[data-variant="secondary"] {
   border-color: var(--ds-button-secondary-border);
-  background: transparent;
+  background: color-mix(in srgb, var(--ds-color-surface-sunken) var(--ds-hover), transparent);
   color: var(--ds-button-secondary-text);
-}
-
-.ds .ds-button[data-variant="secondary"]:hover {
-  background: var(--ds-color-surface-sunken);
 }
 
 .ds .ds-button:disabled {
@@ -157,10 +149,11 @@
   margin: 0;
   padding: var(--ds-space-control-y) var(--ds-space-3);
   border: 1px solid var(--ds-field-border);
-  border-radius: var(--ds-field-radius);
+  border-radius: min(var(--ds-field-radius), 24px);
   background: var(--ds-field-background);
   color: var(--ds-field-text);
   font: inherit;
+  transition: border-radius 240ms ease;
 }
 
 .ds .ds-field[data-invalid] .ds-input {
@@ -188,6 +181,7 @@
   border-radius: min(var(--ds-field-radius), 5px);
   background: var(--ds-field-background);
   cursor: pointer;
+  transition: border-radius 240ms ease;
 }
 
 .ds .ds-check:checked {
@@ -216,6 +210,7 @@
   border-radius: var(--ds-card-radius);
   background: var(--ds-card-background);
   box-shadow: var(--ds-elevation-raised);
+  transition: border-radius 240ms ease;
 }
 
 .ds .ds-rows {
@@ -243,8 +238,9 @@
   display: inline-block;
   padding: 1px var(--ds-space-2);
   border: 1px solid var(--ds-card-border);
-  border-radius: var(--ds-button-radius);
+  border-radius: min(var(--ds-button-radius), 24px);
   color: var(--ds-screen-muted);
+  transition: border-radius 240ms ease;
   font-size: var(--ds-font-size-small);
   white-space: nowrap;
 }
@@ -263,13 +259,11 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--ds-seat-available-border);
-  border-radius: var(--ds-seat-radius);
+  border-radius: min(var(--ds-seat-radius), 24px);
   background: var(--ds-seat-available-background);
   color: inherit;
   font: inherit;
-  transition:
-    background-color var(--ds-motion-duration) var(--ds-motion-easing),
-    border-radius var(--ds-motion-duration) var(--ds-motion-easing);
+  transition: border-radius 240ms ease;
 }
 
 .ds .ds-seat[data-state="held"] {
@@ -299,7 +293,7 @@
 .ds .ds-stage {
   height: 6px;
   margin: 0 18% var(--ds-space-2);
-  border-radius: 0 0 var(--ds-button-radius) var(--ds-button-radius);
+  border-radius: 0 0 min(var(--ds-button-radius), 24px) min(var(--ds-button-radius), 24px);
   background: var(--ds-color-surface-sunken);
 }
 

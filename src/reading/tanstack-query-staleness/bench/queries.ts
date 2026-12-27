@@ -40,6 +40,11 @@ export function defByHash(queryHash: string): QueryDef | undefined {
 
 export type FetchState = "idle" | "fetching" | "paused";
 
+export interface Watcher {
+  readonly name: string;
+  readonly stale: boolean;
+}
+
 export interface Snap {
   readonly exists: boolean;
   readonly hasData: boolean;
@@ -50,6 +55,7 @@ export interface Snap {
   readonly gcTime: number;
   readonly updatedAt: number;
   readonly version: number | null;
+  readonly watching: readonly Watcher[];
 }
 
 const ABSENT: Snap = {
@@ -62,6 +68,7 @@ const ABSENT: Snap = {
   gcTime: 0,
   updatedAt: 0,
   version: null,
+  watching: [],
 };
 
 export function readSnap(client: QueryClient, def: QueryDef, staleTime: number): Snap {
@@ -77,6 +84,7 @@ export function readSnap(client: QueryClient, def: QueryDef, staleTime: number):
     gcTime: query.gcTime,
     updatedAt: query.state.dataUpdatedAt,
     version: query.state.data?.version ?? null,
+    watching: query.observers.map((o) => ({ name: String(o.options.meta?.["part"]), stale: o.getCurrentResult().isStale })),
   };
 }
 

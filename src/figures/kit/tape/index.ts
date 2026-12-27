@@ -18,7 +18,6 @@ export {
   inputAt,
   simulate,
   stack,
-  valueAt,
   type Driver,
   type Env,
   type Frame,
@@ -29,6 +28,18 @@ export {
   type Stamped,
   type Tape,
 } from "./simulate.ts";
+export { useFreshAt, useHead, useTick, type Head } from "./head.ts";
+export { rightOf, seconds, xAt, type Scale } from "./scale.ts";
+export { longestFit, nudged, textWidth } from "./labels.ts";
+export { shapeRuns } from "./runs.ts";
+export { shapeBands } from "./bands.ts";
+export { SERVER_WIDTH, useSize } from "./useSize.ts";
 export { useReducedMotion, useTape, type TapeControls, type TapeOptions } from "./useTape.ts";
-export { Timeline, formatSeconds, type LaneSpec, type TimelineProps } from "./Timeline.tsx";
-export { Transport, type TransportProps } from "./Transport.tsx";
+export { describeRuns } from "./describe.ts";
+export { Plot, RULER, type PlotView } from "./Plot.tsx";
+export { RunPrints, Runs } from "./Runs.tsx";
+export { BandRow } from "./Bands.tsx";
+export { Drops } from "./Drops.tsx";
+export { Fresh } from "./Fresh.tsx";
+export { Legend, type LegendItem } from "./Legend.tsx";
+export { PlayButton, TimeText, Transport } from "./Transport.tsx";

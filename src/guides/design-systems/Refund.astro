@@ -1,5 +1,6 @@
 ---
 import Specimen from "../kit/Specimen.astro";
+import Leaders from "../kit/Leaders.astro";
 import { ORDER } from "../kit/example";
 
 const SEATS = [
@@ -17,7 +18,7 @@ const LEGEND = [
 ---
 
 <Specimen label="A refund form for box office staff, built from the design system" name="refund" class="rf">
-  <div class="rf-layout">
+  <div class="rf-layout" data-mirror>
     <div class="ds rf-app">
       <form class="ds-screen rf-screen" data-part="r-template" data-refund novalidate aria-label="Refund">
         <header class="ds-bar">
@@ -65,7 +66,7 @@ const LEGEND = [
           <p class="ds-notice" data-notice aria-live="polite"></p>
         </div>
         <div class="ds-scrim" data-dialog hidden>
-          <div class="ds-dialog" role="alertdialog" aria-modal="true" aria-labelledby="rf-dialog-title" aria-describedby="rf-dialog-text">
+          <div class="ds-dialog" data-part="r-confirm" role="alertdialog" aria-modal="true" aria-labelledby="rf-dialog-title" aria-describedby="rf-dialog-text">
             <p class="ds-title" id="rf-dialog-title">Refund <span class="ds-num" data-amount>0.00</span>?</p>
             <p class="ds-text ds-muted" id="rf-dialog-text">
               The money goes back to the card that paid for order {ORDER.id}, and <span data-picked>the seats go back on sale</span>.
@@ -101,9 +102,11 @@ const LEGEND = [
       </ul>
       <button type="button" class="rf-reset" data-reset>Start again</button>
     </div>
+    <Leaders name="refund" />
   </div>
 </Specimen>
 
 <script>
   import "./refund.ts";
+  import "./refund-leads.ts";
 </script>

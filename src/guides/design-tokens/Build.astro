@@ -2,9 +2,12 @@
 import Specimen from "../kit/Specimen.astro";
 import Choices from "../kit/Choices.astro";
 import OrderSummary from "../kit/screens/OrderSummary.astro";
-import { CHOICES, CLOSE, FILES, OPEN, OUTPUTS, START, css, declaration } from "./build";
+import { CHOICES, CLOSE, FILES, OPEN, OUTPUTS, START, chain, css, declaration } from "./build";
 
-const outputs = OUTPUTS.map((output) => ({ output, blocks: css(output) }));
+const outputs = OUTPUTS.map((output) => ({ output, blocks: css(output), links: chain(START.mode, output).css }));
+const { files } = chain(START.mode, START.output);
+const inFiles = (file: string, token: string) => files.some((link) => link.file === file && link.token === token);
+const indent = (text: string) => text.slice(0, text.length - text.trimStart().length);
 ---
 
 <Specimen label="Token files for light and dark mode, the CSS they build into, and an order summary styled by it" name="build" mode={START.mode} class="tb">
@@ -13,29 +16,33 @@ const outputs = OUTPUTS.map((output) => ({ output, blocks: css(output) }));
     <Choices name="output" label="Aliases in CSS" options={CHOICES.output} value={START.output} />
   </div>
 
-  <div class="tb-files" data-part="f-files">
-    {
-      FILES.map((file) => (
-        <div class:list={["tb-file", file.mode && file.mode !== START.mode && "is-off"]} data-file-mode={file.mode ?? undefined} data-part={file.mode ? `f-modes f-${file.mode}` : undefined}>
-          <p class="gd-zone tb-name">{file.name}</p>
-          <pre class="tb-code"><code>{file.text}</code></pre>
-        </div>
-      ))
-    }
-  </div>
-
-  <div class="tb-out">
-    <div class="tb-css" data-part="f-css">
-      <p class="gd-zone tb-name">tokens.css</p>
-      <div class="tb-stack">
-        {
-          outputs.map(({ output, blocks }) => (
-            <pre class:list={["tb-code", "tb-variant", output === START.output && "is-shown"]} data-output={output} aria-hidden={output === START.output ? "false" : "true"}><code>{blocks.map((block, i) => <span class:list={["tb-block", block.mode !== START.mode && "is-off"]} data-block={block.mode} data-part={block.mode === "dark" ? "c-dark" : undefined}>{(i > 0 ? "\n" : "") + block.selector + OPEN + "\n"}{block.lines.map((line) => <span class="tb-line" data-name={line.name}>{declaration(line) + "\n"}</span>)}{CLOSE + "\n"}</span>)}</code></pre>
-          ))
-        }
-      </div>
+  <div class="tb-map" data-map>
+    <div class="tb-files" data-part="f-files">
+      {
+        FILES.map((file) => (
+          <div class:list={["tb-file", file.mode && file.mode !== START.mode && "is-off"]} data-file={file.name} data-file-mode={file.mode ?? undefined} data-part={file.mode ? `f-modes f-${file.mode}` : undefined}>
+            <p class="gd-zone tb-name">{file.name}</p>
+            <pre class="tb-code"><code>{file.lines.map((line) => (line.token ? <span class:list={["tb-row", inFiles(file.name, line.token) && "is-chain"]} data-token={line.token}>{indent(line.text)}<span data-ink>{line.text.trim()}</span>{"\n"}</span> : line.text + "\n"))}</code></pre>
+          </div>
+        ))
+      }
     </div>
-    <OrderSummary class="tb-screen" part="f-screen" />
+
+    <div class="tb-out">
+      <div class="tb-css" data-part="f-css">
+        <p class="gd-zone tb-name">tokens.css</p>
+        <div class="tb-stack">
+          {
+            outputs.map(({ output, blocks, links }) => (
+              <pre class:list={["tb-code", "tb-variant", output === START.output && "is-shown"]} data-output={output} aria-hidden={output === START.output ? "false" : "true"}><code>{blocks.map((block, i) => <span class:list={["tb-block", block.mode !== START.mode && "is-off"]} data-block={block.mode} data-part={block.mode === "dark" ? "c-dark" : undefined}>{(i > 0 ? "\n" : "") + block.selector + OPEN + "\n"}{block.lines.map((line) => <span class:list={["tb-line", links.some((link) => link.mode === block.mode && link.name === line.name) && "is-chain"]} data-name={line.name}>{"  "}<span data-ink>{declaration(line)}</span>{"\n"}</span>)}{CLOSE + "\n"}</span>)}</code></pre>
+            ))
+          }
+        </div>
+      </div>
+      <OrderSummary class="tb-screen" part="f-screen" />
+    </div>
+
+    <svg class="tb-wires" data-wires aria-hidden="true"></svg>
   </div>
 </Specimen>
 

@@ -12,6 +12,7 @@ interface Pane {
   readonly gutter: HTMLElement;
   readonly tab: HTMLButtonElement;
   locked: boolean;
+  code: string;
   marked: Set<number>;
   hinted: Set<number>;
   errors: Map<number, string>;
@@ -59,6 +60,9 @@ export class CodePanel {
   private readonly desk: HTMLElement;
   private readonly errorsBox: HTMLElement;
   private panes: Pane[] = [];
+  private live = false;
+  private behind = true;
+  private waiting = false;
   private current = "";
 
   constructor() {
@@ -111,8 +115,9 @@ export class CodePanel {
       tab.addEventListener("click", () => this.show(f.id));
       this.tabs.append(tab);
       this.desk.append(box);
-      const pane: Pane = { id: f.id, label: f.label, box, input, paint, pre, gutter, tab, locked: false, marked: new Set(), hinted: new Set(), errors: new Map() };
+      const pane: Pane = { id: f.id, label: f.label, box, input, paint, pre, gutter, tab, locked: false, code: f.code, marked: new Set(), hinted: new Set(), errors: new Map() };
       input.addEventListener("input", () => {
+        pane.code = input.value;
         this.paintPane(pane);
         this.onInput?.();
       });
@@ -140,11 +145,7 @@ export class CodePanel {
       pane.input.readOnly = pane.locked;
       pane.box.classList.toggle("is-locked", pane.locked);
       pane.tab.title = pane.locked ? "Read only" : "";
-      if (pane.input.value !== f.code) {
-        pane.input.value = f.code;
-        pane.input.scrollTop = 0;
-        pane.input.scrollLeft = 0;
-      }
+      pane.code = f.code;
       pane.marked = new Set();
       pane.errors = new Map();
     });
@@ -156,7 +157,12 @@ export class CodePanel {
   }
 
   files(): { id: string; code: string }[] {
-    return this.panes.map((p) => ({ id: p.id, code: p.input.value }));
+    return this.panes.map((p) => ({ id: p.id, code: p.code }));
+  }
+
+  setLive(on: boolean): void {
+    this.live = on;
+    if (on && this.behind) this.paintAll();
   }
 
   show(id: string): void {
@@ -176,6 +182,16 @@ export class CodePanel {
   }
 
   private paintPane(p: Pane): void {
+    if (!this.live) {
+      this.behind = true;
+      this.later();
+      return;
+    }
+    if (p.input.value !== p.code) {
+      p.input.value = p.code;
+      p.input.scrollTop = 0;
+      p.input.scrollLeft = 0;
+    }
     const lines = tokenize(p.input.value);
     p.paint.innerHTML = lines
       .map((tokens, i) => {
@@ -195,11 +211,30 @@ export class CodePanel {
     this.sync(p);
   }
 
+  private later(): void {
+    if (this.waiting) return;
+    this.waiting = true;
+    const idle = window.requestIdleCallback ?? ((run: () => void) => window.setTimeout(run, 400));
+    idle(() => {
+      this.waiting = false;
+      if (this.live || !this.behind) return;
+      this.live = true;
+      this.paintAll();
+      this.live = false;
+    });
+  }
+
   paintAll(): void {
+    this.behind = false;
     for (const p of this.panes) this.paintPane(p);
+    if (!this.live) return;
+    const p = this.panes.find((x) => x.id === this.current);
+    const lines = p ? [...(p.errors.size ? p.errors.keys() : p.marked)] : [];
+    if (p && lines.length) this.reveal(p, lines);
   }
 
   private reveal(p: Pane, lines: readonly number[]): void {
+    if (!this.live) return;
     const first = Math.min(...lines);
     if (!Number.isFinite(first)) return;
     const lineHeight = parseFloat(getComputedStyle(p.input).lineHeight) || 18;
@@ -216,7 +251,7 @@ export class CodePanel {
     for (const p of this.panes) p.marked = new Set();
     if (text) {
       for (const p of this.panes) {
-        const lines = blockLines(p.input.value, text);
+        const lines = blockLines(p.code, text);
         if (!lines.length) continue;
         p.marked = new Set(lines);
         this.show(p.id);
@@ -233,7 +268,7 @@ export class CodePanel {
     for (const p of this.panes) {
       const lines = new Set<number>();
       if (on) {
-        p.input.value.split("\n").forEach((l, i) => {
+        p.code.split("\n").forEach((l, i) => {
           if (l.includes(text)) lines.add(i + 1);
         });
       }

@@ -1,5 +1,5 @@
 import type { Tool } from "../kit/types";
-import { PRESETS, type TerraformPreset } from "./project";
+import { PRESETS, type TerraformPreset } from "./project.ts";
 
 export const tool: Tool<TerraformPreset> = {
   slug: "terraform",
@@ -150,6 +150,7 @@ module "service" {
   version = "2.4.1"
 }`,
       },
+      preset: PRESETS.base,
     },
     {
       id: "remote-state",
@@ -169,6 +170,8 @@ module "service" {
   }
 }`,
       },
+      preset: PRESETS.lock,
+      focus: ["res:aws_s3_bucket.exports"],
     },
     {
       id: "splitting",
@@ -192,6 +195,8 @@ locals {
   vpc_id = data.terraform_remote_state.network.outputs.vpc_id
 }`,
       },
+      preset: PRESETS.split,
+      focus: ["res:data.aws_vpc.main"],
     },
     {
       id: "environments",
@@ -212,6 +217,8 @@ environments/
     main.tf
     backend.tf`,
       },
+      preset: PRESETS.environments,
+      focus: ["res:aws_db_parameter_group.api"],
     },
     {
       id: "ci",
@@ -226,6 +233,8 @@ environments/
 terraform show -no-color tfplan > plan.txt
 terraform apply tfplan`,
       },
+      preset: PRESETS.saved,
+      focus: ["res:aws_s3_bucket.exports"],
     },
     {
       id: "secrets",
@@ -250,6 +259,8 @@ resource "aws_db_instance" "api" {
   password_wo_version = 1
 }`,
       },
+      preset: PRESETS.secrets,
+      focus: ["res:aws_db_instance.reports"],
     },
     {
       id: "opentofu",
@@ -258,6 +269,7 @@ resource "aws_db_instance" "api" {
         "OpenTofu is a fork of Terraform, started in 2023 after HashiCorp moved Terraform from the Mozilla Public License to the Business Source License. It is a Linux Foundation project under the MPL, its command is tofu, and it installs providers and modules from its own registry. The configuration language, the state and the plan and apply model on this page work the same way in both, and moving a configuration means running tofu init and checking that the plan shows no changes.",
         "The two have diverged since. OpenTofu has client-side encryption of state and plan files, variables and locals in backend configuration, a prevent_destroy that accepts an expression, an enabled meta-argument for resources that exist only under a condition, and modules and provider mirrors in OCI registries. Terraform has its own additions, such as Terraform Policy, generally available since 1.17. A configuration that uses one tool's additions runs only with that tool. At the end of 2026 the current releases are Terraform 1.17 and OpenTofu 1.13.",
       ],
+      preset: PRESETS.base,
     },
   ],
   related: [{ label: "Terraform cheat sheet", href: "/sheets/terraform/" }],

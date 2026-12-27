@@ -11,6 +11,7 @@ import {
   plateShape,
   portShape,
   rulesShape,
+  SERVER_LABEL,
   serverShape,
   stateShape,
   useCaseShape,
@@ -41,7 +42,7 @@ export const scene: SceneSpec = {
     { id: "port", position: AT.port, shape: portShape, labelAt: PORT_LABEL },
     { id: "api", position: AT.api, shape: apiShape },
     { id: "http", position: AT.http, shape: httpShape },
-    { id: "server", position: AT.server, shape: serverShape, external: true },
+    { id: "server", position: AT.server, shape: serverShape, labelAt: SERVER_LABEL, external: true },
   ],
   flows: [
     flow("click", "views", "hook", "call", 0.7, 2.2),

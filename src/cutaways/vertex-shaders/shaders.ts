@@ -90,6 +90,19 @@ fn fs_main(in: VertexOut) -> @location(0) vec4f {
 }
 `;
 
+const PLAIN_FS = `const lamp = vec3f(0.78, 0.26, 0.45);
+
+@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4f {
+  let n = normalize(in.normal);
+  let to_lamp = lamp - in.world;
+  let falloff = 1.0 / (1.0 + 20.0 * dot(to_lamp, to_lamp));
+  let pool = max(dot(n, normalize(to_lamp)), 0.0) * falloff;
+  let light = 0.22 + 0.3 * max(dot(n, frame.light), 0.0) + 1.7 * pool;
+  return vec4f(vec3f(0.85, 0.76, 0.63) * light, 1.0);
+}
+`;
+
 const CUBES_VS = `struct Instance {
   offset: vec3f,
   scale: f32,
@@ -257,7 +270,7 @@ struct VertexOut {
   @location(0) corner: vec2f,
 }
 
-const half_size = 9.0;
+const half_size = 15.0;
 
 @vertex
 fn vs_main(in: VertexIn) -> VertexOut {
@@ -288,6 +301,7 @@ function module(...parts: string[]): string {
 export const RING = { vertex: module(FRAME, RING_IN, RING_OUT, RING_VS), fragment: RING_FS };
 export const STRETCHED = { vertex: module(FRAME, RING_IN, RING_OUT, STRETCH_VS), fragment: RING_FS };
 export const PER_VERTEX = { vertex: module(FRAME, RING_IN, LIT_OUT, LIT_VS), fragment: LIT_FS };
+export const PER_FRAGMENT = { vertex: module(FRAME, RING_IN, RING_OUT, RING_VS), fragment: PLAIN_FS };
 export const CUBES = { vertex: module(FRAME, CUBES_VS), fragment: CUBES_FS };
 export const WAVES = { vertex: module(FRAME, WAVES_VS), fragment: WAVES_FS };
 export const SKINNED = { vertex: module(FRAME, SKIN_VS), fragment: SKIN_FS, pose: POSE };

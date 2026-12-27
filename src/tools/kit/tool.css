@@ -249,9 +249,20 @@ html.tl-root {
 
 .tl-tabs {
   display: flex;
-  flex-wrap: wrap;
   min-width: 0;
-  gap: 0.2rem 1.1rem;
+  gap: 0 1.1rem;
+  padding-bottom: 2px;
+  margin-bottom: -2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tl-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tl-tabs:has(> .tl-tab:nth-child(5)) {
+  column-gap: 0.45rem;
 }
 
 .tl-tabs > .tl-tab {
@@ -260,17 +271,10 @@ html.tl-root {
 }
 
 @media (max-width: 1000px) {
-  .tl-tabs {
+  .tl-tabs,
+  .tl-tabs:has(> .tl-tab:nth-child(5)) {
     flex: 1 1 auto;
-    flex-wrap: nowrap;
-    padding-bottom: 2px;
-    margin-bottom: -2px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-
-  .tl-tabs::-webkit-scrollbar {
-    display: none;
+    column-gap: 1.1rem;
   }
 }
 
@@ -629,6 +633,12 @@ html.tl-root {
   .tl-text p,
   .tl-line {
     transition-duration: 0s !important;
+  }
+}
+
+@media (min-width: 680px) and (max-width: 1000px) {
+  :root {
+    --stage-h: max(68svh, min(42rem, 100svh - 8rem));
   }
 }
 

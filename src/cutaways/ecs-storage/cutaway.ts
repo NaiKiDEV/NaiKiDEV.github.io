@@ -1,7 +1,7 @@
 import type { Cutaway } from "../kit/types";
 import type { EcsPreset } from "../ecs/preset";
 
-const running: EcsPreset = { storage: "archetype", frame: 150, play: true };
+const running: EcsPreset = { storage: "archetype", frame: 150, play: true, select: "healthy", show: "world" };
 
 export const cutaway: Cutaway<EcsPreset> = {
   slug: "ecs-storage",
@@ -24,7 +24,7 @@ export const cutaway: Cutaway<EcsPreset> = {
         "An archetype is a unique set of component types, and every entity belongs to the archetype of exactly the components it has. Archetype storage gives each archetype a table with a column per component type and a row per entity. Each column is an array of one component's values, and the table keeps the [[id|entity ids]] in row order, so one entity's data sits at the same row in every column. A [[c:Hot|tag]], a component with no fields, gets no column but still belongs to the archetype, so entities with and without a tag live in different tables.",
         "The world keeps a map from each entity id to its table and row for lookups by id, but iteration doesn't use it. Every entity in a table has the same components, so a query, which names the components a system requires, matches whole tables. [[s:Move|A system that moves entities]] reads [[c:Velocity|velocity]] and writes [[c:Position|position]] in every row of every table that has both, going through each column from the first row to the last. CPU caches and hardware prefetchers handle that sequential access best, and no row needs a check of its own.",
       ],
-      preset: { storage: "archetype", frame: 150, step: 5, select: "unit", focus: "Move" },
+      preset: { storage: "archetype", frame: 150, step: 5, back: 1, select: "unit", focus: "Move" },
     },
     {
       id: "moving-rows",
@@ -34,7 +34,7 @@ export const cutaway: Cutaway<EcsPreset> = {
         "Removing the old row would leave a gap that every later iteration would have to skip. Tables close it with a swap-remove: the last row is copied into the freed row, the table shrinks by one, and the world updates the moved entity's entry in the map. Despawning is the same swap-remove, and spawning appends a row. Rows therefore have no stable order, and a row number is valid only until the next structural change, which is why code that refers to an entity keeps its id.",
         "Finding the destination table is a lookup by the new set of types, and the first time a set occurs the world creates its table. An implementation can save the lookup with transition edges: each table remembers, per component type, the table reached by adding or removing that type. Bevy caches edges this way on each archetype, filled in as entities make each move for the first time.",
       ],
-      preset: { storage: "archetype", frame: 158, select: "burning" },
+      preset: { storage: "archetype", frame: 161, step: 7, back: 1, select: "igniting" },
     },
     {
       id: "fragmentation",
@@ -43,7 +43,7 @@ export const cutaway: Cutaway<EcsPreset> = {
         "Every combination of components that occurs gets its own table, and each optional component or tag can double the number of combinations, since each existing one may appear with and without it. A world split into many tables of a few rows each is called fragmented: every table carries its own arrays, and each system's work breaks into one short loop per matching table. Bevy and Unity's Entities package keep every archetype until the world is destroyed, even after its last entity is gone.",
         "Some engines split each table into chunks, fixed-size blocks that each hold a run of rows with an array per component. Unity's Entities package uses chunks of 16 KiB with room for at most 128 entities. A table grows by adding a chunk instead of reallocating every column, a removal fills its gap from the end of the same chunk, and an emptied chunk is freed. Fragmentation costs more with chunks: an archetype with one entity still takes a whole chunk, and part-filled chunks mean more jumps between blocks of memory during iteration.",
       ],
-      preset: { storage: "archetype", frame: 150, step: 3, focus: "Cool" },
+      preset: { storage: "archetype", frame: 150, step: 3, back: 1, select: "spark", focus: "Cool" },
     },
     {
       id: "sparse-sets",
@@ -62,7 +62,7 @@ export const cutaway: Cutaway<EcsPreset> = {
         "Adding a component appends the entity to that component's dense array, puts its values at the same position and records the position in the sparse array. Removing one is a swap-remove inside that set: the last entry moves into the freed position, and the moved entity's sparse slot is updated. No other set changes, so the cost doesn't depend on how many components the entity has. A unit that catches fire is appended to the [[c:Burning|burning]] set and stays put in all the others.",
         "Spawning appends the new entity to the set of each component it starts with, and despawning swap-removes it from each set that holds it. Dense positions change with every swap-remove, so, like row numbers in a table, they are valid only until the next structural change.",
       ],
-      preset: { storage: "sparse", frame: 156, select: "burning" },
+      preset: { storage: "sparse", frame: 155, step: 7, back: 1, select: "igniting" },
     },
     {
       id: "iterating",
@@ -71,7 +71,7 @@ export const cutaway: Cutaway<EcsPreset> = {
         "Because each set has its own order, a system can't walk several dense arrays side by side the way it walks a table's columns. It walks one set, usually the smallest it requires, since no entity outside that set can match, and looks each entity up in every other required set. [[s:Burn|A burn system]] that requires [[c:Health|health]] and [[c:Burning|burning]] walks the burning set, which holds only the units on fire, and looks each one up in the health set.",
         "The walk reads one dense array in order. The lookups land wherever each entity sits in the other sets, so they read memory out of order and miss the cache more often than a pass over table columns. An entity that fails a lookup costs reads and yields nothing, which a table never pays, since every row of a matching table qualifies. Iterating a single component needs no lookups in either layout.",
       ],
-      preset: { storage: "sparse", frame: 150, step: 8, focus: "Burn" },
+      preset: { storage: "sparse", frame: 150, step: 8, back: 1, select: "burning", focus: "Burn" },
     },
     {
       id: "costs",

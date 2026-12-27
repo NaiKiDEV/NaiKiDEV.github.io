@@ -13,10 +13,12 @@ export interface Param extends Field {
   readonly members: readonly Field[] | null;
 }
 
-export interface VertexShape {
+export type EntryStage = "vertex" | "fragment" | "compute";
+
+export interface EntryShape {
   readonly entry: string;
   readonly params: readonly Param[];
-  readonly output: { readonly type: string; readonly builtin: string | null; readonly members: readonly Field[] | null };
+  readonly output: { readonly type: string; readonly builtin: string | null; readonly location: number | null; readonly members: readonly Field[] | null };
   readonly attrAt: number;
   readonly sigStart: number;
   readonly sigEnd: number;
@@ -59,9 +61,13 @@ export function structs(code: string): Map<string, Field[]> {
   return out;
 }
 
-export function vertexShape(source: string): VertexShape | null {
+export function vertexShape(source: string): EntryShape | null {
+  return entryShape(source, "vertex");
+}
+
+export function entryShape(source: string, stage: EntryStage): EntryShape | null {
   const code = stripComments(source);
-  const attr = /@vertex\b/.exec(code);
+  const attr = new RegExp(`@${stage}\\b`).exec(code);
   if (!attr) return null;
   const fnRe = /\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
   fnRe.lastIndex = attr.index;
@@ -86,13 +92,14 @@ export function vertexShape(source: string): VertexShape | null {
     params.push({ ...f, members: known.get(f.type) ?? null });
   }
   const rm = /^->\s*((?:@[A-Za-z_]+(?:\s*\([^)]*\))?\s*)*)([\s\S]+)$/.exec(retText);
-  if (!rm) return null;
-  const retType = rm[2]!.trim();
-  const retBuiltin = /@builtin\s*\(\s*([a-z_]+)/.exec(rm[1] ?? "");
+  if (!rm && stage === "vertex") return null;
+  const retType = rm?.[2]!.trim() ?? "";
+  const retBuiltin = /@builtin\s*\(\s*([a-z_]+)/.exec(rm?.[1] ?? "");
+  const retLocation = /@location\s*\(\s*(\d+)/.exec(rm?.[1] ?? "");
   return {
     entry: fn[1]!,
     params,
-    output: { type: retType, builtin: retBuiltin ? retBuiltin[1]! : null, members: known.get(retType) ?? null },
+    output: { type: retType, builtin: retBuiltin ? retBuiltin[1]! : null, location: retLocation ? Number(retLocation[1]) : null, members: known.get(retType) ?? null },
     attrAt: attr.index,
     sigStart: fn.index,
     sigEnd: brace,
@@ -127,94 +134,44 @@ export function asVec4(expr: string, type: string): string | null {
   return `vec4f(${v})`;
 }
 
-function blank(text: string): string {
+export function blank(text: string): string {
   return text.replace(/[^\n]/g, " ");
 }
 
-function stripIoAttrs(text: string): string {
-  return text.replace(/@(location|builtin|interpolate|invariant|blend_src)\b(\s*\([^)]*\))?/g, (m) => blank(m));
+export function stripIoAttrs(text: string): string {
+  return text.replace(/@(location|builtin|interpolate|invariant|blend_src|workgroup_size)\b(\s*\([^)]*\))?/g, (m) => blank(m));
 }
 
-function readAttribute(location: number, type: string): string | null {
+export function demoteEntry(source: string, shape: EntryShape): string {
+  const word = /^@[a-z]+/.exec(source.slice(shape.attrAt))![0].length;
+  const head = source.slice(0, shape.attrAt);
+  const attr = source.slice(shape.attrAt, shape.attrAt + word);
+  const mid = source.slice(shape.attrAt + word, shape.sigStart);
+  return head + blank(attr) + stripIoAttrs(mid) + stripIoAttrs(source.slice(shape.sigStart, shape.sigEnd)) + source.slice(shape.sigEnd);
+}
+
+export function passThrough(params: readonly Param[], skip: (p: Param) => string | null = () => null): { args: string[]; signature: string[] } {
+  const args: string[] = [];
+  const signature: string[] = [];
+  params.forEach((p, i) => {
+    const given = skip(p);
+    if (given !== null) {
+      args.push(given);
+      return;
+    }
+    signature.push(`${p.attrs} wrap_a${i}: ${p.type}`);
+    args.push(`wrap_a${i}`);
+  });
+  return { args, signature };
+}
+
+export function readAttribute(location: number, type: string): string | null {
   const a = ATTRIBUTES.find((x) => x.location === location);
   const c = components(type);
   if (!a || !c || c.scalar !== "f32") return null;
   const parts: string[] = [];
   for (let k = 0; k < c.count; k++) parts.push(k < a.size ? `mirror_data[mirror_base + ${a.offset + k}u]` : k === 3 ? "1.0" : "0.0");
   return c.count === 1 ? parts[0]! : `vec${c.count}f(${parts.join(", ")})`;
-}
-
-function builtinValue(name: string | null): string | null {
-  if (name === "vertex_index") return "mirror_vertex";
-  if (name === "instance_index") return "0u";
-  return null;
-}
-
-export interface MirrorPlan {
-  readonly code: string;
-  readonly outputs: readonly { readonly name: string; readonly type: string; readonly builtin: string | null; readonly location: number | null }[];
-}
-
-export function mirrorModule(source: string, floatsPerVertex: number): MirrorPlan | null {
-  const shape = vertexShape(source);
-  if (!shape) return null;
-  const before = source.slice(0, shape.attrAt);
-  const attrText = source.slice(shape.attrAt, shape.attrAt + "@vertex".length);
-  const mid = source.slice(shape.attrAt + "@vertex".length, shape.sigStart);
-  const sig = source.slice(shape.sigStart, shape.sigEnd);
-  const after = source.slice(shape.sigEnd);
-  const body: string[] = [];
-  const args: string[] = [];
-  for (const [i, p] of shape.params.entries()) {
-    const name = `mirror_a${i}`;
-    if (p.members) {
-      body.push(`  var ${name}: ${p.type};`);
-      for (const m of p.members) {
-        const value = m.location !== null ? readAttribute(m.location, m.type) : builtinValue(m.builtin);
-        if (value === null) return null;
-        body.push(`  ${name}.${m.name} = ${value};`);
-      }
-    } else {
-      const value = p.location !== null ? readAttribute(p.location, p.type) : builtinValue(p.builtin);
-      if (value === null) return null;
-      body.push(`  let ${name} = ${value};`);
-    }
-    args.push(name);
-  }
-  const outputs: MirrorPlan["outputs"][number][] = [];
-  const writes: string[] = [];
-  if (shape.output.members) {
-    for (const m of shape.output.members) {
-      const e = asVec4(`mirror_r.${m.name}`, m.type);
-      if (!e) return null;
-      writes.push(`  mirror_out[mirror_i * SLOTSu + ${outputs.length}u] = ${e};`);
-      outputs.push({ name: m.name, type: m.type, builtin: m.builtin, location: m.location });
-    }
-  } else {
-    const e = asVec4("mirror_r", shape.output.type);
-    if (!e) return null;
-    writes.push(`  mirror_out[mirror_i] = ${e};`);
-    outputs.push({ name: shape.output.builtin ?? "output", type: shape.output.type, builtin: shape.output.builtin, location: null });
-  }
-  const slots = outputs.length;
-  const tail = [
-    "",
-    "@group(3) @binding(0) var<storage, read> mirror_data: array<f32>;",
-    "@group(3) @binding(1) var<storage, read> mirror_ids: array<u32>;",
-    "@group(3) @binding(2) var<storage, read_write> mirror_out: array<vec4f>;",
-    "",
-    "@compute @workgroup_size(64)",
-    "fn mirror_main(@builtin(global_invocation_id) mirror_gid: vec3u) {",
-    "  let mirror_i = mirror_gid.x;",
-    "  if (mirror_i >= arrayLength(&mirror_ids)) { return; }",
-    "  let mirror_vertex = mirror_ids[mirror_i];",
-    `  let mirror_base = mirror_vertex * ${floatsPerVertex}u;`,
-    ...body,
-    `  let mirror_r = ${shape.entry}(${args.join(", ")});`,
-    ...writes.map((w) => w.replace("SLOTSu", `${slots}u`)),
-    "}",
-  ].join("\n");
-  return { code: before + blank(attrText) + mid + stripIoAttrs(sig) + after + "\n" + tail, outputs };
 }
 
 export interface ProbePlan {
@@ -255,4 +212,59 @@ export function rasterProbeModule(source: string, withVaryings: boolean): ProbeP
     "}",
   ].join("\n");
   return { code, varyings, stride };
+}
+
+export interface FragmentWrap {
+  readonly shape: EntryShape;
+  readonly code: string;
+  readonly signature: readonly string[];
+  readonly call: string;
+  readonly position: string;
+}
+
+export function wrapFragment(source: string): FragmentWrap | null {
+  const shape = entryShape(source, "fragment");
+  if (!shape) return null;
+  const { args, signature } = passThrough(shape.params);
+  let position = "";
+  shape.params.forEach((p, i) => {
+    if (p.builtin === "position") position = `wrap_a${i}`;
+    const member = p.members?.find((m) => m.builtin === "position");
+    if (member) position = `wrap_a${i}.${member.name}`;
+  });
+  if (!position) {
+    position = "wrap_position";
+    signature.push("@builtin(position) wrap_position: vec4f");
+  }
+  const call = `${shape.entry}(${args.join(", ")})`;
+  return { shape, code: demoteEntry(source, shape), signature, call: shape.output.type ? `_ = ${call};` : `${call};`, position };
+}
+
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === "{") depth++;
+    if (text[i] === "}" && --depth === 0) return i;
+  }
+  return text.length;
+}
+
+export function markBranch(source: string, shape: EntryShape, name: string): string {
+  const clean = stripComments(source);
+  let depth = 0;
+  let end = clean.length;
+  for (let i = shape.sigEnd; i < clean.length; i++) {
+    if (clean[i] === "{") depth++;
+    if (clean[i] === "}" && --depth === 0) {
+      end = i;
+      break;
+    }
+  }
+  const body = clean.slice(shape.sigEnd, end);
+  const all = [...body.matchAll(/\bif\b[^{;]*\{/g)];
+  const found = all.find((m) => /^\}\s*else\b/.test(body.slice(closing(body, m.index + m[0].length - 1)))) ?? all[0];
+  if (!found) return source;
+  const at = shape.sigEnd + found.index;
+  const open = at + found[0].length;
+  return `${source.slice(0, at)}${name} = 2u; ${source.slice(at, open)} ${name} = 1u;${source.slice(open)}`;
 }

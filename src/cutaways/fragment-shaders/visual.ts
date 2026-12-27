@@ -1,6 +1,4 @@
-import { createShaderVisual } from "../shaders/visual";
-import { pipelineView } from "../shaders/views/pipeline";
-import { MESHES } from "./meshes";
-import { pixelsView } from "./views/pixels";
+import { createShaderStage } from "../shaders/stage.ts";
+import { fragmentPage } from "./views/page.ts";
 
-export const visual = createShaderVisual({ views: [pixelsView(), pipelineView()], meshes: MESHES, mipmaps: true });
+export const visual = createShaderStage(fragmentPage());

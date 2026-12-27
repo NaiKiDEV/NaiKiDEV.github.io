@@ -430,13 +430,13 @@ html.bp-root {
 .bp-piece-sub {
   fill: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .bp-piece-mark {
-  fill: var(--accent);
+  fill: var(--text-soft);
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   transition: fill 300ms ease;
 }
@@ -500,7 +500,7 @@ html.bp-root {
 .bp-arrow-label {
   fill: var(--muted);
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   paint-order: stroke;
   stroke: var(--bg);
   stroke-width: 4px;
@@ -526,17 +526,16 @@ html.bp-root {
   pointer-events: none;
 }
 
-.bp-svg.has-focus .bp-piece:not(.is-focus) > :not(.bp-piece-mark),
+.bp-svg.has-focus .bp-piece:not(.is-focus, .is-off, [data-lit]) {
+  opacity: 0.7;
+}
+
 .bp-svg.has-focus .bp-region:not(.is-focus) .bp-region-label {
-  opacity: 0.38;
+  opacity: 0.6;
 }
 
-.bp-piece > * {
-  transition: opacity 320ms ease;
-}
-
-.bp-svg.has-focus .bp-arrow:not(.is-focus, .is-off) {
-  opacity: 0.3;
+.bp-svg.has-focus .bp-arrow:not(.is-focus, .is-off, [data-lit]) {
+  opacity: 0.55;
 }
 
 .bp-svg.has-focus .bp-piece.is-off,
@@ -568,7 +567,7 @@ html.bp-root {
   stroke: var(--accent);
 }
 
-.bp-piece.is-hover > *,
+.bp-piece.is-hover,
 .bp-arrow.is-hover,
 .bp-region.is-hover .bp-region-label {
   opacity: 1 !important;
@@ -582,23 +581,159 @@ html.bp-root {
   stroke-width: 2;
 }
 
-.bp-piece[data-hit] .bp-piece-body,
-.bp-piece[data-hit] .bp-piece-cap {
-  stroke: var(--hit);
-  transition-duration: 60ms;
+.bp-piece-ring {
+  fill: none;
+  stroke: var(--tone, var(--text));
+  stroke-width: 2;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bp-arrow[data-lit] .bp-arrow-line {
+  stroke-opacity: 1;
 }
 
 .bp-packet {
-  fill: var(--tone);
-  filter: drop-shadow(0 0 4px var(--tone));
+  pointer-events: none;
 }
 
 .bp-packet-trail {
   fill: none;
   stroke: var(--tone);
-  stroke-width: 2;
+  stroke-width: 2.4;
   stroke-linecap: round;
-  opacity: 0.5;
+  opacity: 0.75;
+}
+
+.bp-packet-dot {
+  fill: var(--tone);
+  stroke: var(--bg);
+  stroke-width: 1.5;
+}
+
+.bp-slip rect {
+  fill: var(--bg);
+  stroke: var(--tone);
+}
+
+.bp-slip text {
+  fill: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.bp-piece.has-sheet .bp-piece-body {
+  fill: #15181a;
+}
+
+.bp-sheet-rule {
+  stroke: var(--line-strong);
+  opacity: 0;
+}
+
+.bp-piece.has-sheet[data-shape="box"] .bp-sheet-rule,
+.bp-piece.has-sheet[data-shape="core"] .bp-sheet-rule,
+.bp-piece.has-sheet[data-shape="external"] .bp-sheet-rule,
+.bp-piece.has-sheet[data-shape="actor"] .bp-sheet-rule {
+  opacity: 1;
+}
+
+.bp-piece.has-sheet[data-shape="core"] .bp-sheet-rule {
+  stroke: rgb(255 178 62 / 0.3);
+}
+
+.bp-piece:not(.has-sheet) .bp-sheet {
+  display: none;
+}
+
+.bp-sheet-body {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-sheet-body text {
+  fill: var(--text-soft);
+}
+
+.bp-sheet-body text.bp-part-title,
+.bp-rows-head text {
+  fill: var(--muted);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.bp-sheet-body text.bp-part-count {
+  fill: var(--muted);
+}
+
+.bp-rows-head line {
+  stroke: var(--line);
+}
+
+.bp-sheet-body [data-tone="muted"] text,
+.bp-sheet-body text[data-tone="muted"] {
+  fill: var(--muted);
+}
+
+.bp-sheet-body [data-tone="strong"] text,
+.bp-sheet-body text[data-tone="strong"] {
+  fill: var(--text);
+}
+
+.bp-sheet-body :is([data-tone="write"], [data-tone="read"], [data-tone="event"], [data-tone="fail"], [data-tone="ok"]):is(text),
+.bp-sheet-body :is([data-tone="write"], [data-tone="read"], [data-tone="event"], [data-tone="fail"], [data-tone="ok"]) text {
+  fill: var(--tone);
+}
+
+.bp-wash {
+  fill: var(--tone, var(--text));
+  opacity: 0;
+}
+
+.bp-strike {
+  stroke: currentColor;
+  color: var(--muted);
+}
+
+.bp-item.is-struck text {
+  fill: var(--muted);
+}
+
+.bp-item.is-open text {
+  font-style: italic;
+  fill: var(--muted);
+}
+
+.bp-square {
+  fill: none;
+  stroke: var(--tone, var(--line-strong));
+}
+
+.bp-item[data-fill="full"] .bp-square {
+  fill: var(--tone, var(--muted));
+}
+
+.bp-item[data-fill="dash"] .bp-square {
+  stroke-dasharray: 2.5 2.5;
+}
+
+.bp-item[data-fill="full"] .bp-square-text {
+  fill: var(--bg) !important;
+}
+
+.bp-cross {
+  fill: none;
+  stroke: var(--tone, var(--muted));
+}
+
+.bp-dot {
+  fill: var(--tone, var(--muted));
+}
+
+.bp-dot[data-tone="strong"] {
+  fill: var(--text);
 }
 
 [data-tone="write"] {
@@ -623,31 +758,52 @@ html.bp-root {
 
 .bp-desk {
   display: grid;
-  gap: 0.6rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem 1rem;
   padding: 0.7rem 0 0.4rem;
   border-top: 1px solid var(--line);
 }
 
-.bp-runs {
+.bp-runs,
+.bp-transport {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  align-content: start;
+  gap: 0.4rem;
 }
 
-.bp-run {
-  min-width: 9.5rem;
-  padding: 0.38rem 0.8rem;
+.bp-transport {
+  flex-wrap: nowrap;
+  align-items: start;
+}
+
+.bp-run,
+.bp-act {
+  padding: 0.34rem 0.7rem;
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   background: rgb(var(--scrim) / 0.6);
   color: var(--text);
   font: inherit;
   font-size: 0.8125rem;
-  text-align: left;
   cursor: pointer;
   transition:
     border-color 160ms ease,
     color 160ms ease;
+}
+
+.bp-act {
+  width: 4.1rem;
+  text-align: center;
+}
+
+.bp-act:hover:not(:disabled) {
+  border-color: var(--text-soft);
+}
+
+.bp-act:disabled {
+  color: var(--muted);
+  cursor: default;
 }
 
 .bp-run::before {
@@ -655,19 +811,106 @@ html.bp-root {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 0.55rem;
+  margin-right: 0.5rem;
   border-radius: 50%;
   background: var(--tone);
   vertical-align: 0.08em;
 }
 
-.bp-run:hover {
+.bp-run:hover:not(:disabled) {
   border-color: var(--tone);
 }
 
-.bp-run.is-running {
+.bp-run:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.bp-run:disabled::before {
+  opacity: 0.35;
+}
+
+.bp-run[aria-pressed="true"] {
   border-color: var(--tone);
   color: var(--tone);
+}
+
+.bp-strip {
+  grid-column: 1 / -1;
+  height: var(--bp-strip-h, 8.25rem);
+  border-top: 1px solid var(--line);
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.bp-strip-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.bp-strip-svg.is-empty {
+  cursor: default;
+}
+
+.bp-strip-name {
+  fill: var(--text-soft);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  transition: opacity 120ms ease 90ms;
+}
+
+.bp-strip-name.is-hidden {
+  opacity: 0;
+  transition: opacity 80ms ease;
+}
+
+.bp-strip-lane {
+  stroke: var(--line);
+}
+
+.bp-strip-future {
+  opacity: 0.26;
+}
+
+.bp-strip-busy {
+  stroke: var(--tone);
+  stroke-width: 5;
+  opacity: 0.3;
+}
+
+.bp-strip-hop {
+  stroke: var(--tone);
+  stroke-width: 1.4;
+}
+
+.bp-strip-hop.is-back {
+  stroke-width: 1;
+  opacity: 0.75;
+}
+
+.bp-strip-hop.is-event {
+  stroke-dasharray: 4 3;
+}
+
+.bp-strip-stop {
+  fill: var(--tone);
+}
+
+.bp-strip-fault {
+  fill: none;
+  stroke: var(--tone);
+  stroke-width: 1.8;
+}
+
+.bp-strip-head line {
+  stroke: var(--text);
+  stroke-opacity: 0.7;
+}
+
+.bp-strip-head path {
+  fill: var(--text);
 }
 
 @media (max-width: 1000px) {
@@ -694,31 +937,58 @@ html.bp-root {
   }
 
   .bp-svg {
-    width: max(100%, 36rem);
+    width: max(100%, 45rem);
     height: auto;
   }
 
+  .bp-strip {
+    --bp-strip-h: 6rem;
+  }
+
+  .bp-bar {
+    flex-wrap: nowrap;
+    gap: 0.4rem 1rem;
+  }
+
+  .bp-variants,
+  .bp-runs {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .bp-variants::-webkit-scrollbar,
+  .bp-runs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bp-lens {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
   .bp-tab {
+    flex: none;
     font-size: 0.78rem;
   }
 
   .bp-desk {
-    gap: 0.45rem;
+    gap: 0.4rem 0.6rem;
     padding-top: 0.5rem;
   }
 
-  .bp-runs {
-    gap: 0.35rem;
-  }
-
-  .bp-run {
-    min-width: 0;
-    padding: 0.26rem 0.55rem;
+  .bp-run,
+  .bp-act {
+    flex: none;
+    padding: 0.3rem 0.5rem;
     font-size: 0.75rem;
+    white-space: nowrap;
   }
 
-  .bp-run::before {
-    margin-right: 0.4rem;
+  .bp-act {
+    width: 3.3rem;
   }
 
   .bp-text {

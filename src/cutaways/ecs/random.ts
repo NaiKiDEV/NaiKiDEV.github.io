@@ -27,6 +27,10 @@ export class Random {
     return item;
   }
 
+  fork(): Random {
+    return new Random(this.state);
+  }
+
   save(): number {
     return this.state;
   }

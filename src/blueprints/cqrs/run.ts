@@ -1,367 +1,295 @@
-import type { BlueprintRuntime, RunContext } from "../kit/types";
+import type { BlueprintRuntime, HopOptions, RunContext } from "../kit/types";
+import { POLL_MS, REPLAY_BATCH, SEATS, SeatMap, SeatTaken, TOTAL, VARIANTS, World, isAsync, plural, type Order, type SeatRow, type SeatSold, type VariantId } from "./model";
+import { view } from "./view";
 
-const ROWS = ["A", "B", "C", "D", "E"];
-const PER_ROW = 8;
-const TOTAL = ROWS.length * PER_ROW;
-const SEATS = ROWS.flatMap((row) => Array.from({ length: PER_ROW }, (_, i) => `${row}${i + 1}`));
-const FIRST_PICK = SEATS.indexOf("B7");
-const POLL_MS = 700;
-const REPLAY_BATCH = 5;
+const NET = 400;
+const CALL = 200;
+const DB = 280;
+const RULE = 180;
+const EVENT = 400;
+const CLERK = 2;
+const ALL: ReadonlySet<string> = new Set(SEATS);
 
-type Variant = "one-model" | "split" | "same-tx" | "read-store" | "sourced";
-
-const VARIANTS: readonly Variant[] = ["one-model", "split", "same-tx", "read-store", "sourced"];
-const hasReadModel = (v: Variant): boolean => v === "same-tx" || v === "read-store" || v === "sourced";
-const isAsync = (v: Variant): boolean => v === "read-store" || v === "sourced";
-
-class SeatTaken extends Error {}
-class VersionConflict extends Error {}
-
-interface SeatSold {
-  type: "SeatSold";
-  seq: number;
-  order: number;
-  seat: string;
+interface Run {
+  readonly ctx: RunContext;
+  readonly w: World;
+  readonly tasks: Promise<void>[];
 }
 
-interface Seat {
-  id: string;
-  sold: boolean;
-  version: number;
-}
+const worlds = new Map<VariantId, World>(VARIANTS.map((v) => [v, new World(v)]));
 
-class Order {
-  constructor(
-    readonly id: number,
-    readonly seat: string,
-  ) {}
-
-  static place(id: number, seat: Seat): Order {
-    if (seat.sold) throw new SeatTaken(seat.id);
-    return new Order(id, seat.id);
-  }
-}
-
-interface World {
-  tables: Map<string, number | null>;
-
-  log: SeatSold[];
-
-  outbox: SeatSold[];
-
-  read: Map<string, boolean>;
-
-  projected: number;
-
-  view: Map<string, boolean>;
-  nextOrder: number;
-  nextSeq: number;
-}
-
-function seed(): World {
-  const sold = SEATS.filter((_, i) => (i + 1) % 3 === 2);
-  const first = 1041 - sold.length;
-  const tables = new Map<string, number | null>(SEATS.map((s) => [s, null]));
-  const log: SeatSold[] = sold.map((seat, i) => ({ type: "SeatSold", seq: i + 1, order: first + i, seat }));
-  for (const e of log) tables.set(e.seat, e.order);
-  const read = new Map(SEATS.map((s) => [s, tables.get(s) !== null]));
+function timed(ctx: RunContext, w: World): RunContext {
+  const pass = async (ms: number, step: Promise<void>): Promise<void> => {
+    const end = w.now + ms;
+    await step;
+    w.now = end;
+  };
   return {
-    tables,
-    log,
-    outbox: [],
-    read,
-    projected: log.length,
-    view: new Map(read),
-    nextOrder: 1041,
-    nextSeq: log.length + 1,
+    ...ctx,
+    hop: (arrow, label, options) => pass(options?.ms ?? NET, ctx.hop(arrow, label, options)),
+    wait: (ms) => pass(ms, ctx.wait(ms)),
   };
 }
 
-const worlds = new Map<Variant, World>();
-function reset(): void {
-  for (const v of VARIANTS) worlds.set(v, seed());
+function paint(run: Run): void {
+  const tones = run.w.tones();
+  for (const [piece, text] of Object.entries(run.w.marks())) run.ctx.mark(piece, text, tones[piece]);
 }
-reset();
 
-const world = (v: Variant): World => worlds.get(v)!;
+async function start(raw: RunContext): Promise<Run> {
+  await raw.wait(0);
+  const v = raw.variant as VariantId;
+  const w = new World(v);
+  worlds.set(v, w);
+  const run = { ctx: timed(raw, w), w, tasks: [] };
+  paint(run);
+  return run;
+}
 
-function seatOnWrite(v: Variant, w: World, id: string): Seat {
-  if (v === "sourced") {
-    const stream = w.log.filter((e) => e.seat === id);
-    return { id, sold: stream.some((e) => e.type === "SeatSold"), version: stream.length };
+const reply = (ms: number, carry?: string, tone?: HopOptions["tone"]): HopOptions => ({ back: true, ms, carry, tone });
+
+async function load(run: Run, seat: string): Promise<SeatRow> {
+  const { ctx, w } = run;
+  const sourced = w.variant === "sourced";
+  await ctx.hop("c-cmd-repo", `load seat ${seat}`, { ms: CALL, tone: "write", carry: `load ${seat}` });
+  await ctx.hop("c-repo-db", sourced ? `read the stream of ${seat}` : `read the row of ${seat}`, { ms: DB, tone: "write", carry: sourced ? `stream ${seat}` : `seat ${seat}` });
+  const row = w.load(seat);
+  w.take(new Set([seat]), "write");
+  w.built = null;
+  const found = sourced ? plural(row.version, "event") : row.order === null ? "free" : "sold";
+  await ctx.hop("c-repo-db", `${found}, version ${row.version}`, reply(DB, found, "write"));
+  w.tx = { loaded: row, order: null, state: "loaded", sent: false, position: null };
+  await ctx.hop("c-cmd-repo", `seat ${seat} at version ${row.version}`, reply(CALL, undefined, "write"));
+  return row;
+}
+
+async function save(run: Run, order: Order, loaded: SeatRow): Promise<void> {
+  const { ctx, w } = run;
+  const v = w.variant;
+  const tx = w.tx!;
+  tx.order = order;
+  tx.state = "open";
+  await ctx.hop("c-cmd-repo", `save order ${order.id}`, { ms: CALL, tone: "write", carry: `save ${order.id}` });
+  if (v === "same-tx") {
+    await ctx.hop("c-repo-db", `begin, insert order ${order.id}, update seat ${order.seat}`, { ms: DB, tone: "write", carry: "2 rows" });
+    tx.sent = true;
+    await ctx.hop("c-repo-read", `update ${order.seat} in the read table`, { ms: DB, tone: "write", carry: "1 row" });
+    w.refill = w.read.copy();
+    w.refill.markSold(order.seat);
+    await ctx.hop("c-repo-read", "updated, not committed", reply(DB, undefined, "write"));
+    await ctx.hop("c-repo-db", "commit both tables", { ms: DB, tone: "write", carry: "commit" });
+    w.commit(order, loaded.version, CLERK);
+    w.read = w.refill;
+    w.refill = null;
+  } else {
+    const what = { sourced: "append 1 event", "read-store": "3 rows, commit", split: "2 rows, commit", "one-model": "2 rows, commit" }[v];
+    const label = v === "sourced" ? `append the sale of ${order.seat} if the stream is at version ${loaded.version}` : `insert order ${order.id}, update seat ${order.seat}${v === "read-store" ? ", insert the outbox row" : ""}, commit`;
+    await ctx.hop("c-repo-db", label, { ms: DB, tone: "write", carry: what });
+    w.commit(order, loaded.version, CLERK);
   }
-  return { id, sold: w.tables.get(id) !== null, version: 0 };
-}
-
-function writeState(v: Variant, w: World): Map<string, boolean> {
-  return new Map(SEATS.map((s) => [s, seatOnWrite(v, w, s).sold]));
-}
-
-const count = (m: Map<string, boolean>): number => [...m.values()].filter(Boolean).length;
-const writeSold = (v: Variant, w: World): number => count(writeState(v, w));
-const behind = (v: Variant, w: World): number => (v === "read-store" ? w.outbox.length : w.log.length - w.projected);
-
-function writeMark(v: Variant, w: World): string {
-  return v === "sourced" ? `${w.log.length} events` : `${writeSold(v, w)} of ${TOTAL} sold`;
-}
-const readMark = (w: World): string => `${count(w.read)} of ${TOTAL} sold`;
-function lagMark(v: Variant, w: World): string {
-  const n = behind(v, w);
-  return n === 0 ? "caught up" : `${n} event${n === 1 ? "" : "s"} behind`;
-}
-
-function pick(w: World): string | null {
-  for (let i = 0; i < SEATS.length; i++) {
-    const id = SEATS[(FIRST_PICK + i) % SEATS.length]!;
-    if (!w.view.get(id)) return id;
+  tx.state = "saved";
+  tx.sent = true;
+  w.sale = { order: order.id, seat: order.seat };
+  if (isAsync(v)) {
+    tx.position = w.head;
+    w.written.push({ t: w.now, position: w.head });
+    run.tasks.push(project(run));
   }
-  return null;
+  paint(run);
+  await ctx.hop("c-repo-db", v === "sourced" ? `stored at position ${w.head}` : "committed", reply(DB, v === "sourced" ? `position ${w.head}` : "committed", "write"));
+  await ctx.hop("c-cmd-repo", "saved", reply(CALL, undefined, "write"));
 }
 
-async function load(ctx: RunContext, v: Variant, w: World, id: string): Promise<Seat> {
-  if (v === "sourced") {
-    await ctx.hop("c-cmd-repo", `load seat ${id}`, { ms: 200 });
-    await ctx.hop("c-repo-db", `read the stream of ${id}`, { ms: 300 });
-    const seat = seatOnWrite(v, w, id);
-    await ctx.hop("c-repo-db", `${seat.version} event${seat.version === 1 ? "" : "s"}`, { back: true, ms: 300 });
-    await ctx.hop("c-cmd-repo", `replayed, ${id} ${seat.sold ? "sold" : "free"} at version ${seat.version}`, { back: true, ms: 200 });
-    return seat;
-  }
-  await ctx.hop("c-cmd-repo", `load seat ${id}`, { ms: 200 });
-  await ctx.hop("c-repo-db", `SELECT seat ${id}`, { ms: 300 });
-  const seat = seatOnWrite(v, w, id);
-  await ctx.hop("c-repo-db", seat.sold ? "sold" : "free", { back: true, ms: 300 });
-  await ctx.hop("c-cmd-repo", `seat ${id}`, { back: true, ms: 200 });
-  return seat;
-}
-
-async function save(ctx: RunContext, v: Variant, w: World, order: Order, loaded: Seat): Promise<void> {
-  await ctx.hop("c-cmd-repo", `save order ${order.id}`, { ms: 200 });
-  switch (v) {
-    case "sourced": {
-      await ctx.hop("c-repo-db", `append ${order.seat} sold, expects version ${loaded.version}`, { ms: 300 });
-      const current = seatOnWrite(v, w, order.seat).version;
-      if (current !== loaded.version) throw new VersionConflict(order.seat);
-      w.log.push({ type: "SeatSold", seq: w.nextSeq++, order: order.id, seat: order.seat });
-      ctx.mark("db", writeMark(v, w), "write");
-      ctx.mark("projector", lagMark(v, w), "event");
-      await ctx.hop("c-repo-db", `version ${loaded.version + 1}`, { back: true, ms: 300 });
-      break;
-    }
-    case "read-store": {
-      await ctx.hop("c-repo-db", "INSERT order and outbox row", { ms: 300 });
-      w.tables.set(order.seat, order.id);
-      w.outbox.push({ type: "SeatSold", seq: w.nextSeq++, order: order.id, seat: order.seat });
-      ctx.mark("db", writeMark(v, w), "write");
-      ctx.mark("projector", lagMark(v, w), "event");
-      await ctx.hop("c-repo-db", "COMMIT", { back: true, ms: 300 });
-      break;
-    }
-    case "same-tx": {
-      await ctx.hop("c-repo-db", "BEGIN, INSERT order", { ms: 300 });
-      await ctx.hop("c-repo-read", `UPDATE ${order.seat} in read table`, { ms: 300 });
-      await ctx.hop("c-repo-read", "1 row", { back: true, ms: 300 });
-      await ctx.hop("c-repo-db", "COMMIT", { ms: 300 });
-      w.tables.set(order.seat, order.id);
-      w.read.set(order.seat, true);
-      ctx.mark("db", writeMark(v, w), "write");
-      ctx.mark("readdb", readMark(w), "write");
-      await ctx.hop("c-repo-db", "committed", { back: true, ms: 300 });
-      break;
-    }
-    default: {
-      await ctx.hop("c-repo-db", "INSERT order", { ms: 300 });
-      w.tables.set(order.seat, order.id);
-      ctx.mark("db", writeMark(v, w), "write");
-      await ctx.hop("c-repo-db", "1 row", { back: true, ms: 300 });
-    }
-  }
-  await ctx.hop("c-cmd-repo", "saved", { back: true, ms: 200 });
-}
-
-async function purchase(ctx: RunContext, v: Variant): Promise<Order | null> {
-  let w = world(v);
-  if (writeSold(v, w) === TOTAL) {
-    worlds.set(v, seed());
-    w = world(v);
-  }
-  const id = pick(w);
-  if (!id) return null;
-  await ctx.hop("c-client-api", `POST /orders  seat ${id}`, { ms: 420 });
-  await ctx.hop("c-api-cmd", `buy ${id}`, { ms: 200 });
-  const seat = await load(ctx, v, w, id);
-  await ctx.hop("c-cmd-order", `place order, ${id}`, { ms: 180 });
+async function sell(run: Run): Promise<boolean> {
+  const { ctx, w } = run;
+  const seat = w.pick();
+  const request = w.ask(`sell ${seat}`);
+  await ctx.hop("c-client-api", `sell seat ${seat}`, { ms: NET, tone: "write", carry: `sell ${seat}` });
+  await ctx.hop("c-api-cmd", `sell seat ${seat}`, { ms: CALL, tone: "write" });
+  const loaded = await load(run, seat);
+  await ctx.hop("c-cmd-order", `can ${seat} be sold?`, { ms: RULE, tone: "write", carry: `sell ${seat}` });
   let order: Order;
   try {
-    order = Order.place(w.nextOrder, seat);
-  } catch (err) {
-    if (!(err instanceof SeatTaken)) throw err;
-    await ctx.hop("c-cmd-order", "seat taken", { back: true, ms: 180, tone: "fail" });
-    await ctx.hop("c-api-cmd", "rejected", { back: true, ms: 200, tone: "fail" });
-    await ctx.hop("c-client-api", `409 Conflict  ${id} already sold`, { back: true, ms: 420, tone: "fail" });
-    w.view.set(id, true);
-    ctx.note(`the app showed ${id} free from a stale map`, "fail");
-    ctx.mark("client", `${id} already sold`, "fail");
-    return null;
+    order = w.place(loaded);
+  } catch (error) {
+    if (!(error instanceof SeatTaken)) throw error;
+    w.tx!.state = "refused";
+    ctx.mark("order", "", "fail");
+    await ctx.hop("c-cmd-order", `refused, ${seat} is sold`, reply(RULE, "sold", "fail"));
+    await ctx.hop("c-api-cmd", "refused", reply(CALL, undefined, "fail"));
+    await ctx.hop("c-client-api", `409 Conflict, ${seat} is already sold`, reply(NET, "409 Conflict", "fail"));
+    request.reply = `409 ${seat} sold`;
+    request.tone = "fail";
+    ctx.mark("client", "");
+    w.screen?.markSold(seat);
+    return false;
   }
-  w.nextOrder += 1;
-  await ctx.hop("c-cmd-order", `order ${order.id}`, { back: true, ms: 180 });
-  try {
-    await save(ctx, v, w, order, seat);
-  } catch (err) {
-    if (!(err instanceof VersionConflict)) throw err;
-    await ctx.hop("c-repo-db", "version conflict", { back: true, ms: 300, tone: "fail" });
-    await ctx.hop("c-cmd-repo", "conflict", { back: true, ms: 200, tone: "fail" });
-    await ctx.hop("c-api-cmd", "rejected", { back: true, ms: 200, tone: "fail" });
-    await ctx.hop("c-client-api", "409 Conflict", { back: true, ms: 420, tone: "fail" });
-    return null;
-  }
-  await ctx.hop("c-api-cmd", `order ${order.id}, ${order.seat} sold`, { back: true, ms: 200 });
-  await ctx.hop("c-client-api", `201 Created  order ${order.id}, ${order.seat} sold`, { back: true, ms: 420, tone: "ok" });
-  w.view.set(order.seat, true);
-  ctx.mark("client", `order ${order.id}, ${order.seat} sold`, "ok");
-  return order;
+  await ctx.hop("c-cmd-order", `order ${order.id}`, reply(RULE, `order ${order.id}`, "write"));
+  await save(run, order, loaded);
+  const at = isAsync(w.variant) ? `, position ${w.head}` : "";
+  await ctx.hop("c-api-cmd", `order ${order.id}, ${seat} sold${at}`, reply(CALL, undefined, "write"));
+  await ctx.hop("c-client-api", `201 Created, order ${order.id}, ${seat} sold${at}`, reply(NET, at ? `201, position ${w.head}` : "201 Created", "ok"));
+  request.reply = `201 order ${order.id}`;
+  request.tone = "ok";
+  w.screen?.markSold(seat);
+  return true;
 }
 
-async function project(ctx: RunContext, v: Variant): Promise<void> {
-  const w = world(v);
-  if (!isAsync(v) || behind(v, w) === 0) return;
+function apply(run: Run, map: SeatMap, batch: readonly SeatSold[]): void {
+  for (const event of batch) map.markSold(event.seat);
+  map.position = batch[batch.length - 1]!.position;
+  if (map === run.w.read) run.w.applied.push({ t: run.w.now, position: map.position });
+}
+
+const seatsOf = (batch: readonly SeatSold[]): string => (batch.length === 1 ? `${batch[0]!.seat} sold` : plural(batch.length, "event"));
+
+async function project(run: Run): Promise<void> {
+  const { ctx, w } = run;
   await ctx.wait(POLL_MS);
-  while (behind(v, w) > 0) {
-    const batch = v === "read-store" ? w.outbox.slice() : w.log.filter((e) => e.seq > w.projected);
-    const seats = batch.map((e) => e.seat).join(", ");
-    const from = v === "read-store" ? "from the outbox" : `after event ${w.projected}`;
-    await ctx.hop("e-db-proj", `${seats} sold, ${from}`, { tone: "event", ms: 380 });
-    await ctx.hop("c-proj-read", `set ${seats} sold`, { tone: "event", ms: 320 });
-    for (const e of batch) w.read.set(e.seat, true);
-    ctx.mark("readdb", readMark(w), "event");
-    if (v === "read-store") {
-      await ctx.hop("c-proj-db", `mark outbox row${batch.length === 1 ? "" : "s"} done`, { tone: "event", ms: 320 });
-      w.outbox = w.outbox.filter((e) => !batch.includes(e));
-    } else {
-      w.projected = batch[batch.length - 1]!.seq;
-    }
-    ctx.mark("projector", lagMark(v, w), "ok");
-  }
+  const batch = w.unprojected();
+  if (batch.length === 0) return;
+  await ctx.hop("e-db-proj", `${seatsOf(batch)}, position ${batch[batch.length - 1]!.position}`, { ms: EVENT, tone: "event", carry: seatsOf(batch) });
+  await ctx.hop("c-proj-read", `set ${seatsOf(batch)}`, { ms: DB, tone: "event", carry: `set ${seatsOf(batch)}` });
+  apply(run, w.read, batch);
+  paint(run);
+  if (w.variant !== "read-store") return;
+  await ctx.hop("c-proj-db", `mark ${plural(batch.length, "outbox row")} done`, { ms: DB, tone: "event", carry: "mark done" });
+  for (const row of w.outbox) if (batch.includes(row.event)) row.done = true;
 }
 
-async function readMap(ctx: RunContext, v: Variant, bought?: string): Promise<void> {
-  const w = world(v);
-  await ctx.hop("c-client-api", "GET /seat-map", { ms: 420, tone: "read" });
-  let snapshot: Map<string, boolean>;
-  switch (v) {
-    case "one-model":
-      await ctx.hop("c-api-cmd", "seat map", { ms: 200, tone: "read" });
-      await ctx.hop("c-cmd-repo", "all seats", { ms: 200, tone: "read" });
-      await ctx.hop("c-repo-db", "SELECT seats JOIN orders", { ms: 300, tone: "read" });
-      snapshot = writeState(v, w);
-      await ctx.hop("c-repo-db", `${TOTAL} rows`, { back: true, ms: 300, tone: "read" });
-      await ctx.hop("c-cmd-repo", `${TOTAL} Seat entities`, { back: true, ms: 200, tone: "read" });
-      await ctx.hop("c-api-cmd", "mapped to seat map", { back: true, ms: 200, tone: "read" });
-      break;
-    case "split":
-      await ctx.hop("c-api-query", "seat map", { ms: 200, tone: "read" });
-      await ctx.hop("c-query-db", "SELECT id, sold FROM seats", { ms: 300, tone: "read" });
-      snapshot = writeState(v, w);
-      await ctx.hop("c-query-db", `${TOTAL} rows`, { back: true, ms: 300, tone: "read" });
-      await ctx.hop("c-api-query", "flat seat map", { back: true, ms: 200, tone: "read" });
-      break;
-    default:
-      await ctx.hop("c-api-query", "seat map", { ms: 200, tone: "read" });
-      await ctx.hop("c-query-read", v === "same-tx" ? "SELECT all rows" : "GET seat map", { ms: 300, tone: "read" });
-      snapshot = new Map(w.read);
-      await ctx.hop("c-query-read", v === "same-tx" ? `${TOTAL} rows` : "1 document", { back: true, ms: 300, tone: "read" });
-      await ctx.hop("c-api-query", "flat seat map", { back: true, ms: 200, tone: "read" });
+async function query(run: Run, wants: number | null): Promise<SeatMap> {
+  const { ctx, w } = run;
+  if (w.variant === "one-model") {
+    await ctx.hop("c-api-cmd", "the seat map", { ms: CALL, tone: "read" });
+    await ctx.hop("c-cmd-repo", "load every seat", { ms: CALL, tone: "read", carry: "all seats" });
+    await ctx.hop("c-repo-db", "read every seat with its order", { ms: DB, tone: "read", carry: `${TOTAL} seats` });
+    w.take(ALL, "read");
+    await ctx.hop("c-repo-db", `${TOTAL} seats and their orders`, reply(DB, `${TOTAL} seats, orders`, "read"));
+    await ctx.hop("c-cmd-repo", `${TOTAL} seat objects`, reply(CALL, `${TOTAL} objects`, "read"));
+    w.built = w.writeSide();
+    await ctx.wait(700);
+    await ctx.hop("c-api-cmd", "the seat map built from the objects", reply(CALL, undefined, "read"));
+    return w.built;
   }
-  const stale = bought !== undefined && !snapshot.get(bought);
-  await ctx.hop("c-client-api", "200 OK", { back: true, ms: 420, tone: stale ? "fail" : "ok" });
-  w.view = new Map(snapshot);
-  const taken = `${count(snapshot)} of ${TOTAL} taken`;
-  if (bought === undefined) {
-    ctx.mark("client", taken, "read");
-    return;
+  await ctx.hop("c-api-query", wants === null ? "the seat map" : `the seat map at position ${wants} or later`, { ms: CALL, tone: "read" });
+  if (w.variant === "split") {
+    await ctx.hop("c-query-db", "seat, price and sold for every seat", { ms: DB, tone: "read", carry: "3 columns" });
+    w.take(ALL, "read");
+    await ctx.hop("c-query-db", `${TOTAL} rows`, reply(DB, `${TOTAL} rows`, "read"));
+    w.built = w.writeSide();
+    await ctx.wait(700);
+    await ctx.hop("c-api-query", "the seat map", reply(CALL, undefined, "read"));
+    return w.built;
   }
-  if (stale) {
-    ctx.note(`map shows ${bought} free, the write side has it sold`, "fail");
-    ctx.mark("client", `${count(snapshot)} taken, ${bought} free`, "fail");
-  } else {
-    ctx.mark("client", `${count(snapshot)} taken, ${bought} sold`, "ok");
+  const lookup = { wants, at: w.read.position, answer: null as SeatMap | null, waiting: false };
+  w.lookup = lookup;
+  const asked = w.now + DB;
+  for (;;) {
+    await ctx.hop("c-query-read", "read the seat map", { ms: DB, tone: "read", carry: "seat map" });
+    lookup.at = w.read.position;
+    if (wants === null || w.read.position >= wants) break;
+    await ctx.hop("c-query-read", `the read store is at position ${w.read.position}`, reply(DB, `position ${w.read.position}`, "read"));
+    lookup.waiting = true;
+    await ctx.wait(300);
   }
+  const answer = w.read.copy();
+  if (isAsync(w.variant)) w.readings.push({ asked, t: w.now, position: w.read.position, stale: w.misses(answer) });
+  await ctx.hop("c-query-read", `the seat map, ${answer.count} sold`, reply(DB, `${answer.count} sold`, "read"));
+  lookup.waiting = false;
+  lookup.answer = answer;
+  await ctx.hop("c-api-query", "the seat map", reply(CALL, undefined, "read"));
+  return answer;
 }
 
-async function buy(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const order = await purchase(ctx, v);
-  if (order) await project(ctx, v);
+async function openMap(run: Run, wants: number | null = null): Promise<void> {
+  const { ctx, w } = run;
+  const request = w.ask(wants === null ? "seat map" : `map at ${wants}`);
+  await ctx.hop("c-client-api", wants === null ? "open the seat map" : `open the seat map at position ${wants} or later`, { ms: NET, tone: "read", carry: wants === null ? "seat map" : `seat map at ${wants}` });
+  const answer = await query(run, wants);
+  const stale = w.misses(answer);
+  await ctx.hop("c-client-api", `200 OK, ${answer.count} of ${TOTAL} sold`, reply(NET, `200, ${answer.count} sold`, stale ? "fail" : "ok"));
+  w.screen = answer.copy();
+  request.reply = w.sale ? `200 ${w.sale.seat} ${stale ? "free" : "sold"}` : `200 ${answer.count} sold`;
+  request.tone = stale ? "fail" : "read";
+  if (stale) ctx.mark("client", `${w.sale!.seat} shown free`, "fail");
 }
 
-async function seatMap(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  await Promise.all([readMap(ctx, v), project(ctx, v)]);
+async function rebuildInPlace({ ctx, w }: Run): Promise<void> {
+  await ctx.hop("c-db-read", "fill the read table again from orders and seats, in one transaction", { ms: 600, tone: "event", carry: `${TOTAL} rows` });
+  w.refill = w.writeSide();
+  await ctx.wait(500);
+  await ctx.hop("c-db-read", "commit", reply(500, "commit", "event"));
+  w.read = w.refill;
+  w.refill = null;
+  w.table += 1;
 }
 
-async function buyThenMap(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const order = await purchase(ctx, v);
-  if (!order) return;
-  await Promise.all([readMap(ctx, v, order.seat), project(ctx, v)]);
+async function rebuildBeside({ ctx, w }: Run): Promise<void> {
+  w.next = new SeatMap();
+  const events = w.variant === "sourced" ? w.log : SEATS.filter((s) => w.load(s).order !== null).map((seat, i) => ({ position: i + 1, order: w.load(seat).order!, seat }));
+  w.replayed.push({ t: w.now, position: 0 });
+  if (w.variant === "read-store") {
+    await ctx.hop("c-proj-db", "read every seat from the write tables", { ms: DB, tone: "event", carry: "all seats" });
+    w.take(ALL, "read");
+    await ctx.hop("c-proj-db", `${TOTAL} rows`, reply(DB, `${TOTAL} rows`, "event"));
+  }
+  for (let i = 0; i < events.length; i += REPLAY_BATCH) {
+    const batch = events.slice(i, i + REPLAY_BATCH);
+    const last = batch[batch.length - 1]!.position;
+    const span = batch.length === 1 ? `event ${last}` : `events ${batch[0]!.position} to ${last}`;
+    if (w.variant === "sourced") await ctx.hop("e-db-proj", span, { ms: 320, tone: "event", carry: span });
+    await ctx.hop("c-proj-read", `${plural(batch.length, "sold seat")} into the new table`, { ms: DB, tone: "event", carry: plural(batch.length, "seat") });
+    for (const event of batch) w.next.markSold(event.seat);
+    w.next.position = last;
+    w.replayed.push({ t: w.now, position: last });
+  }
+  await ctx.hop("c-proj-read", "queries read the new table from here on", { ms: EVENT, tone: "event", carry: "switch" });
+  w.read = w.next;
+  w.read.position = w.head;
+  w.next = null;
+  w.switched = w.now;
+  w.table += 1;
 }
 
-async function rebuild(ctx: RunContext): Promise<void> {
-  const v = ctx.variant as Variant;
-  const w = world(v);
-  if (!hasReadModel(v)) {
-    ctx.note("no read model: the seat map is queried from the write tables", "read");
-    ctx.mark("db", writeMark(v, w), "read");
-    return;
-  }
-  if (v === "same-tx") {
-    await ctx.hop("c-db-read", "refill read table from seats", { ms: 600 });
-    w.read = writeState(v, w);
-    ctx.mark("readdb", readMark(w), "event");
-    await ctx.hop("c-db-read", `${TOTAL} rows, one transaction`, { back: true, ms: 600 });
-    return;
-  }
-  const next = new Map(SEATS.map((s) => [s, false]));
-  if (v === "read-store") {
-    ctx.note("outbox rows are gone once done, so the rebuild reads the write tables", "event");
-    await ctx.hop("c-proj-db", "SELECT id, sold FROM seats", { ms: 360 });
-    const rows = writeState(v, w);
-    await ctx.hop("c-proj-db", `${TOTAL} rows`, { back: true, ms: 360 });
-    for (const [s, sold] of rows) next.set(s, sold);
-    await ctx.hop("c-proj-read", `write ${TOTAL} rows to a new table`, { ms: 320 });
-    ctx.mark("projector", `new table, ${count(next)} sold`, "event");
-  } else {
-    const upTo = w.log.length;
-    ctx.mark("projector", `replayed 0 of ${upTo}`, "event");
-    for (let i = 0; i < upTo; i += REPLAY_BATCH) {
-      const batch = w.log.slice(i, Math.min(i + REPLAY_BATCH, upTo));
-      const first = batch[0]!.seq;
-      const last = batch[batch.length - 1]!.seq;
-      await ctx.hop("e-db-proj", `events ${first} to ${last}`, { ms: 360 });
-      for (const e of batch) next.set(e.seat, true);
-      await ctx.hop("c-proj-read", `${batch.length} seats to the new table`, { ms: 300 });
-      ctx.mark("projector", `replayed ${last} of ${upTo}`, "event");
-    }
-    w.projected = w.log[upTo - 1]?.seq ?? 0;
-  }
-  await ctx.hop("c-proj-read", "switch queries to the new table", { ms: 320 });
-  w.read = next;
-  ctx.mark("readdb", readMark(w), "ok");
-  ctx.mark("projector", lagMark(v, w), "ok");
-  await project(ctx, v);
-}
+const finish = async (run: Run): Promise<void> => void (await Promise.all(run.tasks));
 
 export const runtime: BlueprintRuntime = {
-  scenarios: { buy, map: seatMap, "buy-map": buyThenMap, rebuild },
-  reset,
-  marks: (variant) => {
-    const v = variant as Variant;
-    const w = world(v);
-    if (!w) return {};
-    const out: Record<string, string> = { db: writeMark(v, w) };
-    if (hasReadModel(v)) out.readdb = readMark(w);
-    if (isAsync(v)) out.projector = lagMark(v, w);
-    return out;
+  scenarios: {
+    async buy(ctx) {
+      const run = await start(ctx);
+      await sell(run);
+      await finish(run);
+    },
+    async map(ctx) {
+      const run = await start(ctx);
+      run.w.screen = null;
+      await openMap(run);
+    },
+    async "buy-map"(ctx) {
+      const run = await start(ctx);
+      await sell(run);
+      await openMap(run);
+      await finish(run);
+    },
+    async stale(ctx) {
+      const run = await start(ctx);
+      await sell(run);
+      await openMap(run);
+      await sell(run);
+      await finish(run);
+    },
+    async wait(ctx) {
+      const run = await start(ctx);
+      await sell(run);
+      await openMap(run, run.w.head);
+      await finish(run);
+    },
+    async rebuild(ctx) {
+      const run = await start(ctx);
+      await (run.w.variant === "same-tx" ? rebuildInPlace(run) : rebuildBeside(run));
+      paint(run);
+    },
   },
+  marks: (variant) => worlds.get(variant as VariantId)?.marks() ?? {},
+  view: (variant) => view(worlds.get(variant as VariantId)!),
 };

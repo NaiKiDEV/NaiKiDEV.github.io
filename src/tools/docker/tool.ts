@@ -1,5 +1,5 @@
-import type { Tool } from "../kit/types";
-import { BASE, DOCKERIGNORE, MANIFESTS_FIRST, MULTI_STAGE, PINNED, PLATFORM_BASE, SHARED_BASE, SOURCE_FIRST, WITH_CACHE_MOUNT, type DockerPreset } from "./project";
+import type { Tool } from "../kit/types.ts";
+import { BASE, DOCKERIGNORE, MANIFESTS_FIRST, MULTI_STAGE, PINNED, PLATFORM_BASE, SHARED_BASE, SOURCE_FIRST, WITH_CACHE_MOUNT, type DockerPreset } from "./project.ts";
 
 const files = (dockerfile: string, ignore = DOCKERIGNORE): DockerPreset["files"] => ({ Dockerfile: dockerfile, ".dockerignore": ignore });
 

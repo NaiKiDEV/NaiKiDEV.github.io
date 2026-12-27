@@ -1,5 +1,5 @@
-import { tierOf, type Overrides, type Resolved } from "../kit/resolve";
-import type { Mode, TokenType } from "../kit/tokens";
+import { tierOf, type Overrides, type Resolved } from "../kit/resolve.ts";
+import type { Mode, TokenType } from "../kit/tokens.ts";
 
 export type Action = "red" | "teal" | "indigo";
 export type Corners = "square" | "soft" | "round";
@@ -58,11 +58,13 @@ export function decisions(values: Readonly<Record<string, string>>): Decisions {
 
 export const ROWS = [
   "button.primary.background",
-  "button.primary.text",
   "seat.selected.background",
-  "button.radius",
-  "card.radius",
+  "button.primary.text",
   "screen.background",
+  "button.radius",
+  "field.radius",
+  "seat.radius",
+  "card.radius",
 ] as const;
 
 export const CSS_ROWS = ["button.primary.background", "button.primary.text", "button.radius", "seat.selected.background", "screen.background"] as const;

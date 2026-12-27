@@ -1,4 +1,4 @@
-import type { Guide } from "../kit/types";
+import type { Guide } from "../kit/types.ts";
 
 export const guide: Guide = {
   slug: "components",

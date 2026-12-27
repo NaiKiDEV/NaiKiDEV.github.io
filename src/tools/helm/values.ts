@@ -1,4 +1,4 @@
-import { ConvertError, Int, YamlError, goPrint, isMap, parseFirst, toValue, type V, type VMap } from "./yaml";
+import { ConvertError, Int, YamlError, goPrint, isMap, parseFirst, toValue, type V, type VMap } from "./yaml.ts";
 
 export interface Src {
   readonly label: string;
@@ -182,12 +182,14 @@ class Strvals {
   private i = 0;
   private readonly runes: string[];
 
-  constructor(
-    text: string,
-    private readonly mode: Mode,
-    private readonly src: Src,
-    private readonly readFile: (path: string) => string | null,
-  ) {
+  private readonly mode: Mode;
+  private readonly src: Src;
+  private readonly readFile: (path: string) => string | null;
+
+  constructor(text: string, mode: Mode, src: Src, readFile: (path: string) => string | null) {
+    this.mode = mode;
+    this.src = src;
+    this.readFile = readFile;
     this.runes = [...text];
   }
 

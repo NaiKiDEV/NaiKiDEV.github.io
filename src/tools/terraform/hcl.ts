@@ -21,12 +21,15 @@ export interface Block {
 }
 
 export class HclError extends Error {
-  constructor(
-    readonly summary: string,
-    readonly detail: string,
-    readonly line: number,
-  ) {
+  readonly summary: string;
+  readonly detail: string;
+  readonly line: number;
+
+  constructor(summary: string, detail: string, line: number) {
     super(summary);
+    this.summary = summary;
+    this.detail = detail;
+    this.line = line;
   }
 }
 
@@ -130,7 +133,11 @@ function lex(src: string, startLine = 1): Tok[] {
 
 class Parser {
   private at = 0;
-  constructor(private readonly toks: Tok[]) {}
+  private readonly toks: Tok[];
+
+  constructor(toks: Tok[]) {
+    this.toks = toks;
+  }
 
   private peek(): Tok {
     return this.toks[this.at] ?? { t: "eof", line: 0 };

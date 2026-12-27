@@ -1,0 +1,80 @@
+.cp-pane {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17.2rem);
+  gap: 0 1.6rem;
+  height: 100%;
+}
+
+.cp-parts {
+  display: none;
+}
+
+.cp-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.cp-pane .shd-gpu {
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.cp-pane .shd-read {
+  --shd-read-label: 6.4rem;
+  --shd-read-color: 0.9rem;
+
+  gap: 0.35rem;
+}
+
+.cp-pane .shd-read-lead {
+  display: none;
+}
+
+.cp-part.is-values,
+.cp-parts {
+  position: relative;
+  z-index: 1;
+}
+
+@container shd (width < 40rem) {
+  .cp-pane {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1.3rem minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .cp-parts {
+    display: flex;
+    gap: 1.1rem;
+  }
+
+  .cp-parts .cw-tab {
+    padding-block: 0.1rem 0.2rem;
+    font-size: 0.75rem;
+  }
+
+  .cp-part {
+    grid-area: 2 / 1;
+    visibility: hidden;
+  }
+
+  .cp-part.is-shown {
+    visibility: inherit;
+  }
+
+  .cp-pane.is-reading > .shd-gpu,
+  .cp-pane.is-reading > .shd-sheet {
+    visibility: hidden;
+  }
+
+  .cp-pane .shd-read-head {
+    display: none;
+  }
+
+  .cp-pane .shd-read-row {
+    height: 1.12rem;
+  }
+}

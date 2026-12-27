@@ -1,201 +1,112 @@
-import type { RunContext, Tone } from "../kit/types";
-import { HOP, PAUSE, QUICK, type Flow, type Scenario } from "./common";
-import {
-  AMOUNT,
-  CALL_TIMEOUT,
-  Entry,
-  HOLD_SECONDS,
-  LATE_ANSWER,
-  ORDER,
-  Payments,
-  Provider,
-  SEATS,
-  Sales,
-  clock,
-  decide,
-  seatList,
-  type Command,
-  type Message,
-  type MessageType,
-  type ProcessRow,
-  type ProviderMode,
-} from "./model";
+import type { RunContext } from "../kit/types";
+import { HOP, LOST, PAUSE, QUICK, markProvider, type Flow } from "./common";
+import { AMOUNT, CALL_TIMEOUT, HOLD_SECONDS, LATE_ANSWER, ORDER, SEATS, clock, seatList } from "./model";
+import { decide, type Command, type Message, type MessageType } from "./process";
+import { ManagedWorld } from "./world";
 
-class World {
-  readonly sales = new Sales();
-  readonly payments = new Payments();
-  readonly entry = new Entry();
-  readonly provider: Provider;
-  readonly store = new Map<number, ProcessRow>();
-  now = 0;
-  nextId = 1;
-  redeliver: MessageType | null = null;
+const ROUTES: Readonly<Record<MessageType, string>> = {
+  "order placed": "e-sales-pm",
+  "payment captured": "e-pay-pm",
+  "payment declined": "e-pay-pm",
+  "payment refunded": "e-pay-pm",
+  "tickets issued": "e-entry-pm",
+  deadline: "e-sched-pm",
+};
 
-  constructor(mode: ProviderMode) {
-    this.provider = new Provider(mode);
-  }
+function markDue(ctx: RunContext, w: ManagedWorld): void {
+  const waits = w.row?.step === "paying" && w.now < w.row.due;
+  ctx.mark("scheduler", waits ? `${ORDER} due ${clock(w.row!.due)}` : "", "event");
 }
 
-let w = new World("approve");
-
-const modes: Record<Scenario, ProviderMode> = { order: "approve", declined: "decline", timeout: "lose-answer", twice: "approve" };
-
-function rowMark(): string {
-  const row = w.store.get(ORDER);
-  return row ? `${row.order} ${row.step}, version ${row.version}` : "no process yet";
-}
-
-function dueMark(): string {
-  const row = w.store.get(ORDER);
-  return row && row.step === "paying" && w.now < row.due ? `${row.order} due ${clock(row.due)}` : "nothing due";
-}
-
-function marks(): Record<string, string> {
-  return {
-    client: "",
-    sales: w.sales.mark(),
-    payments: w.payments.mark(),
-    entry: w.entry.mark(),
-    provider: w.provider.mark(),
-    "pm-db": rowMark(),
-    scheduler: dueMark(),
-  };
-}
-
-const message = (type: MessageType, seats?: readonly string[]): Message => ({ id: w.nextId++, type, order: ORDER, seats });
-
-async function deliver(ctx: RunContext, arrow: string, msg: Message, label: string): Promise<void> {
-  await ctx.hop(arrow, label, { ms: HOP, tone: "event" });
-  const before = w.store.get(msg.order);
-  const d = decide(before, msg, w.now);
+async function deliver(ctx: RunContext, w: ManagedWorld, msg: Message): Promise<void> {
+  await ctx.hop(ROUTES[msg.type], `message ${msg.id}, ${msg.type}, order ${msg.order}`, { ms: HOP, tone: "event", carry: msg.type });
+  const d = decide(w.row, msg, w.now);
   if (d.outcome === "duplicate") {
-    ctx.note("message id already handled, ignored", "read");
+    await ctx.hop("c-pm-db", `message ${msg.id} was handled before`, { back: true, ms: QUICK, tone: "read", carry: `${msg.id} is known` });
+    w.last = { id: msg.id, outcome: d.outcome };
+    ctx.mark("pm", `message ${msg.id} handled before, ignored`, "read");
     return;
   }
-  if (!d.row) {
-    ctx.note(`no process for ${msg.order}, ignored`, "read");
-    return;
-  }
-  const label2 = d.outcome === "ignored" ? `message recorded, still ${d.row.step}` : `${d.row.step}, version ${d.row.version}`;
-  await ctx.hop("c-pm-db", label2, { ms: QUICK, tone: "write" });
-  w.store.set(msg.order, d.row);
-  ctx.mark("pm-db", rowMark(), d.outcome === "ignored" ? "read" : "write");
-  ctx.mark("scheduler", dueMark(), "write");
+  if (!d.row) return;
+  await ctx.hop("c-pm-db", `${d.row.step}, version ${d.row.version}`, { ms: QUICK, tone: "write", carry: `version ${d.row.version}` });
+  w.row = d.row;
+  w.last = { id: msg.id, outcome: d.outcome };
+  markDue(ctx, w);
   if (d.outcome === "ignored") {
-    ctx.note(`process is ${before?.step}, ${msg.type} ignored`, "read");
+    ctx.mark("pm", `${msg.type} ignored`, "read");
     return;
   }
   if (w.redeliver === msg.type) {
     w.redeliver = null;
     await ctx.wait(QUICK);
-    await deliver(ctx, arrow, msg, `${label}, delivered again`);
+    await deliver(ctx, w, msg);
   }
-  for (const cmd of d.commands) await execute(ctx, cmd);
+  for (const command of d.commands) await execute(ctx, w, command);
 }
 
-async function execute(ctx: RunContext, cmd: Command): Promise<void> {
-  switch (cmd.type) {
-    case "charge":
-      return chargeCommand(ctx);
-    case "issue tickets": {
-      const seats = cmd.seats ?? [];
-      await ctx.hop("c-pm-entry", `issue tickets ${seatList(seats)}`, { ms: HOP, tone: "write" });
-      const r = w.entry.issue(cmd.order, seats);
-      ctx.mark("entry", w.entry.mark(), r.issued ? "write" : "read");
-      return deliver(ctx, "e-entry-pm", message("tickets issued"), `tickets issued for ${cmd.order}`);
-    }
-    case "confirm order": {
-      await ctx.hop("c-pm-sales", `confirm order ${cmd.order}`, { ms: HOP, tone: "write" });
-      w.sales.confirm(cmd.order);
-      ctx.mark("sales", w.sales.mark(), "ok");
-      ctx.note(`order ${cmd.order} confirmed`, "ok");
-      return;
-    }
-    case "cancel order": {
-      await ctx.hop("c-pm-sales", `cancel order ${cmd.order}`, { ms: HOP, tone: "fail" });
-      const released = w.sales.cancel(cmd.order, "cancelled");
-      ctx.mark("sales", w.sales.mark(), "fail");
-      ctx.note(`order ${cmd.order} cancelled, ${released.length ? seatList(released) : "no seats"} released`, "fail");
-      return;
-    }
-    case "refund":
-      return refundCommand(ctx);
-  }
-}
-
-async function chargeCommand(ctx: RunContext): Promise<void> {
-  await ctx.hop("c-pm-pay", `charge ${AMOUNT}`, { ms: HOP, tone: "write" });
-  const payment = w.payments.start(ORDER);
-  ctx.mark("payments", w.payments.mark(), "write");
-  await ctx.hop("c-pay-prov", `charge ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "write" });
-  const result = w.provider.charge(ORDER);
-  if (!w.provider.answers()) {
-    await ctx.hop("c-pay-prov", `no answer after ${CALL_TIMEOUT} s`, { back: true, ms: HOP * 2, tone: "fail" });
-    payment.status = "unknown";
-    ctx.mark("payments", w.payments.mark(), "fail");
-    ctx.note(`charge for ${ORDER} recorded as unknown`, "fail");
+async function execute(ctx: RunContext, w: ManagedWorld, { type, seats }: Command): Promise<void> {
+  if (type === "charge") return charge(ctx, w);
+  if (type === "refund") return refund(ctx, w);
+  if (type === "issue tickets") {
+    await ctx.hop("c-pm-entry", `issue tickets for ${seatList(seats ?? [])}`, { ms: HOP, tone: "write", carry: type });
+    if (w.commit("entry", "tickets", `${SEATS.length} tickets issued`, () => w.entry.issue(ORDER, seats))) await deliver(ctx, w, w.message("tickets issued", ORDER));
     return;
   }
-  const tone: Tone = result === "captured" ? "write" : "fail";
-  await ctx.hop("c-pay-prov", result, { back: true, ms: HOP, tone });
-  payment.status = result;
-  ctx.mark("payments", w.payments.mark(), tone);
-  ctx.mark("provider", w.provider.mark(), tone);
-  await deliver(ctx, "e-pay-pm", message(result === "captured" ? "payment captured" : "payment declined"), result === "captured" ? `payment captured, ${AMOUNT}` : "payment declined");
+  if (type === "confirm order") {
+    await ctx.hop("c-pm-sales", `confirm order ${ORDER}`, { ms: HOP, tone: "write", carry: type });
+    if (w.commit("sales", "confirmed", "order confirmed", () => w.sales.confirm(ORDER))) ctx.mark("client", `${ORDER} confirmed`, "ok");
+    return;
+  }
+  await ctx.hop("c-pm-sales", `cancel order ${ORDER}`, { ms: HOP, tone: "read", carry: type });
+  if (w.commit("sales", "cancelled", "order cancelled", () => w.sales.cancel(ORDER, "cancelled"), { undoes: "placed" })) ctx.mark("client", `${ORDER} cancelled`, "fail");
 }
 
-async function refundCommand(ctx: RunContext): Promise<void> {
-  await ctx.hop("c-pm-pay", `refund ${AMOUNT}`, { ms: HOP, tone: "fail" });
-  await ctx.hop("c-pay-prov", `refund ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "fail" });
-  const ok = w.provider.refund(ORDER);
-  await ctx.hop("c-pay-prov", ok ? "refunded" : "refund refused", { back: true, ms: HOP, tone: ok ? "ok" : "fail" });
-  const payment = w.payments.start(ORDER);
-  if (ok) payment.status = "refunded";
-  ctx.mark("payments", w.payments.mark(), ok ? "ok" : "fail");
-  ctx.mark("provider", w.provider.mark(), ok ? "ok" : "fail");
-  if (ok) await deliver(ctx, "e-pay-pm", message("payment refunded"), `payment refunded, ${AMOUNT}`);
+async function charge(ctx: RunContext, w: ManagedWorld): Promise<void> {
+  await ctx.hop("c-pm-pay", `charge ${AMOUNT}`, { ms: HOP, tone: "write", carry: `charge ${AMOUNT}` });
+  if (!w.commit("payments", "started", "charge started", () => w.payments.start(ORDER))) return;
+  await ctx.hop("c-pay-prov", `charge ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "write", carry: `charge ${AMOUNT}` });
+  const result = w.provider.charge(ORDER);
+  markProvider(ctx, w);
+  if (!w.provider.answers) {
+    await ctx.hop("c-pay-prov", `no answer after ${CALL_TIMEOUT} s`, { back: true, ms: LOST, tone: "fail", carry: `no answer after ${CALL_TIMEOUT} s` });
+    w.commit("payments", "unknown", "no answer, unknown", () => w.payments.set(ORDER, "unknown"), { failed: true });
+    return;
+  }
+  await ctx.hop("c-pay-prov", result, { back: true, ms: HOP, tone: result === "captured" ? "write" : "fail", carry: result });
+  if (result === "captured") w.commit("payments", "captured", "payment captured", () => w.payments.set(ORDER, "captured"));
+  else w.commit("payments", "declined", "card declined", () => w.payments.set(ORDER, "declined"), { failed: true });
+  await deliver(ctx, w, w.message(result === "captured" ? "payment captured" : "payment declined", ORDER));
 }
 
-async function place(ctx: RunContext): Promise<void> {
-  await ctx.hop("c-client-sales", `POST /orders  ${seatList(SEATS)}`, { ms: HOP, tone: "write" });
-  w.sales.place(ORDER, SEATS, w.now);
-  ctx.mark("sales", w.sales.mark(), "write");
-  await ctx.hop("c-client-sales", `202 Accepted, order ${ORDER} pending`, { back: true, ms: HOP, tone: "write" });
-  ctx.mark("client", `202, order ${ORDER} pending`, "write");
-  await deliver(ctx, "e-sales-pm", message("order placed", SEATS), `order placed, ${seatList(SEATS)}, ${AMOUNT}`);
+async function refund(ctx: RunContext, w: ManagedWorld): Promise<void> {
+  await ctx.hop("c-pm-pay", `refund ${AMOUNT}`, { ms: HOP, tone: "read", carry: `refund ${AMOUNT}` });
+  await ctx.hop("c-pay-prov", `refund ${AMOUNT}, key ${ORDER}`, { ms: HOP, tone: "read", carry: `refund ${AMOUNT}` });
+  if (!w.provider.refund(ORDER)) return;
+  markProvider(ctx, w);
+  await ctx.hop("c-pay-prov", "refunded", { back: true, ms: HOP, tone: "read", carry: "refunded" });
+  w.commit("payments", "refunded", "payment refunded", () => w.payments.set(ORDER, "refunded"), { undoes: "captured" });
+  await deliver(ctx, w, w.message("payment refunded", ORDER));
 }
 
-async function deadline(ctx: RunContext): Promise<void> {
+async function deadline(ctx: RunContext, w: ManagedWorld): Promise<void> {
+  await ctx.wait(PAUSE);
   w.now = HOLD_SECONDS;
-  await deliver(ctx, "e-sched-pm", message("deadline"), `${clock(w.now)}, deadline for ${ORDER}`);
+  await deliver(ctx, w, w.message("deadline", ORDER));
 }
 
-async function lateCapture(ctx: RunContext): Promise<void> {
-  w.now = LATE_ANSWER;
-  await ctx.hop("e-prov-pay", `${clock(w.now)}, captured ${AMOUNT}, key ${ORDER}`, { ms: HOP * 2, tone: "event" });
-  const payment = w.payments.start(ORDER);
-  payment.status = "captured";
-  ctx.mark("payments", w.payments.mark(), "event");
-  ctx.mark("provider", w.provider.mark(), "fail");
-  await deliver(ctx, "e-pay-pm", message("payment captured"), `payment captured, ${AMOUNT}`);
-}
-
-export const managed: Flow = {
-  reset(scenario) {
-    w = new World(modes[scenario]);
-    if (scenario === "twice") w.redeliver = "payment captured";
+export const managed: Flow<ManagedWorld> = {
+  start: (scenario) => new ManagedWorld(scenario),
+  async run(ctx, w, scenario) {
+    await ctx.hop("c-client-sales", `buy ${seatList(SEATS)}`, { ms: HOP, tone: "write", carry: `buy ${seatList(SEATS)}` });
+    w.commit("sales", "placed", "order placed", () => w.sales.place(ORDER, SEATS, w.now));
+    ctx.mark("client", `${ORDER} pending`, "write");
+    await deliver(ctx, w, w.message("order placed", ORDER, SEATS));
+    if (scenario === "order" || scenario === "timeout") await deadline(ctx, w);
+    if (scenario !== "timeout") return;
+    await ctx.wait(PAUSE);
+    w.now = LATE_ANSWER;
+    await ctx.hop("e-prov-pay", `captured ${AMOUNT}, key ${ORDER}`, { ms: LOST, tone: "event", carry: `captured ${AMOUNT}` });
+    w.commit("payments", "captured", "payment captured", () => w.payments.set(ORDER, "captured"));
+    await deliver(ctx, w, w.message("payment captured", ORDER));
   },
-  async run(ctx, scenario) {
-    await place(ctx);
-    if (scenario === "order") {
-      await ctx.wait(PAUSE);
-      await deadline(ctx);
-    } else if (scenario === "timeout") {
-      await ctx.wait(PAUSE);
-      await deadline(ctx);
-      await ctx.wait(PAUSE);
-      await lateCapture(ctx);
-    }
-  },
-  marks,
 };

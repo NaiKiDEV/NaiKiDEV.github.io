@@ -1,7 +1,20 @@
-import { useMemo, type ChangeEvent } from "react";
-import { setFocus, useFigureState } from "../kit/flags";
-import { Timeline, Transport, inputAt, useTape, valueAt, type LaneSpec } from "../kit/tape/index.ts";
-import { BUGS, FIGURE, INPUT_LANE, LANES, SCRIPTED, cancelModes, shownKey, type Lane, type Shown } from "./scenario.ts";
+import { useCallback, useMemo, type ChangeEvent } from "react";
+import { useFigureState } from "../kit/flags";
+import {
+  Legend,
+  PlayButton,
+  Plot,
+  TimeText,
+  Transport,
+  describeRuns,
+  inputAt,
+  useHead,
+  useTape,
+  type LegendItem,
+} from "../kit/tape/index.ts";
+import { Chart } from "./Chart.tsx";
+import { BUGS, FIGURE, LANES, SCRIPTED, cancelModes } from "./scenario.ts";
+import { layoutFor, nameOf, shownAt } from "./view.ts";
 import "../figures.css";
 import "./cancel-modes.css";
 
@@ -10,57 +23,44 @@ interface Props {
   readonly flags?: boolean;
 }
 
-interface ResultProps {
-  readonly shown: Shown | null | undefined;
-  readonly query: string;
-  readonly compact: boolean;
-}
+const WIDE = layoutFor("wide");
+const NARROW = layoutFor("narrow");
+const DOCKED = layoutFor("docked");
 
-function Result({ shown, query, compact }: ResultProps) {
-  if (!shown) return <span className="cm-result is-empty">empty</span>;
-  const state = shown.stale ? " is-stale" : shown.query !== query ? " is-behind" : "";
-  return (
-    <span className={`cm-result${state}`} title={shown.stale ? "stale" : undefined}>
-      <code>"{shown.query}"</code>
-      {!compact && <span>{shown.count} results</span>}
-      {!compact && shown.stale && <span className="cm-stale">stale</span>}
-    </span>
-  );
-}
+const LEGEND: readonly LegendItem[] = [
+  { label: "running", mark: <rect className="lg-live" x={0.5} y={1.5} width={17} height={9} rx={1} /> },
+  { label: "waiting", mark: <line className="lg-wait" x1={0} x2={18} y1={6} y2={6} /> },
+  { label: "aborted, still going", mark: <line className="lg-strip" x1={1} x2={17} y1={0} y2={0} transform="translate(0 6) skewX(-35)" /> },
+  { label: "for the current input", mark: <rect className="lg-good" x={0} y={1} width={18} height={10} /> },
+  { label: "stale", mark: <rect className="lg-bad" x={0} y={1} width={18} height={10} /> },
+];
 
 export default function CancelModesFigure({ compact = false, flags = false }: Props) {
   const figure = useFigureState(FIGURE);
   const bug = flags ? (BUGS.find((name) => figure.flags[name]) ?? null) : null;
   const scenario = useMemo(() => cancelModes(bug), [bug]);
-  const tape = useTape({ scenario, initial: SCRIPTED });
-  const query = inputAt(tape.tape, tape.t)?.value ?? "";
+  const tape = useTape({ scenario, initial: SCRIPTED, tail: 900 });
+  const { head, recording } = tape;
+  const query = useHead(head, (t) => inputAt(tape.tape, t)?.value ?? "");
 
-  const laneLabel = (lane: Lane) => (lane === "switch" && bug === "parallel-default" ? "default" : lane);
-
-  const lanes: LaneSpec[] = [
-    { id: INPUT_LANE, label: "input", marks: true },
-    ...LANES.map((lane) => ({
-      id: lane,
-      label: laneLabel(lane),
-      detail: <Result shown={valueAt<Shown | null>(tape.frame, shownKey(lane))} query={query} compact={compact} />,
-    })),
-  ];
+  const describe = useCallback(
+    (t: number) => {
+      const boxes = LANES.map((lane) => {
+        const shown = shownAt(recording, lane, t);
+        return `${lane} shows ${shown ? `${shown.count} results for ${nameOf(shown.query)}${shown.stale ? ", stale" : ""}` : "nothing"}`;
+      });
+      return `${describeRuns(recording, t)} ${boxes.join("; ")}.`;
+    },
+    [recording],
+  );
 
   const onChange = (event: ChangeEvent<HTMLInputElement>) => tape.input(event.target.value);
 
   return (
-    <figure className={`fig cm${compact ? " is-compact" : ""}`} data-bug={bug ?? undefined}>
+    <figure ref={tape.root} className={`fig has-tape cm${compact ? " is-compact" : ""}`} data-bug={bug ?? undefined}>
       {!compact && (
         <div className="cm-search">
-          <input
-            type="search"
-            value={query}
-            onChange={onChange}
-            placeholder="Search"
-            aria-label="Search"
-            autoComplete="off"
-            spellCheck={false}
-          />
+          <input type="search" value={query} onChange={onChange} placeholder="Search" aria-label="Search" autoComplete="off" spellCheck={false} />
           {query !== "" && (
             <button type="button" className="cm-clear" aria-label="Clear" title="Clear" onClick={() => tape.input("")}>
               <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true">
@@ -70,23 +70,41 @@ export default function CancelModesFigure({ compact = false, flags = false }: Pr
           )}
         </div>
       )}
-      <Timeline
-        frame={tape.frame}
-        duration={tape.duration}
-        end={tape.end}
-        lanes={lanes}
-        layout={tape.layout}
+      <Plot
+        tape={tape}
+        wide={compact ? DOCKED : WIDE}
+        narrow={compact ? DOCKED : NARROW}
+        top={compact ? DOCKED.tick[1] : WIDE.tick[1]}
+        name="Runs and results per mode"
         label="Time"
+        describe={describe}
         focus={figure.focus}
-        compact={compact}
-        onFocus={(part) => setFocus(FIGURE, part)}
-        onSeek={tape.seek}
-        onScrub={tape.pause}
-        playing={tape.playing}
-      />
-      <Transport t={tape.t} end={tape.end} playing={tape.playing} onToggle={tape.toggle}>
-        {compact && <code className="cm-query">"{query}"</code>}
-      </Transport>
+        corner={
+          compact && (
+            <>
+              <PlayButton tape={tape} />
+              <TimeText head={head} />
+            </>
+          )
+        }
+      >
+        {(plot) => (
+          <Chart
+            plot={plot}
+            recording={recording}
+            tape={tape.tape}
+            head={head}
+            size={compact ? "docked" : plot.narrow ? "narrow" : "wide"}
+            bug={bug}
+            focus={figure.focus}
+          />
+        )}
+      </Plot>
+      {!compact && (
+        <Transport tape={tape}>
+          <Legend items={LEGEND} />
+        </Transport>
+      )}
     </figure>
   );
 }

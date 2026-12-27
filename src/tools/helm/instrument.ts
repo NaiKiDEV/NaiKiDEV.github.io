@@ -1,290 +1,354 @@
 import "./instrument.css";
-import type { GutterMark, Instrument, InstrumentHost, Token } from "../kit/types";
-import { TEMPLATE_FILES, VALUE_FILES, run, type Result, type Row } from "./model";
-import type { HelmPreset, View } from "./project";
+import { onStageOpen, stageVisible } from "../../lib/stage.ts";
+import type { GutterMark, Instrument, InstrumentHost } from "../kit/types.ts";
+import { BoardView } from "./board-view.ts";
+import type { Cell } from "./board.ts";
+import { releaseText, resultText, summary, tipFor } from "./describe.ts";
+import { HEAD, NARROW } from "./draw.ts";
+import { HistoryView } from "./history-view.ts";
+import { EMPTY } from "./history.ts";
+import type { Light, Target } from "./links.ts";
+import { LoomView } from "./loom-view.ts";
+import { TEMPLATE_FILES, VALUE_FILES } from "./model.ts";
+import { paint } from "./paint.ts";
+import { fileOf, lightOf, marksOf, sameTarget } from "./pointing.ts";
+import type { FileId, HelmPreset, View } from "./project.ts";
+import { Shell, VIEW_LABEL } from "./shell.ts";
+import { Snapshot, beforePreset, fromPreset } from "./state.ts";
+import { Surface } from "./surface.ts";
+import { toV } from "./values.ts";
+import { toYaml } from "./yaml.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
+const HOLD = 520;
+const FILES: readonly string[] = [...VALUE_FILES, ...TEMPLATE_FILES];
+
+interface Point {
+  readonly target: Target | null;
+  readonly cell: Cell | null;
+  readonly x: number;
+  readonly y: number;
 }
 
-function paintYamlLine(line: string): Token[] {
-  const tokens: Token[] = [];
-  let rest = line;
-  const key = /^(\s*(?:- )*)([^\s#'"][^:#]*?|"[^"]*"|'[^']*')(:)(?=\s|$)/.exec(rest);
-  if (key) {
-    if (key[1]) tokens.push({ text: key[1] });
-    tokens.push({ text: key[2] ?? "", kind: "key" });
-    tokens.push({ text: ":" });
-    rest = rest.slice(key[0].length);
-  }
-  const re = /("(?:[^"\\]|\\.)*"?|'(?:[^']|'')*'?)|((?:^|\s)#.*$)/g;
-  let last = 0;
-  for (const m of rest.matchAll(re)) {
-    const at = m.index ?? 0;
-    if (at > last) tokens.push({ text: rest.slice(last, at) });
-    tokens.push({ text: m[0], kind: m[1] ? "str" : "comment" });
-    last = at + m[0].length;
-  }
-  if (last < rest.length) tokens.push({ text: rest.slice(last) });
-  return tokens;
-}
-
-function paintYaml(text: string): Token[][] {
-  return text.split("\n").map(paintYamlLine);
-}
-
-const KEYWORD = /^(if|else|end|range|with|define|template|include|block|break|continue)$/;
-
-function paintTemplate(text: string): Token[][] {
-  return text.split("\n").map((line) => {
-    const tokens: Token[] = [];
-    let last = 0;
-    for (const m of line.matchAll(/\{\{.*?(\}\}|$)/g)) {
-      const at = m.index ?? 0;
-      if (at > last) tokens.push(...paintYamlLine(line.slice(last, at)));
-      const action = m[0];
-      if (/^\{\{-?\s*\/\*/.test(action)) tokens.push({ text: action, kind: "comment" });
-      else {
-        for (const part of action.match(/"(?:[^"\\]|\\.)*"?|`[^`]*`?|[A-Za-z_][\w]*|[^"`A-Za-z_]+/g) ?? []) {
-          if (part.startsWith('"') || part.startsWith("`")) tokens.push({ text: part, kind: "str" });
-          else if (KEYWORD.test(part)) tokens.push({ text: part, kind: "key" });
-          else tokens.push({ text: part, kind: "var" });
-        }
-      }
-      last = at + action.length;
-    }
-    if (last < line.length) tokens.push(...paintYamlLine(line.slice(last)));
-    return tokens;
-  });
-}
-
-function summary(r: Result): string {
-  const lines = r.error.replace(/^Error: /, "").split("\n").filter((l) => l.trim());
-  const last = (lines[lines.length - 1] ?? "").trim();
-  if (r.stage === "yaml" && r.error.includes("yaml: ")) return `invalid YAML, ${r.error.slice(r.error.indexOf("yaml: ") + 6)}`;
-  const m = /^(?:execution|parse) error at \([^)]*\): (.*)$/.exec(last) ?? /> ?: (?:error calling \w+: )?(.*)$/.exec(last);
-  return m ? (m[1] ?? last) : last;
-}
-
-function escapeRe(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-}
+const NOWHERE: Point = { target: null, cell: null, x: 0, y: 0 };
 
 function createInstrument(): Instrument<HelmPreset> {
+  const reduced = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   let host: InstrumentHost | null = null;
-  let files: Record<string, string> = {};
-  let command = "";
+  let current = new Snapshot({}, "", null);
+  let drawn = current;
   let view: View = "manifest";
-  let current: Result | null = null;
-  let focusIds: string[] = [];
+  let hold = 0;
+  let missed: (() => void) | null = null;
+  let terms: readonly string[] = [];
+  let pointed: Target | null = null;
+  let kept: Target | null = null;
+  let light: Light | null = null;
+  let dims = false;
   let failed = false;
-  let pinned = false;
+  let untouched = false;
+  const marked = new Map<string, string>();
 
-  const head = el("div", "hm-head");
-  const cmd = el("textarea", "hm-cmd");
-  cmd.rows = 2;
-  cmd.spellcheck = false;
-  cmd.setAttribute("autocapitalize", "off");
-  cmd.setAttribute("autocomplete", "off");
-  cmd.setAttribute("aria-label", "Command");
-  const views = el("div", "hm-views");
-  views.setAttribute("role", "group");
-  views.setAttribute("aria-label", "Output");
-  const valuesBtn = el("button", "tl-tab", "Merged values");
-  valuesBtn.type = "button";
-  const manifestBtn = el("button", "tl-tab", "Rendered manifest");
-  manifestBtn.type = "button";
-  views.append(valuesBtn, manifestBtn);
-  head.append(cmd, views);
+  const board = new BoardView();
+  const loom = new LoomView(false);
+  const indent = new LoomView(true);
+  const history = new HistoryView();
+  const active = (): BoardView | LoomView | HistoryView => (view === "values" ? board : view === "manifest" ? loom : view === "indent" ? indent : history);
 
-  const body = el("div", "hm-body");
-  const notices = el("div", "hm-notices");
-  const rows = el("div", "hm-rows");
-  rows.setAttribute("role", "list");
-  rows.setAttribute("aria-label", "Merged values");
-  const manifest = el("pre", "hm-manifest");
-  const manifestCode = el("code");
-  manifest.append(manifestCode);
-  body.append(notices, rows, manifest);
-
-  const foot = el("dl", "tl-readouts hm-foot");
-  const readout = (label: string): HTMLElement => {
-    foot.append(el("dt", "", label));
-    const dd = el("dd");
-    foot.append(dd);
-    return dd;
-  };
-  const layersOut = readout("Values from");
-  const releaseOut = readout("Release");
-  const resultOut = readout("Result");
-
-  function setView(next: View): void {
-    view = next;
-    valuesBtn.setAttribute("aria-pressed", String(view === "values"));
-    manifestBtn.setAttribute("aria-pressed", String(view === "manifest"));
-    rows.hidden = view !== "values";
-    manifest.hidden = view !== "manifest";
-    body.scrollTop = 0;
-    renderNotices();
-    revealProblem();
-  }
-
-  function renderNotices(): void {
-    const r = current;
-    const frag = document.createDocumentFragment();
-    if (r) {
-      for (const w of r.warnings) frag.append(el("p", "hm-warn", w));
-      const showError = r.error && (view === "manifest" || r.stage === "command" || r.stage === "values");
-      if (showError) frag.append(el("p", "hm-error", r.error));
-    }
-    notices.replaceChildren(frag);
-  }
-
-  function renderRows(list: readonly Row[]): void {
-    const frag = document.createDocumentFragment();
-    for (const r of list) {
-      const row = el("div", "hm-row");
-      row.setAttribute("role", "listitem");
-      row.dataset.state = r.state;
-      row.dataset.path = r.path;
-      row.dataset.note = String(Boolean(r.note));
-      const text = el("span", "hm-text", r.text);
-      text.style.paddingLeft = `${r.depth * 2}ch`;
-      row.append(text, el("span", "hm-src", r.src), el("span", "hm-note", r.note));
-      row.title = [r.text, r.detail, r.note].filter(Boolean).join("\n");
-      frag.append(row);
-    }
-    rows.replaceChildren(frag);
-  }
-
-  function renderManifest(r: Result): void {
-    const frag = document.createDocumentFragment();
-    const text = r.manifest.replace(/\n$/, "");
-    text.split("\n").forEach((line, i) => {
-      const span = el("span", "hm-line");
-      if (r.problem && i + 1 === r.problem) span.classList.add("is-problem");
-      for (const t of line.startsWith("# Source:") ? [{ text: line, kind: "comment" as const }] : paintYamlLine(line)) {
-        if (t.kind) span.append(el("span", `tk-${t.kind}`, t.text));
-        else span.append(t.text);
-      }
-      if (!line) span.append(" ");
-      frag.append(span);
-    });
-    manifestCode.replaceChildren(frag);
-  }
-
-  function render(): void {
-    const r = run(files, command);
-    current = r;
-    renderRows(r.rows);
-    renderManifest(r);
-    renderNotices();
-    layersOut.textContent = r.layers.length ? r.layers.join(", ") : "none";
-    layersOut.title = layersOut.textContent;
-    releaseOut.textContent = r.release ? `${r.release.name} in ${r.release.namespace}, revision ${r.release.revision}, ${r.release.mode}` : "none";
-    const ok = !r.error;
-    resultOut.textContent = ok ? (r.kinds.length ? r.kinds.join(", ") : "no manifests") : summary(r);
-    resultOut.title = r.error || resultOut.textContent;
-    resultOut.dataset.error = String(!ok);
-    if (!ok !== failed) host?.announce(ok ? "Renders" : summary(r));
-    failed = !ok;
-    applyFocus(true);
-    host?.refresh();
-    revealProblem();
-  }
-
-  function revealProblem(): void {
-    if (view !== "manifest") return;
-    const line = manifestCode.querySelector<HTMLElement>(".is-problem");
-    if (!line) return;
-    const top = line.offsetTop;
-    if (top < body.scrollTop || top > body.scrollTop + body.clientHeight - line.offsetHeight) body.scrollTop = Math.max(0, top - body.clientHeight / 2);
-  }
-
-  function applyFocus(on: boolean): void {
-    if (!current) return;
-    for (const row of rows.querySelectorAll<HTMLElement>(".hm-row.is-focus")) row.classList.remove("is-focus");
-    const ids = on ? focusIds : [];
-    rows.classList.toggle("has-focus", ids.some((id) => id.startsWith("value:")));
-    const marks: Record<string, number[]> = {};
-    for (const id of ids) {
-      const at = id.indexOf(":");
-      const kind = id.slice(0, at);
-      const value = id.slice(at + 1);
-      if (kind === "value") {
-        const match = (p: string): boolean => p === value || p.startsWith(`${value}.`) || p.startsWith(`${value}[`);
-        for (const row of rows.querySelectorAll<HTMLElement>(".hm-row")) if (match(row.dataset.path ?? "")) row.classList.add("is-focus");
-        for (const file of VALUE_FILES) {
-          for (const [p, line] of current.lines[file] ?? []) if (match(p)) (marks[file] ??= []).push(line);
-        }
-      } else if (kind === "tpl") {
-        const re = new RegExp(`(^|[^\\w.])${escapeRe(value)}($|[^\\w])`);
-        for (const file of TEMPLATE_FILES) {
-          (files[file] ?? "").split("\n").forEach((line, i) => {
-            if (line.includes("{{") && re.test(line)) (marks[file] ??= []).push(i + 1);
-          });
-        }
-      }
-    }
-    if (pinned && ids.length === 0) {
-      for (const [file, lines] of Object.entries(current.marks)) {
-        for (const [line, tone] of Object.entries(lines)) if (tone === "error") (marks[file] ??= []).push(Number(line));
-      }
-    }
-    for (const file of [...VALUE_FILES, ...TEMPLATE_FILES]) host?.mark(file, marks[file] ?? []);
-    const first = rows.querySelector<HTMLElement>(".hm-row.is-focus");
-    if (first && view === "values") {
-      const top = first.offsetTop;
-      if (top < body.scrollTop || top > body.scrollTop + body.clientHeight - first.offsetHeight) body.scrollTop = Math.max(0, top - body.clientHeight / 3);
-    }
-  }
-
-  cmd.addEventListener("input", () => {
-    pinned = false;
-    command = cmd.value;
-    host?.edited();
-    render();
+  const surface = new Surface({
+    size: (w, h) => active().size(w, h),
+    busy: (now) => stageVisible() && active().busy(now),
+    paint(ctx, colors, width, height, cw, scroll, now) {
+      active().draw({ ctx, colors, width, height, cw, scroll, now, light, dims });
+      if (current.drawable || view === "revisions") return;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = colors.bg;
+      ctx.fillRect(0, HEAD, width, height);
+      ctx.globalAlpha = 1;
+    },
   });
-  valuesBtn.addEventListener("click", () => setView("values"));
-  manifestBtn.addEventListener("click", () => setView("manifest"));
+  const shell = new Shell(surface, { type, run, open, pick, copy });
+  const { command } = shell;
+
+  const animates = (): boolean => !reduced?.matches && !document.hidden && stageVisible();
+  const clock = (): number | null => (animates() ? performance.now() : null);
+
+  function settle(): void {
+    window.clearTimeout(hold);
+    shell.waiting(false);
+    missed = null;
+    pointed = null;
+    shell.hideTip();
+  }
+
+  function show(before: Snapshot | null, now: number | null, play: HelmPreset["play"] | null = null): void {
+    if (view === "revisions") {
+      current = current.withHistory();
+      const was = before?.withHistory();
+      history.show(current.history ?? EMPTY, current.candidate, current.stores, was?.history ? { history: was.history, candidate: play === "write" ? null : was.candidate, stores: was.stores } : null, now);
+      shell.revisions(history.labels(), history.selected);
+    } else {
+      const from = before?.drawable ? before : null;
+      if (view === "values") board.show(drawn.board, from?.board ?? null, now);
+      else (view === "manifest" ? loom : indent).show(drawn.sheet, from?.sheet ?? null, now, play, surface.visible);
+    }
+    surface.fit();
+    surface.redraw();
+  }
+
+  function refresh(): void {
+    const r = current.result;
+    const values = view === "values";
+    shell.report({
+      view,
+      release: releaseText(r),
+      result: resultText(r),
+      error: r.error,
+      warnings: r.warnings,
+      stores: current.stores,
+      label: values ? `Merged values from ${board.sources()}` : view === "revisions" ? history.summary() : `${VIEW_LABEL[view]}: ${resultText(r)}`,
+      words: values
+        ? board
+            .stops()
+            .map((s) => s.text)
+            .join("\n")
+        : view === "revisions"
+          ? history.summary()
+          : r.manifest || r.error,
+    });
+    shell.legend.show(view, drawn.result.sources, surface.width > 0 && surface.width < NARROW);
+    highlight();
+  }
+
+  function highlight(shown: string | null = null): void {
+    const target = pointed ?? kept;
+    light = lightOf(target, terms, drawn, view);
+    dims = terms.length > 0 && !target && (view !== "values" || (light?.paths.size ?? 0) > 0);
+    const next = marksOf(light, current, untouched);
+    for (const file of FILES) {
+      const lines = next.get(file) ?? [];
+      const key = lines.join(",");
+      if ((marked.get(file) ?? "") === key && !(key && file === shown)) continue;
+      marked.set(file, key);
+      host?.mark(file, lines);
+    }
+    surface.redraw();
+  }
+
+  function announceState(): void {
+    const bad = current.result.error !== "";
+    if (bad !== failed) host?.announce(bad ? summary(current.result) : "Renders");
+    failed = bad;
+  }
+
+  function change(next: Snapshot): void {
+    settle();
+    const before = drawn;
+    untouched = false;
+    kept = null;
+    current = next;
+    if (next.drawable) drawn = next;
+    show(next.drawable ? before : null, next.drawable ? clock() : null);
+    refresh();
+    announceState();
+  }
+
+  function type(): void {
+    host?.edited();
+    const gutters = JSON.stringify(current.result.marks);
+    change(new Snapshot(current.files, command.value, current.history));
+    if (JSON.stringify(current.result.marks) !== gutters) host?.refresh();
+  }
+
+  function run(): void {
+    if (!current.stores) return;
+    settle();
+    host?.edited();
+    const before = current.withHistory();
+    view = "revisions";
+    kept = null;
+    current = before.execute();
+    if (current.drawable) drawn = current;
+    surface.scrollTo(0);
+    show(before, clock());
+    refresh();
+    const last = current.history?.revisions.at(-1);
+    host?.announce(last ? history.sentence(last.number) : "The release was removed");
+  }
+
+  function open(next: View): void {
+    settle();
+    view = next;
+    kept = null;
+    show(null, null);
+    refresh();
+    surface.scrollTo(anchor(null));
+  }
+
+  function pick(number: number): void {
+    history.pick(number, clock());
+    shell.revisions(history.labels(), number);
+    surface.fit();
+    refresh();
+    host?.announce(history.sentence(number));
+  }
+
+  function copy(): string {
+    if (view !== "values") return drawn.result.manifest;
+    return toYaml(toV({ kind: "map", value: null, items: [], entries: drawn.result.values, src: { label: "", file: null, detail: "" }, line: 0, over: null }));
+  }
+
+  function anchor(before: Snapshot | null): number {
+    if (view !== "manifest" && view !== "indent") return 0;
+    return (view === "manifest" ? loom : indent).anchor(surface.height - surface.inset, before?.drawable ? before.sheet : null);
+  }
+
+  function begin(p: HelmPreset): void {
+    const writes = view === "revisions" && !p.ran;
+    const earlier = beforePreset(p);
+    const before = earlier ?? (writes ? current : null);
+    const go = (): void => {
+      shell.waiting(false);
+      show(before, performance.now(), p.play ?? (writes ? "write" : null));
+    };
+    if (p.play || !before?.drawable) {
+      go();
+      refresh();
+      surface.scrollTo(anchor(null));
+      return;
+    }
+    show(null, null);
+    refresh();
+    surface.scrollTo(anchor(earlier));
+    if (view === "revisions") history.show(before.history ?? EMPTY, p.ran ? before.candidate : null, before.stores, null, null);
+    else if (view === "values") board.show(before.board, null, null);
+    else (view === "manifest" ? loom : indent).show(before.sheet, null, null);
+    surface.redraw();
+    shell.waiting(true);
+    hold = window.setTimeout(go, HOLD);
+  }
+
+  function point({ target, cell, x, y }: Point): void {
+    const same = sameTarget(target, pointed);
+    pointed = target;
+    if (!same) highlight();
+    shell.showTip(target ? tipFor(target, drawn, board, cell) : [], x, y);
+  }
+
+  function locate(e: MouseEvent): Point {
+    const box = surface.canvas.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    const v = active();
+    const target = (view !== "revisions" && y <= HEAD) || v.busy(performance.now()) ? null : v.hit(x, y + surface.visible.top, surface.width);
+    return { target, cell: view === "values" && target?.kind === "path" ? board.cell(target.path, x, surface.width) : null, x, y };
+  }
+
+  function selectTab(file: FileId): void {
+    const tab = document.querySelector<HTMLButtonElement>(`[data-tab="${CSS.escape(file)}"]`);
+    if (tab && tab.getAttribute("aria-selected") !== "true") tab.click();
+  }
+
+  function keep(at: Point): void {
+    if (at.target?.kind === "revision") {
+      pick(at.target.number);
+      return;
+    }
+    const again = sameTarget(at.target, kept);
+    kept = again ? null : at.target;
+    point(again ? NOWHERE : at);
+    const file = kept ? fileOf(kept, drawn, at.cell) : null;
+    if (!file) return;
+    selectTab(file);
+    highlight(file);
+  }
+
+  function step(by: number): void {
+    const stops = active().stops();
+    const here: Target | null = view === "revisions" ? { kind: "revision", number: history.selected } : (pointed ?? kept);
+    const at = stops.findIndex((s) => sameTarget(s.target, here));
+    const next = stops[at < 0 ? (by > 0 ? 0 : stops.length - 1) : Math.max(0, Math.min(stops.length - 1, at + by))];
+    if (!next) return;
+    if (next.target.kind === "revision") {
+      pick(next.target.number);
+      return;
+    }
+    surface.reveal(next.y, 18);
+    point({ target: next.target, cell: null, x: surface.width * 0.3, y: next.y - surface.visible.top });
+    host?.announce(next.text);
+  }
+
+  surface.canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerType === "touch") return;
+    const at = locate(e);
+    point(at);
+    surface.canvas.style.cursor = at.target ? "pointer" : "default";
+  });
+  surface.canvas.addEventListener("pointerleave", (e) => {
+    if (e.pointerType !== "touch") point(NOWHERE);
+  });
+  surface.canvas.addEventListener("click", (e) => keep(locate(e)));
+  surface.scroller.addEventListener("scroll", shell.hideTip, { passive: true });
+  surface.scroller.addEventListener("blur", () => point(NOWHERE));
+  surface.scroller.addEventListener("keydown", (e) => {
+    const sideways = view === "revisions";
+    const by = e.key === "ArrowDown" || (sideways && e.key === "ArrowRight") ? 1 : e.key === "ArrowUp" || (sideways && e.key === "ArrowLeft") ? -1 : 0;
+    if (by) {
+      e.preventDefault();
+      step(by);
+    } else if (e.key === "Enter" && pointed) keep({ ...NOWHERE, target: pointed });
+    else if (e.key === "Escape" && (pointed || kept)) {
+      e.preventDefault();
+      kept = null;
+      point(NOWHERE);
+      highlight();
+    }
+  });
+  onStageOpen(() => {
+    const start = missed;
+    missed = null;
+    start?.();
+    surface.redraw();
+  });
 
   return {
     mount(h) {
       host = h;
-      h.output.replaceChildren(head, body, foot);
+      h.output.replaceChildren(shell.root);
+      surface.observe();
+      surface.resize();
     },
-    apply(preset) {
-      files = { ...preset.files };
-      command = preset.command;
-      pinned = true;
-      if (cmd.value !== command) cmd.value = command;
-      render();
-      setView(preset.view);
-      const changed = rows.querySelector<HTMLElement>(".hm-row:is([data-state=\"set\"], [data-state=\"over\"], [data-state=\"removed\"])");
-      if (changed && view === "values") body.scrollTop = Math.max(0, changed.offsetTop - body.clientHeight / 4);
-      const tab = document.querySelector<HTMLButtonElement>(`[data-tab="${CSS.escape(preset.tab)}"]`);
-      if (tab && tab.getAttribute("aria-selected") !== "true") tab.click();
+    apply(p) {
+      settle();
+      untouched = true;
+      kept = null;
+      current = fromPreset(p);
+      if (current.drawable) drawn = current;
+      view = p.view;
+      if (command.value !== p.command) command.value = p.command;
+      selectTab(p.tab);
+      highlight(p.tab);
+      announceState();
+      if (animates()) {
+        hold = window.setTimeout(() => begin(p));
+        return;
+      }
+      show(null, null);
+      refresh();
+      surface.scrollTo(anchor(beforePreset(p)));
+      if (!reduced?.matches && !stageVisible()) missed = () => begin(p);
     },
     update(next) {
-      pinned = false;
-      files = { ...files, ...next };
-      render();
+      change(new Snapshot({ ...current.files, ...next }, current.command, current.history));
     },
     gutter(file) {
-      const marks = current?.marks[file] ?? {};
       const out: Record<number, GutterMark> = {};
-      for (const [line, tone] of Object.entries(marks)) out[Number(line)] = { tone };
+      for (const [line, tone] of Object.entries(current.result.marks[file] ?? {})) out[Number(line)] = { tone };
       return out;
     },
-    paint(file, text) {
-      return file.endsWith(".tpl") || file === "deployment.yaml" ? paintTemplate(text) : paintYaml(text);
-    },
+    paint,
     focus(ids, on) {
-      focusIds = on ? [...ids] : [];
-      applyFocus(on);
+      terms = on ? [...ids] : [];
+      highlight();
     },
   };
 }

@@ -56,9 +56,7 @@ export class PaymentProvider {
 export type PaymentState = "captured" | "pending" | "declined" | "refunded";
 
 export interface Translated<Raw> {
-  request: string;
   raw: Raw;
-  reply: string;
   state: PaymentState;
   reference: string;
 }
@@ -76,15 +74,17 @@ const REFUND_STATES: Readonly<Record<ProviderStatus, PaymentState>> = {
 };
 
 export class ProviderAdapter {
-  constructor(private readonly provider: PaymentProvider) {}
+  private readonly provider: PaymentProvider;
+
+  constructor(provider: PaymentProvider) {
+    this.provider = provider;
+  }
 
   charge(amount: Money, key: string): Translated<ProviderCharge> {
     const body = { amount: amount.minor, currency: amount.currency.toLowerCase(), idempotency_key: key };
     const raw = this.provider.createCharge(body);
     return {
-      request: `POST /v1/charges amount=${body.amount} currency=${body.currency}`,
       raw,
-      reply: `{ id: "${raw.id}", status: "${raw.status}" }`,
       state: CHARGE_STATES[raw.status],
       reference: raw.id,
     };
@@ -94,9 +94,7 @@ export class ProviderAdapter {
     const body = { charge: reference, amount: amount.minor };
     const raw = this.provider.createRefund(body);
     return {
-      request: `POST /v1/refunds charge=${body.charge} amount=${body.amount}`,
       raw,
-      reply: `{ id: "${raw.id}", status: "${raw.status}" }`,
       state: REFUND_STATES[raw.status],
       reference,
     };

@@ -1,0 +1,22 @@
+---
+interface Props {
+  name: string;
+}
+
+const { name } = Astro.props;
+---
+
+<svg class="gd-leaders" data-leaders aria-hidden="true" style={`--lead:url(#lead-${name});--lead-on:url(#lead-${name}-on)`}>
+  <defs>
+    {
+      ["", "-on"].map((kind) => (
+        <linearGradient id={`lead-${name}${kind}`} class={`gd-ink${kind}`} gradientUnits="userSpaceOnUse" x1="0" x2="1" y1="0" y2="0">
+          <stop offset="0" class="is-out" />
+          <stop offset="0" class="is-in" />
+          <stop offset="1" class="is-in" />
+          <stop offset="1" class="is-out" />
+        </linearGradient>
+      ))
+    }
+  </defs>
+</svg>

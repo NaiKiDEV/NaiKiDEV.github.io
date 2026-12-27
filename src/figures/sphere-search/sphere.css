@@ -1,48 +1,49 @@
 .sphere {
-  --bench-aspect: 4 / 3;
+  --bench-aspect: 10 / 7;
   --bench-aspect-narrow: 1 / 1;
   gap: 0.8rem;
 }
 
-.sphere.is-compact {
-  --bench-aspect: 16 / 7;
-  --bench-aspect-narrow: 16 / 10;
-  gap: 0.55rem;
-  padding-bottom: 0.75rem;
-}
-
 .sphere-panel {
   display: grid;
-  gap: 0.7rem;
-}
-
-.is-compact .sphere-panel {
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: 0.4rem 1rem;
+  gap: 0.75rem;
 }
 
 .sphere-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.3rem 1.25rem;
 }
 
+.sphere-row p {
+  margin: 0;
+  white-space: nowrap;
+}
+
 .sphere-origin {
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 0;
   align-items: baseline;
-  gap: 0.5rem;
+  gap: 0.6rem;
+  min-width: 0;
+  padding-left: 3px;
   color: var(--text);
   font-weight: 600;
 }
 
+.sphere-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sphere-pin {
+  flex: none;
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 8px rgb(255 178 62 / 0.55);
+  outline: 1px solid rgb(255 178 62 / 0.6);
+  outline-offset: 2px;
   transform: translateY(-0.05rem);
 }
 
@@ -55,8 +56,21 @@
   font-size: 0.78rem;
 }
 
-.sphere-box.is-wrong {
-  color: var(--accent);
+.sphere-box span {
+  min-width: 10ch;
+}
+
+.sphere-box .sphere-lon {
+  min-width: 11ch;
+  text-align: right;
+}
+
+.sphere-km {
+  min-width: 8ch;
+}
+
+.sphere-box.is-wrong .sphere-lon {
+  color: var(--error);
 }
 
 .sphere-radius {
@@ -142,7 +156,7 @@
 .sphere-stats {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem 1.4rem;
+  gap: 0.3rem 1.6rem;
   margin: 0;
   font-size: 0.8125rem;
 }
@@ -151,63 +165,55 @@
   display: inline-flex;
   align-items: baseline;
   gap: 0.45rem;
-  transition: opacity 200ms ease;
 }
 
 .sphere-stat dt {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 0.45rem;
   color: var(--muted);
 }
 
 .sphere-stat dd {
+  min-width: 5ch;
   margin: 0;
   color: var(--text);
   font-family: var(--mono);
   font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.sphere-swatch {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 50%;
-  transform: translateY(-0.03rem);
+.sphere-mark {
+  flex: none;
+  fill: none;
+  stroke-width: 1.4;
 }
 
-.sphere-stat.is-in .sphere-swatch {
-  background: var(--text);
+.sphere-mark.is-in {
+  fill: var(--text);
 }
 
-.sphere-stat.is-checked .sphere-swatch {
-  background: rgb(236 232 223 / 0.5);
+.sphere-mark.is-checked {
+  stroke: var(--text-soft);
 }
 
-.sphere-stat.is-missed .sphere-swatch {
-  width: 0.6rem;
-  height: 0.6rem;
-  border: 1.5px solid var(--accent);
+.sphere-mark.is-missed {
+  stroke: var(--error);
 }
 
-.sphere-stat.is-extra .sphere-swatch {
-  width: 0.55rem;
-  height: 0.55rem;
-  background: var(--accent);
+.sphere-mark.is-extra {
+  fill: var(--error);
 }
 
 .sphere-stat:is(.is-missed, .is-extra):not(.is-zero) dd {
-  color: var(--accent);
-}
-
-.sphere-stat:is(.is-missed, .is-extra).is-zero {
-  opacity: 0.6;
+  color: var(--error);
 }
 
 .flat {
   display: block;
 }
 
-.flat circle {
+.flat :is(circle, rect) {
   stroke: none;
 }
 
@@ -216,7 +222,8 @@
 }
 
 .flat-checked {
-  fill: rgb(236 232 223 / 0.6);
+  stroke: rgb(236 232 223 / 0.75);
+  stroke-width: 0.7;
 }
 
 .flat-in {
@@ -225,12 +232,12 @@
 
 .flat .flat-missed {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--error);
   stroke-width: 1.2;
 }
 
 .flat-extra {
-  fill: var(--accent);
+  fill: var(--error);
 }
 
 .flat-cap {
@@ -240,15 +247,15 @@
   stroke-linejoin: round;
 }
 
-.flat-box {
+.flat .flat-box {
   fill: none;
   stroke: rgb(236 232 223 / 0.75);
   stroke-width: 0.9;
   stroke-dasharray: 4 3;
 }
 
-.flat-box.is-wrong {
-  stroke: var(--accent);
+.flat .flat-box.is-wrong {
+  stroke: var(--error);
 }
 
 .flat .flat-origin {
@@ -257,23 +264,89 @@
   stroke-width: 1.5;
 }
 
+@media (min-width: 641px) {
+  .sphere.is-compact {
+    grid-template-columns: minmax(0, 1fr) 14.6rem;
+    gap: 0 1.1rem;
+  }
+
+  .sphere.is-compact .bench-stage {
+    height: 270px;
+    margin: -1rem 0 -1rem -1rem;
+    border-right: 1px solid var(--line);
+    border-bottom: 0;
+    aspect-ratio: auto;
+  }
+
+  .sphere.is-compact .sphere-panel {
+    align-content: center;
+    gap: 1rem;
+  }
+
+  .sphere.is-compact .sphere-row {
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .sphere.is-compact .sphere-stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.45rem 0.3rem;
+  }
+
+  .sphere.is-compact .sphere-stat,
+  .sphere.is-compact .sphere-stat dt {
+    gap: 0.35rem;
+  }
+}
+
 @media (max-width: 640px) {
+  .sphere.is-compact {
+    --bench-aspect-narrow: 2 / 1;
+    gap: 0.55rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .sphere.is-compact .sphere-panel {
+    gap: 0.5rem;
+  }
+
+  .sphere-row {
+    gap: 0.75rem;
+  }
+
+  .sphere :is(.sphere-box, .sphere-km) {
+    gap: 0.65rem;
+    font-size: 0.72rem;
+  }
+
   .sphere-radius {
     grid-template-columns: auto minmax(0, 1fr) 4.6rem;
     gap: 0.75rem;
   }
 
-  .is-compact .sphere-panel {
-    grid-template-columns: 1fr;
+  .sphere-stats {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 0.3rem 0.5rem;
   }
 
-  .sphere-stats {
-    gap: 0.3rem 1.1rem;
+  .sphere-stat {
+    display: grid;
+    gap: 0.05rem;
+  }
+
+  .sphere-stat dt {
+    gap: 0.3rem;
+  }
+
+  .sphere-stat dd {
+    padding-left: calc(10px + 0.3rem);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sphere-stat,
   .sphere-radius input::-webkit-slider-thumb,
   .sphere-radius input::-moz-range-thumb {
     transition: none;

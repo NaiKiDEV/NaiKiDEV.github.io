@@ -1,5 +1,5 @@
-import type { Overrides } from "../kit/resolve";
-import { BOX_OFFICE, type TokenSet } from "../kit/tokens";
+import type { Overrides } from "../kit/resolve.ts";
+import { BOX_OFFICE, type TokenSet } from "../kit/tokens.ts";
 
 export type Level = "patch" | "minor" | "major";
 
@@ -126,12 +126,24 @@ export function version(parts: readonly number[]): string {
 }
 
 export function nextVersion(r: Release): string | null {
-  const [major, minor, patch] = CURRENT;
-  const b = bump(r);
-  if (b === "major") return version([major + 1, 0, 0]);
-  if (b === "minor") return version([major, minor + 1, 0]);
-  if (b === "patch") return version([major, minor, patch + 1]);
-  return null;
+  return digits(r).map((d) => d.text).join(".") || null;
+}
+
+export const LANES: readonly { id: Level; label: string }[] = [
+  { id: "major", label: "Major" },
+  { id: "minor", label: "Minor" },
+  { id: "patch", label: "Patch" },
+];
+
+export interface Digit {
+  readonly text: string;
+  readonly role: "kept" | "raised" | "reset";
+}
+
+export function digits(r: Release): Digit[] {
+  const top = LANES.findIndex((lane) => lane.id === bump(r));
+  if (top < 0) return [];
+  return CURRENT.map((n, i) => (i < top ? { text: String(n), role: "kept" } : i === top ? { text: String(n + 1), role: "raised" } : { text: "0", role: "reset" }));
 }
 
 export const CURRENT_VERSION = version(CURRENT);

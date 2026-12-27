@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react";
 import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
 import { emitTrace, useLesson } from "../../../pattern-kit/bus";
 import { useReducedMotion } from "../../../figures/kit/tape/useTape";
@@ -8,7 +8,7 @@ import { clock, demoSnapshot, LATER_MS, reopen, restoreDone, setClient, setOnlin
 import { watchEntries } from "./entry";
 import { isPlay, runPlay } from "./play";
 import "./server";
-import { readScreen, resetScreen, traceCache } from "./tracing";
+import { noteRoot, readScreen, resetScreen, traceCache } from "./tracing";
 import "./preview.css";
 
 const PLAY_DELAY_MS = 600;
@@ -105,8 +105,13 @@ export default function Preview() {
     if (shown > 0) setGhostRows(shown);
     resetScreen();
     const label = wipe ? "storage cleared, reopened" : skew > 0 ? "reopened 8 h later" : "reopened";
-    emitTrace({ layer: "presentation", piece: "app", label });
+    noteRoot(emitTrace({ layer: "presentation", piece: "app", label, from: null }).id);
     void reopen({ skew, wipe });
+  }
+
+  function traceHome(event: MouseEvent<HTMLElement>): void {
+    const id = (event.target as Element).closest<HTMLElement>("[data-home]")?.dataset.home;
+    if (id) noteRoot(emitTrace({ layer: "presentation", piece: "list", label: `SunnyPlaces: home ${id}`, from: null }).id);
   }
 
   const busy = !demo.open;
@@ -127,7 +132,7 @@ export default function Preview() {
           Clear
         </button>
       </header>
-      <div className={busy ? "wb-app is-closed" : "wb-app"} ref={host}>
+      <div className={busy ? "wb-app is-closed" : "wb-app"} ref={host} onClickCapture={traceHome}>
         {demo.open ? (
           <AppProviders key={demo.mount} now={clock}>
             <Probe restore={demo.restore} />

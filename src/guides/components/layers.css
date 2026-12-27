@@ -1,0 +1,129 @@
+.cp-layers {
+  margin-top: 2.25rem;
+}
+
+.cp-stack {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.cp-layer {
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+
+.ds.cp-island {
+  display: grid;
+  align-items: center;
+  padding: 16px;
+  border-radius: 3px;
+  background: var(--ds-screen-background);
+}
+
+.ds .cp-raw {
+  display: flex;
+  gap: 4px;
+}
+
+.ds .cp-raw > * {
+  all: revert;
+  color-scheme: light;
+}
+
+.ds .cp-ticket {
+  display: grid;
+  gap: var(--ds-space-stack);
+}
+
+.cp-layers-table {
+  margin-top: 1.25rem;
+}
+
+.cp-layers-table tr {
+  position: relative;
+}
+
+.cp-layers-table tbody th,
+.cp-layers-table tbody td {
+  padding-top: 1.6rem;
+}
+
+.cp-layers-table tr[data-term]:hover > *,
+.cp-layers-table tr[data-term]:focus-visible > *,
+.cp-layers-table tr[data-term].is-on > * {
+  color: var(--accent);
+}
+
+.cp-layers-table tr:focus-visible {
+  outline: none;
+}
+
+.cp-cover {
+  position: absolute;
+  top: 0.6rem;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 1.5rem;
+  width: 100%;
+  font-size: 0;
+}
+
+.cp-cover span {
+  position: relative;
+  height: 4px;
+  background: linear-gradient(var(--line-strong), var(--line-strong)) 0 50% / 100% 1px no-repeat;
+}
+
+.cp-cover span[data-on] {
+  background: currentColor;
+}
+
+.cp-cover span[data-on] + span[data-on]::before {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  width: 1.5rem;
+  height: 4px;
+  background: currentColor;
+  content: "";
+}
+
+@media (max-width: 640px) {
+  .cp-stack {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .cp-cover {
+    position: static;
+    column-gap: 4px;
+    margin-bottom: 0.5rem;
+    color: var(--muted);
+    font-size: 0.6875rem;
+  }
+
+  .cp-cover span {
+    height: auto;
+    padding-top: 9px;
+    background-position: 0 2px;
+  }
+
+  .cp-cover span[data-on] {
+    background: linear-gradient(var(--text-soft), var(--text-soft)) 0 0 / 100% 4px no-repeat;
+    color: var(--text-soft);
+  }
+
+  .cp-cover span[data-on] + span[data-on]::before {
+    width: 4px;
+    height: 4px;
+    background: var(--text-soft);
+  }
+
+  .cp-layers-table tbody td,
+  .cp-layers-table tbody th {
+    grid-column: 1 / -1;
+    padding: 0;
+  }
+}

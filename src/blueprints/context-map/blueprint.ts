@@ -1,19 +1,28 @@
-import type { Blueprint, Box, RegionPlace } from "../kit/types";
+import type { Blueprint, Box, RegionPlace, Route } from "../kit/types";
 
-const staff: Box = { x: 26, y: 14, w: 156, h: 34 };
-const client: Box = { x: 390, y: 14, w: 140, h: 34 };
-const scanner: Box = { x: 390, y: 572, w: 140, h: 34 };
-const legacy: Box = { x: 26, y: 150, w: 156, h: 46 };
-const sales: Box = { x: 390, y: 150, w: 140, h: 46 };
-const order: Box = { x: 390, y: 250, w: 140, h: 46 };
-const entry: Box = { x: 390, y: 452, w: 140, h: 46 };
+const staff: Box = { x: 8, y: 2, w: 138, h: 36 };
+const legacyWide: Box = { x: 8, y: 84, w: 320, h: 304 };
+const legacyNarrow: Box = { x: 8, y: 84, w: 180, h: 304 };
+const salesWide: Box = { x: 392, y: 84, w: 320, h: 154 };
+const salesNarrow: Box = { x: 492, y: 84, w: 220, h: 154 };
+const orderWide: Box = { x: 392, y: 272, w: 320, h: 116 };
+const orderNarrow: Box = { x: 492, y: 272, w: 202, h: 116 };
+const scanner: Box = { x: 8, y: 510, w: 110, h: 36 };
+const entry: Box = { x: 224, y: 450, w: 488, h: 104 };
 
-const counterShort: RegionPlace = { x: 12, y: 70, w: 184, h: 150 };
-const counterTall: RegionPlace = { x: 12, y: 70, w: 184, h: 390 };
-const salesNarrow: RegionPlace = { x: 370, y: 70, w: 336, h: 300 };
-const entryRegion: RegionPlace = { x: 370, y: 410, w: 336, h: 136, label: "end" };
+const entryRegion: RegionPlace = { x: 212, y: 424, w: 508, h: 140 };
+const top = { y: 54, h: 344 };
 
-const base = { staff, client, scanner, legacy, sales, order, entry };
+const mapped: Record<string, Route> = {
+  "c-sales-legacy": { out: "top", in: "bottom", outAt: 0.6463, inAt: 0.5 },
+  "e-sales-entry": { out: "bottom", in: "top", outAt: 0.045, inAt: 0.059 },
+};
+
+const conforming: Record<string, Route> = {
+  "c-staff-legacy": { out: "bottom", in: "top", inAt: 0.2156 },
+  "c-client-sales": { out: "bottom", in: "top", inAt: 0.19 },
+  "c-sales-order": { out: "bottom", in: "top" },
+};
 
 export const blueprint: Blueprint = {
   slug: "context-map",
@@ -21,7 +30,7 @@ export const blueprint: Blueprint = {
   summary: "The kinds of relationship between bounded contexts, and where the translation between their models happens.",
   topics: ["domain", "structure"],
   order: 4,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 570 },
   intro: [
     "A context map records the relationships between the [bounded contexts](/blueprints/bounded-contexts/) of a system, the parts that each have their own model and vocabulary. In most relationships one context is upstream and the other, downstream, depends on it. Domain-driven design names the common relationships: partnership, shared kernel, customer-supplier, conformist, separate ways, anti-corruption layer and open host service. They differ in which team adapts to the other and in where the translation between the two models happens: nowhere when the downstream conforms, in the downstream context with an anti-corruption layer, or once in the upstream context with an open host service.",
     "The example is a venue's ticketing backend, where Sales sells seats online and has to stay in step with an older counter system that the venue's staff sell with.",
@@ -30,78 +39,89 @@ export const blueprint: Blueprint = {
     { id: "staff", label: "Counter staff", sub: "counter and phone", shape: "actor" },
     { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
     { id: "scanner", label: "Door scanner", sub: "handheld", shape: "actor" },
-    { id: "legacy", label: "Counter system", sub: "legacy", shape: "external" },
-    { id: "host", label: "Counter API", sub: "open host service" },
-    { id: "pl", label: "Published language", sub: "version 1", shape: "port" },
-    { id: "adapter", label: "Counter adapter", sub: "facade, legacy API" },
-    { id: "translator", label: "Translator", sub: "statuses, seats, ids" },
-    { id: "sales", label: "Sales", sub: "application" },
-    { id: "order", label: "Order", sub: "seat, price, channel", shape: "core" },
-    { id: "entry", label: "Entry", sub: "door checks" },
-    { id: "catalogue", label: "Catalogue", sub: "shows, seat plans" },
-    { id: "memberships", label: "Memberships", sub: "member prices" },
-    { id: "merch", label: "Merchandise", sub: "separate ways" },
-    { id: "payments", label: "Payments", sub: "charges, refunds" },
-    { id: "psp", label: "Payment provider", shape: "external" },
+    { id: "legacy", label: "Counter system", shape: "external", sheet: true },
+    { id: "host", label: "Counter API", sheet: true },
+    { id: "pl", label: "Published language, v1", shape: "port", sheet: true },
+    { id: "adapter", label: "Counter adapter", sub: "facade, legacy protocol" },
+    { id: "translator", label: "Translator", sheet: true },
+    { id: "sales", label: "Sales", sheet: true },
+    { id: "order", label: "Order", shape: "core", sheet: true },
+    { id: "entry", label: "Entry", sheet: true },
+    { id: "catalogue", label: "Catalogue", sheet: true },
+    { id: "memberships", label: "Memberships", sheet: true },
+    { id: "merch", label: "Merchandise", sheet: true },
+    { id: "payments", label: "Payments", sheet: true },
+    { id: "psp", label: "Payment provider", shape: "external", sheet: true },
   ],
   regions: [
     { id: "r-counter", label: "Counter" },
     { id: "r-sales", label: "Sales" },
     { id: "r-acl", label: "Anti-corruption layer" },
     { id: "r-entry", label: "Entry" },
+    { id: "r-up", label: "Upstream of Sales" },
+    { id: "r-down", label: "Downstream of Sales" },
   ],
   arrows: [
-    { id: "m-sales-cat", from: "sales", to: "catalogue", kind: "depends", label: "conformist" },
-    { id: "m-sales-mem", from: "sales", to: "memberships", kind: "depends", label: "partnership", bend: 26 },
-    { id: "m-mem-sales", from: "memberships", to: "sales", kind: "depends", bend: 26 },
-    { id: "m-sales-legacy", from: "sales", to: "legacy", kind: "depends", label: "ACL" },
-    { id: "m-sales-pay", from: "sales", to: "payments", kind: "depends", label: "customer-supplier" },
-    { id: "m-pay-psp", from: "payments", to: "psp", kind: "depends", label: "ACL" },
-    { id: "m-entry-sales", from: "entry", to: "sales", kind: "depends", label: "published language" },
+    { id: "m-sales-cat", from: "sales", to: "catalogue", kind: "depends", label: "conformist", route: { out: "top", in: "bottom", outAt: 0.1911, inAt: 0.5 } },
+    { id: "m-sales-mem", from: "sales", to: "memberships", kind: "depends", label: "partnership", route: { out: "right", in: "left", outAt: 0.4, inAt: 0.4, mid: 0 } },
+    { id: "m-mem-sales", from: "memberships", to: "sales", kind: "depends", route: { out: "left", in: "right", outAt: 0.55, inAt: 0.55, mid: 0 } },
+    { id: "m-sales-legacy", from: "sales", to: "legacy", kind: "depends", label: "ACL", route: { out: "top", in: "bottom", outAt: 0.6463, inAt: 0.5 } },
+    { id: "m-sales-pay", from: "sales", to: "payments", kind: "depends", label: "customer-supplier", route: { out: "top", in: "bottom", outAt: 0.96, inAt: 0.0806 } },
+    { id: "m-pay-psp", from: "payments", to: "psp", kind: "depends", label: "ACL", route: { out: "top", in: "bottom" } },
+    { id: "m-entry-sales", from: "entry", to: "sales", kind: "depends", label: "published language", route: { out: "top", in: "bottom", outAt: 0.1383, inAt: 0.1057 } },
 
-    { id: "c-staff-legacy", from: "staff", to: "legacy", kind: "call" },
-    { id: "c-client-sales", from: "client", to: "sales", kind: "call", label: "HTTP" },
-    { id: "c-scanner-entry", from: "scanner", to: "entry", kind: "call" },
-    { id: "c-sales-order", from: "sales", to: "order", kind: "call" },
-    { id: "c-sales-legacy", from: "sales", to: "legacy", kind: "call" },
-    { id: "c-entry-legacy", from: "entry", to: "legacy", kind: "call" },
-    { id: "c-sales-adapter", from: "sales", to: "adapter", kind: "call" },
-    { id: "c-adapter-legacy", from: "adapter", to: "legacy", kind: "call" },
-    { id: "c-adapter-tr", from: "adapter", to: "translator", kind: "call" },
-    { id: "c-host-legacy", from: "host", to: "legacy", kind: "call" },
-    { id: "c-sales-host", from: "sales", to: "host", kind: "call", bend: 22 },
-    { id: "e-sales-entry", from: "sales", to: "entry", kind: "event", label: "TicketSold v1", bend: -185 },
-    { id: "e-host-sales", from: "host", to: "sales", kind: "event", label: "SeatTaken v1" },
-    { id: "e-host-entry", from: "host", to: "entry", kind: "event", label: "TicketPaid v1" },
+    { id: "c-map-cat", from: "sales", to: "catalogue", kind: "call", label: "seat plans", route: { out: "top", in: "bottom", outAt: 0.1911, inAt: 0.5 } },
+    { id: "c-map-mem", from: "sales", to: "memberships", kind: "call", label: "member prices", route: { out: "right", in: "left", outAt: 0.4, inAt: 0.4, mid: 0 } },
+    { id: "c-map-pay", from: "sales", to: "payments", kind: "call", label: "charges", route: { out: "top", in: "bottom", outAt: 0.96, inAt: 0.0806 } },
+    { id: "c-map-psp", from: "payments", to: "psp", kind: "call", route: { out: "top", in: "bottom" } },
 
-    { id: "d-sales-order", from: "sales", to: "order", kind: "depends" },
-    { id: "d-order-legacy", from: "order", to: "legacy", kind: "depends", label: "legacy model" },
-    { id: "d-entry-legacy", from: "entry", to: "legacy", kind: "depends", label: "legacy statuses" },
-    { id: "d-sales-adapter", from: "sales", to: "adapter", kind: "depends" },
-    { id: "d-adapter-legacy", from: "adapter", to: "legacy", kind: "depends" },
-    { id: "d-tr-legacy", from: "translator", to: "legacy", kind: "depends", label: "legacy model" },
-    { id: "d-entry-sales", from: "entry", to: "sales", kind: "depends", bend: 185 },
-    { id: "d-sales-pl", from: "sales", to: "pl", kind: "depends" },
-    { id: "d-entry-pl", from: "entry", to: "pl", kind: "depends" },
-    { id: "d-host-pl", from: "host", to: "pl", kind: "depends" },
-    { id: "d-host-legacy", from: "host", to: "legacy", kind: "depends" },
+    { id: "c-staff-legacy", from: "staff", to: "legacy", kind: "call", route: { out: "bottom", in: "top", outAt: 0.5, inAt: 0.383 } },
+    { id: "c-client-sales", from: "client", to: "sales", kind: "call", route: { out: "bottom", in: "top", inAt: 0.277 } },
+    { id: "c-scanner-entry", from: "scanner", to: "entry", kind: "call", route: { out: "top", in: "left", outAt: 0.8, inAt: 0.4 } },
+    { id: "c-sales-order", from: "sales", to: "order", kind: "call", route: { out: "bottom", in: "top", outAt: 0.459 } },
+    { id: "c-sales-legacy", from: "sales", to: "legacy", kind: "call", route: { out: "left", in: "right", inAt: 0.253 } },
+    { id: "c-entry-legacy", from: "entry", to: "legacy", kind: "call", route: { out: "left", in: "bottom", outAt: 0.14, inAt: 0.16 } },
+    { id: "c-sales-adapter", from: "sales", to: "adapter", kind: "call", route: { out: "left", in: "right", outAt: 0.26 } },
+    { id: "c-adapter-legacy", from: "adapter", to: "legacy", kind: "call", route: { out: "left", in: "right", inAt: 0.132 } },
+    { id: "c-adapter-tr", from: "adapter", to: "translator", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-host-legacy", from: "host", to: "legacy", kind: "call", route: { out: "left", in: "right", outAt: 0.2, inAt: 0.1237 } },
+    { id: "c-sales-host", from: "sales", to: "host", kind: "call", route: { out: "left", in: "right", outAt: 0.55, inAt: 0.4505 } },
+    { id: "e-sales-entry", from: "sales", to: "entry", kind: "event", route: { out: "bottom", in: "top", outAt: 0.964, inAt: 0.984 } },
+    { id: "e-host-sales", from: "host", to: "sales", kind: "event", route: { out: "right", in: "left", outAt: 0.16, inAt: 0.1953 } },
+    { id: "e-host-entry", from: "host", to: "entry", kind: "event", route: { out: "bottom", in: "top", outAt: 0.08, inAt: 0.045 } },
+
+    { id: "d-sales-order", from: "sales", to: "order", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.459 } },
+    { id: "d-order-legacy", from: "order", to: "legacy", kind: "depends", route: { out: "left", in: "right", inAt: 0.809 } },
+    { id: "d-entry-legacy", from: "entry", to: "legacy", kind: "depends", label: "legacy statuses", route: { out: "left", in: "bottom", outAt: 0.14, inAt: 0.16 } },
+    { id: "d-sales-adapter", from: "sales", to: "adapter", kind: "depends", route: { out: "left", in: "right", outAt: 0.26 } },
+    { id: "d-adapter-legacy", from: "adapter", to: "legacy", kind: "depends", route: { out: "left", in: "right", inAt: 0.132 } },
+    { id: "d-tr-legacy", from: "translator", to: "legacy", kind: "depends", route: { out: "left", in: "right", outAt: 0.3, inAt: 0.5164 } },
+    { id: "d-entry-sales", from: "entry", to: "sales", kind: "depends", route: { out: "top", in: "bottom", outAt: 0.95, inAt: 0.889 } },
+    { id: "d-sales-pl", from: "sales", to: "pl", kind: "depends", route: { out: "left", in: "right", outAt: 0.9 } },
+    { id: "d-entry-pl", from: "entry", to: "pl", kind: "depends", route: { out: "top", in: "bottom", outAt: 0.275 } },
+    { id: "d-host-pl", from: "host", to: "pl", kind: "depends", route: { out: "bottom", in: "top", outAt: 0.58 } },
+    { id: "d-host-legacy", from: "host", to: "legacy", kind: "depends", route: { out: "left", in: "right", outAt: 0.2, inAt: 0.1237 } },
   ],
   variants: [
     {
       id: "map",
       label: "Context map",
       pieces: {
-        catalogue: { x: 30, y: 60, w: 150, h: 46 },
-        memberships: { x: 290, y: 60, w: 150, h: 46 },
-        merch: { x: 560, y: 60, w: 140, h: 46 },
-        legacy: { x: 30, y: 280, w: 150, h: 46 },
-        sales: { x: 290, y: 280, w: 150, h: 46 },
-        payments: { x: 560, y: 280, w: 140, h: 46 },
-        entry: { x: 290, y: 500, w: 150, h: 46 },
-        psp: { x: 560, y: 500, w: 140, h: 46 },
+        catalogue: { x: 8, y: 26, w: 188, h: 180 },
+        legacy: { x: 228, y: 26, w: 196, h: 180 },
+        psp: { x: 460, y: 26, w: 252, h: 60 },
+        payments: { x: 460, y: 138, w: 252, h: 68 },
+        sales: { x: 8, y: 260, w: 492, h: 172 },
+        memberships: { x: 600, y: 294, w: 112, h: 60 },
+        entry: { x: 8, y: 484, w: 376, h: 80 },
+        merch: { x: 460, y: 484, w: 252, h: 80 },
       },
-      regions: {},
-      subs: { legacy: "legacy, counter team", sales: "online sales" },
+      regions: {
+        "r-up": { x: 0, y: 0, w: 720, h: 214, quiet: true },
+        "r-down": { x: 0, y: 460, w: 392, h: 110, quiet: true, label: "end" },
+      },
+      routes: mapped,
+      arrowLabels: { "c-sales-legacy": "bookings" },
       arrows: [
         "m-sales-cat",
         "m-sales-mem",
@@ -110,42 +130,28 @@ export const blueprint: Blueprint = {
         "m-sales-pay",
         "m-pay-psp",
         "m-entry-sales",
+        "c-map-cat",
+        "c-map-mem",
+        "c-map-pay",
+        "c-map-psp",
         "c-sales-legacy",
+        "e-sales-entry",
       ],
     },
     {
       id: "conformist",
       label: "Conformist",
-      pieces: base,
-      regions: { "r-counter": counterShort, "r-sales": salesNarrow, "r-entry": entryRegion },
+      pieces: { staff, client: { x: 392, y: 2, w: 122, h: 36 }, scanner, legacy: legacyWide, sales: salesWide, order: orderWide, entry },
+      regions: { "r-counter": { x: 0, ...top, w: 336 }, "r-sales": { x: 384, ...top, w: 336 }, "r-entry": entryRegion },
       labels: { order: "Booking" },
-      subs: { order: "ref, B/07, PAID", entry: "asks per scan" },
-      arrows: [
-        "c-staff-legacy",
-        "c-client-sales",
-        "c-scanner-entry",
-        "c-sales-order",
-        "c-sales-legacy",
-        "c-entry-legacy",
-        "d-sales-order",
-        "d-order-legacy",
-        "d-entry-legacy",
-      ],
+      routes: conforming,
+      arrows: ["c-staff-legacy", "c-client-sales", "c-scanner-entry", "c-sales-order", "c-sales-legacy", "c-entry-legacy", "d-sales-order", "d-order-legacy", "d-entry-legacy"],
     },
     {
       id: "acl",
       label: "Anti-corruption layer",
-      pieces: {
-        ...base,
-        adapter: { x: 220, y: 150, w: 136, h: 46 },
-        translator: { x: 220, y: 260, w: 136, h: 46 },
-      },
-      regions: {
-        "r-counter": counterShort,
-        "r-sales": { x: 204, y: 70, w: 502, h: 300 },
-        "r-acl": { x: 210, y: 110, w: 154, h: 214 },
-        "r-entry": entryRegion,
-      },
+      pieces: { staff, client: { x: 492, y: 2, w: 122, h: 36 }, scanner, legacy: legacyNarrow, adapter: { x: 228, y: 104, w: 224, h: 40 }, translator: { x: 228, y: 178, w: 224, h: 210 }, sales: salesNarrow, order: orderNarrow, entry },
+      regions: { "r-counter": { x: 0, ...top, w: 196 }, "r-sales": { x: 212, ...top, w: 508 }, "r-acl": { x: 220, y: 78, w: 240, h: 316 }, "r-entry": entryRegion },
       arrows: [
         "c-staff-legacy",
         "c-client-sales",
@@ -165,8 +171,8 @@ export const blueprint: Blueprint = {
     {
       id: "ohs",
       label: "Open host service",
-      pieces: { ...base, host: { x: 26, y: 290, w: 156, h: 46 }, pl: { x: 26, y: 392, w: 156, h: 42 } },
-      regions: { "r-counter": counterTall, "r-sales": salesNarrow, "r-entry": entryRegion },
+      pieces: { staff, client: { x: 492, y: 2, w: 122, h: 36 }, scanner, legacy: legacyNarrow, host: { x: 228, y: 84, w: 224, h: 188 }, pl: { x: 256, y: 308, w: 204, h: 84 }, sales: salesNarrow, order: orderNarrow, entry },
+      regions: { "r-counter": { x: 0, ...top, w: 468 }, "r-sales": { x: 480, ...top, w: 240 }, "r-entry": { ...entryRegion, label: "end" } },
       arrows: [
         "c-staff-legacy",
         "c-client-sales",
@@ -185,10 +191,10 @@ export const blueprint: Blueprint = {
     },
   ],
   scenarios: [
-    { id: "counter", label: "Counter sale", tone: "write" },
-    { id: "online", label: "Online sale", tone: "write" },
+    { id: "counter", label: "Counter sale", tone: "write", variants: ["conformist", "acl", "ohs"] },
     { id: "rename", label: "Renamed status", tone: "write" },
-    { id: "hold", label: "New status", tone: "write" },
+    { id: "hold", label: "New status", tone: "write", variants: ["conformist", "acl", "ohs"] },
+    { id: "online", label: "Online sale", tone: "write" },
   ],
   sections: [
     {

@@ -1,6 +1,5 @@
 import "@fontsource-variable/ibm-plex-sans/index.css";
 import "@fontsource/ibm-plex-mono/400.css";
-import "./systems.css";
 import { RUNNERS } from "../runners";
 
 async function boot(): Promise<void> {
@@ -13,7 +12,7 @@ async function boot(): Promise<void> {
   }
   try {
     const run = await load();
-    run(root);
+    await run(root);
   } catch (error: unknown) {
     root.classList.add("no-gl");
     console.error("The systems page could not start.", error);

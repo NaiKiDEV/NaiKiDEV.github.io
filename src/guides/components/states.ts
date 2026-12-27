@@ -1,6 +1,6 @@
-import { onChoice } from "../kit/client";
-import { applyTokens, resolve } from "../kit/resolve";
-import { BOX_OFFICE, type Mode } from "../kit/tokens";
+import { onChoice } from "../kit/client.ts";
+import { applyTokens, resolve } from "../kit/resolve.ts";
+import { BOX_OFFICE, type Mode } from "../kit/tokens.ts";
 
 const root = document.querySelector<HTMLElement>('[data-specimen="states"]');
 

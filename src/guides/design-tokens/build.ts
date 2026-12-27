@@ -1,5 +1,5 @@
-import { aliasOf, cssName, resolve, type Resolved } from "../kit/resolve";
-import { BOX_OFFICE, type Mode, type Tier, type TokenDef } from "../kit/tokens";
+import { aliasOf, cssName, resolve, type Resolved } from "../kit/resolve.ts";
+import { BOX_OFFICE, type Mode, type Tier, type TokenDef } from "../kit/tokens.ts";
 
 export type Output = "resolved" | "references";
 
@@ -68,17 +68,35 @@ function aliasFile(paths: readonly string[], tier: Tier, mode: Mode): string {
   return json(tree);
 }
 
+export interface FileLine {
+  readonly text: string;
+  readonly token: string | null;
+}
+
 export interface TokenFile {
   readonly name: string;
   readonly mode: Mode | null;
-  readonly text: string;
+  readonly lines: readonly FileLine[];
+}
+
+export function fileLines(text: string): FileLine[] {
+  const keys: string[] = [];
+  return text.split("\n").map((line) => {
+    const key = /^\s*"([^"]+)":/.exec(line)?.[1];
+    const opens = line.endsWith("{");
+    const holds = key === "hex" || (key === "$value" && !opens);
+    const token = holds ? keys.filter((k) => k && k !== "$value").join(".") : null;
+    if (opens) keys.push(key ?? "");
+    else if (/^\s*}/.test(line)) keys.pop();
+    return { text: line, token };
+  });
 }
 
 export const FILES: readonly TokenFile[] = [
-  { name: "primitives.tokens.json", mode: null, text: primitivesFile() },
-  { name: "light.tokens.json", mode: "light", text: aliasFile(SEMANTIC, "semantic", "light") },
-  { name: "dark.tokens.json", mode: "dark", text: aliasFile(SEMANTIC, "semantic", "dark") },
-  { name: "components.tokens.json", mode: null, text: aliasFile(COMPONENTS, "component", "light") },
+  { name: "primitives.tokens.json", mode: null, lines: fileLines(primitivesFile()) },
+  { name: "light.tokens.json", mode: "light", lines: fileLines(aliasFile(SEMANTIC, "semantic", "light")) },
+  { name: "dark.tokens.json", mode: "dark", lines: fileLines(aliasFile(SEMANTIC, "semantic", "dark")) },
+  { name: "components.tokens.json", mode: null, lines: fileLines(aliasFile(COMPONENTS, "component", "light")) },
 ];
 
 export interface CssLine {
@@ -121,5 +139,23 @@ export const OPEN = " {";
 export const CLOSE = "}";
 
 export function declaration(line: CssLine): string {
-  return `  ${line.name}: ${line.value};`;
+  return `${line.name}: ${line.value};`;
+}
+
+export interface Chain {
+  readonly files: readonly { file: string; token: string }[];
+  readonly css: readonly { mode: Mode; name: string }[];
+}
+
+export function chain(mode: Mode, output: Output): Chain {
+  const [part] = COMPONENTS;
+  const role = aliasOf(raw(part, "component", mode)) ?? "";
+  const step = aliasOf(raw(role, "semantic", mode)) ?? "";
+  const file = (token: string) => FILES.find((f) => (f.mode === null || f.mode === mode) && f.lines.some((line) => line.token === token))?.name ?? "";
+  const written = new Set(css(output).find((block) => block.mode === mode)?.lines.map((line) => line.name));
+  const at = (token: string) => ({ mode: written.has(cssName(token)) ? mode : ("light" as Mode), name: cssName(token) });
+  return {
+    files: [step, role, part].map((token) => ({ file: file(token), token })),
+    css: (output === "references" ? [step, role, part] : [part]).map(at),
+  };
 }

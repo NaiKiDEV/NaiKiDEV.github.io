@@ -1,60 +1,37 @@
-export interface Palette {
-  readonly bg: string;
-  readonly text: string;
-  readonly textWash: string;
-  readonly muted: string;
-  readonly line: string;
-  readonly lineStrong: string;
-  readonly grid: string;
-  readonly accent: string;
-  readonly blue: string;
-  readonly violet: string;
-  readonly coral: string;
-  readonly coralWash: string;
-  readonly sand: string;
-  readonly lime: string;
-  readonly cyan: string;
-  readonly cyanWash: string;
-  readonly cell: string;
-  readonly cellStrong: string;
-  readonly visit: string;
-  readonly skip: string;
-}
+const TOKENS = {
+  bg: ["--bg", "#121416"],
+  text: ["--text", "#ece8df"],
+  muted: ["--muted", "#9da1a6"],
+  line: ["--line", "#2a2e33"],
+  strong: ["--line-strong", "#464c53"],
+  write: ["--accent", "#ffb23e"],
+  read: ["--blue", "#9ecbff"],
+  lookup: ["--violet", "#c3b2f2"],
+  changed: ["--lime", "#d3df8d"],
+  fire: ["--coral", "#f5a088"],
+  clash: ["--rose", "#eaa6d4"],
+  sand: ["--sand", "#d8c3a0"],
+  pick: ["--cyan", "#4fd0ea"],
+} as const;
 
-function read(name: string, fallback: string): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  return value || fallback;
-}
+export type Ink = keyof typeof TOKENS;
 
-function rgba(hex: string, a: number): string {
-  const n = parseInt(hex.replace("#", ""), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
-}
+export class Palette {
+  private readonly rgb = {} as Record<Ink, string>;
+  private readonly cache = {} as Record<Ink, (string | undefined)[]>;
 
-export function palette(): Palette {
-  const text = read("--text", "#ece8df");
-  const coral = read("--coral", "#f5a088");
-  const cyan = read("--cyan", "#4fd0ea");
-  return {
-    bg: read("--bg", "#121416"),
-    text,
-    textWash: rgba(text, 0.26),
-    muted: read("--muted", "#9da1a6"),
-    line: read("--line", "#2a2e33"),
-    lineStrong: read("--line-strong", "#464c53"),
-    grid: rgba(text, 0.045),
-    accent: read("--accent", "#ffb23e"),
-    blue: read("--blue", "#9ecbff"),
-    violet: read("--violet", "#c3b2f2"),
-    coral,
-    coralWash: rgba(coral, 0.32),
-    sand: read("--sand", "#d8c3a0"),
-    lime: read("--lime", "#d3df8d"),
-    cyan,
-    cyanWash: rgba(cyan, 0.16),
-    cell: rgba(text, 0.13),
-    cellStrong: rgba(text, 0.24),
-    visit: rgba(text, 0.62),
-    skip: rgba(text, 0.36),
-  };
+  constructor() {
+    const style = getComputedStyle(document.documentElement);
+    for (const [ink, [name, fallback]] of Object.entries(TOKENS) as [Ink, readonly [string, string]][]) {
+      const value = style.getPropertyValue(name).trim();
+      const n = parseInt((/^#[0-9a-f]{6}$/i.test(value) ? value : fallback).slice(1), 16);
+      this.cache[ink] = [];
+      this.rgb[ink] = `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+    }
+  }
+
+  of(ink: Ink, alpha = 1): string {
+    const step = Math.round(alpha * 100);
+    return (this.cache[ink][step] ??= `rgba(${this.rgb[ink]},${step / 100})`);
+  }
 }

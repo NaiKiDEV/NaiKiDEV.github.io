@@ -1,299 +1,355 @@
-.tape {
-  --label-w: 4.4rem;
-  --gutter: 0.75rem;
-  --track-h: 18px;
-  --bar-inset: 2px;
-  --tape-error: #f28b82;
+.fig.has-tape {
+  container: tape / inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tape-sized {
+  --narrow: 0;
+  --left: var(--wide-left);
+  --right: var(--wide-right);
   position: relative;
-  display: grid;
-  gap: 0.55rem;
+  min-width: 0;
+  height: var(--wide-h);
+}
+
+.tape {
+  --live: var(--accent);
+  --good: var(--ok);
+  --bad: #f28b82;
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.tape-lane,
-.tape-axis,
-.tape-overlay {
-  display: grid;
-  grid-template-columns: var(--label-w) minmax(0, 1fr);
-  column-gap: var(--gutter);
-  align-items: center;
-}
-
-.tape-lane {
-  align-items: start;
-  row-gap: 0.15rem;
-  transition: opacity 180ms ease;
-}
-
-.tape-label {
-  overflow: hidden;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  line-height: var(--track-h);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  transition: color 180ms ease;
-}
-
-.tape-lane.is-focus .tape-label,
-.tape-lane:hover .tape-label {
-  color: var(--text);
-}
-
-.tape-track {
-  position: relative;
-  height: calc(var(--track-h) * var(--rows, 1));
-  background: linear-gradient(transparent calc(50% - 0.5px), var(--line) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 0.5px)) 0 0 / 100% var(--track-h) repeat-y;
   cursor: ew-resize;
 }
 
-.tape-lane.is-marks .tape-track {
-  height: 10px;
-  margin-block: calc((var(--track-h) - 10px) / 2);
-  background: none;
+@container tape (max-width: 479.98px) {
+  .tape-sized {
+    --narrow: 1;
+    --left: var(--narrow-left);
+    --right: var(--narrow-right);
+    height: var(--narrow-h);
+  }
 }
 
-.tape-detail {
-  grid-column: 2;
-  min-height: 1.15rem;
-  font-size: 0.75rem;
-  line-height: 1.5;
-}
-
-.tape-span {
+.tape-svg {
   position: absolute;
-  top: calc(var(--track-h) * var(--row, 0));
-  right: 0;
-  left: 0;
-  height: var(--track-h);
-  transition: opacity 180ms ease;
-}
-
-.tape-span > * {
-  position: absolute;
-}
-
-.tape-trigger {
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--line-strong);
-}
-
-.tape-wait {
-  top: 50%;
-  height: 0;
-  border-top: 1px dotted var(--muted);
-  opacity: 0.7;
-}
-
-.tape-span.is-waiting .tape-wait {
-  border-top-color: var(--accent);
-  opacity: 0.75;
-}
-
-.tape-span.is-dropped .tape-wait {
-  opacity: 0.4;
-}
-
-.tape-span.is-dropped .tape-trigger {
-  opacity: 0.5;
-}
-
-.tape-run {
-  top: var(--bar-inset);
-  bottom: var(--bar-inset);
-  overflow: hidden;
-  border-radius: 1px;
-  background: rgb(236 232 223 / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(236 232 223 / 0.3);
-  color: var(--text-soft);
-  transition: background-color 200ms ease, box-shadow 200ms ease, color 200ms ease;
-}
-
-.tape-run-label {
+  inset: 0;
   display: block;
-  padding: 0 0.3rem;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.tape-svg text {
+  fill: var(--muted);
   font-family: var(--mono);
-  font-size: 0.625rem;
-  line-height: calc(var(--track-h) - 2 * var(--bar-inset));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   white-space: pre;
 }
 
-.tape-span.is-live .tape-run {
-  background: var(--accent);
-  box-shadow: 0 0 10px rgb(255 178 62 / 0.35);
-  color: #17191b;
+.tape-svg .lane-name {
+  fill: var(--text-soft);
+  font-size: 12px;
+  transition: fill 160ms ease;
 }
 
-.tape-span.is-cut .tape-run {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-  color: var(--muted);
+.lane {
+  transition: opacity 180ms ease;
 }
 
-.tape-span.is-failed .tape-run {
-  background: transparent;
-  box-shadow: none;
-  outline: 1px dashed rgb(242 139 130 / 0.55);
-  outline-offset: -1px;
-  color: var(--muted);
+.lane.is-focus .lane-name {
+  fill: var(--text);
 }
 
-.tape-span.is-stale .tape-run {
-  background: rgb(242 139 130 / 0.14);
-  box-shadow: inset 0 0 0 1px rgb(242 139 130 / 0.6);
-  color: var(--tape-error);
+.lane.is-dim {
+  opacity: 0.4;
 }
 
-.tape-zombie {
-  top: 50%;
-  height: 4px;
-  transform: translateY(-50%);
-  background: repeating-linear-gradient(135deg, rgb(157 161 166 / 0.6) 0 1.5px, transparent 1.5px 4px);
+.lane-hit {
+  fill: transparent;
 }
 
-.tape-span.is-stale .tape-zombie {
-  background: repeating-linear-gradient(135deg, rgb(242 139 130 / 0.85) 0 1.5px, transparent 1.5px 4px);
+.lane-rule {
+  stroke: var(--line);
+  stroke-width: 1;
 }
 
-.tape-cut {
-  top: 1px;
-  bottom: 1px;
-  width: 2px;
-  background: var(--muted);
-  transform: translateX(-1px) skewX(-16deg);
+.lane-gate {
+  stroke: var(--line-strong);
+  stroke-width: 1;
 }
 
-.tape-cap {
-  top: 1px;
-  bottom: 1px;
-  width: 2px;
-  background: var(--text);
-  transform: translateX(-2px);
+.lane-gate {
+  transition: stroke 160ms ease;
 }
 
-.tape-span.is-stale .tape-cap {
-  background: var(--tape-error);
-  box-shadow: 0 0 6px rgb(242 139 130 / 0.6);
+.tape-print {
+  fill: none;
+  stroke: rgb(236 232 223 / 0.13);
+  stroke-width: 1;
 }
 
-.tape-span.is-failed .tape-cap {
-  width: 7px;
-  height: 7px;
-  top: 50%;
-  bottom: auto;
-  background:
-    linear-gradient(45deg, transparent 43%, var(--tape-error) 43% 57%, transparent 57%),
-    linear-gradient(-45deg, transparent 43%, var(--tape-error) 43% 57%, transparent 57%);
-  transform: translate(-50%, -50%);
+.tape-print .run-wait {
+  stroke: rgb(236 232 223 / 0.16);
+  stroke-dasharray: 1 3;
 }
 
-.tape-mark {
+.run {
+  transition: opacity 180ms ease;
+}
+
+.run.is-dim {
+  opacity: 0.28;
+}
+
+.run-wait {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 1.5 2.5;
+}
+
+.run.is-waiting .run-wait {
+  stroke: var(--live);
+}
+
+.run-base,
+.run-plate {
+  fill: rgb(var(--scrim, 18 20 22));
+}
+
+.run-bar {
+  fill: rgb(236 232 223 / 0.11);
+  stroke: rgb(236 232 223 / 0.4);
+  stroke-width: 1;
+  transition: fill 320ms ease var(--delay, 0ms), stroke 320ms ease var(--delay, 0ms);
+}
+
+.run.is-running .run-bar {
+  fill: rgb(255 178 62 / 0.26);
+  stroke: rgb(255 178 62 / 0.85);
+}
+
+.run.is-cut .run-bar {
+  fill: rgb(var(--scrim, 18 20 22));
+  stroke: rgb(236 232 223 / 0.32);
+}
+
+.run.is-failed .run-bar {
+  fill: rgb(242 139 130 / 0.07);
+  stroke: rgb(242 139 130 / 0.75);
+  stroke-dasharray: 3 2;
+}
+
+.run.is-stale .run-bar {
+  fill: rgb(242 139 130 / 0.16);
+  stroke: rgb(242 139 130 / 0.75);
+}
+
+.run-lead {
+  stroke: var(--live);
+  stroke-width: 2;
+}
+
+.run-strip {
+  stroke: rgb(157 161 166 / 0.75);
+  stroke-width: 5;
+  stroke-dasharray: 1.4 2.8;
+}
+
+.run.is-carrying .run-strip {
+  stroke: rgb(255 178 62 / 0.75);
+}
+
+.run.is-stale .run-strip {
+  stroke: rgb(242 139 130 / 0.85);
+}
+
+.run-slash {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+}
+
+.run-cap {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.run.is-stale .run-cap {
+  stroke: var(--bad);
+}
+
+.run-cross {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 1.5;
+}
+
+.run-drop {
+  fill: rgb(var(--scrim, 18 20 22));
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+.tape-svg .run-label {
+  fill: var(--text-soft);
+}
+
+.tape-svg .run.is-running .run-label {
+  fill: var(--text);
+}
+
+.tape-svg .run.is-cut .run-label,
+.tape-svg .run.is-dropped .run-label {
+  fill: var(--muted);
+}
+
+.tape-svg :is(.run.is-failed, .run.is-stale) .run-label {
+  fill: var(--bad);
+}
+
+.band-fill {
+  fill: rgb(236 232 223 / 0.12);
+}
+
+.band-start {
+  stroke: var(--text-soft);
+  stroke-width: 1.5;
+}
+
+.tape-svg .band-label {
+  fill: var(--text-soft);
+}
+
+.tape-svg .band.is-now .band-label {
+  fill: var(--text);
+}
+
+.band.is-live .band-fill {
+  fill: rgb(255 178 62 / 0.2);
+}
+
+.band.is-live .band-start {
+  stroke: var(--live);
+}
+
+.band.is-good .band-fill {
+  fill: rgb(143 209 158 / 0.24);
+}
+
+.band.is-good .band-start {
+  stroke: var(--good);
+}
+
+.tape-svg .band.is-good .band-label {
+  fill: var(--good);
+}
+
+.band.is-bad .band-fill {
+  fill: rgb(242 139 130 / 0.18);
+}
+
+.band.is-bad .band-start {
+  stroke: var(--bad);
+}
+
+.tape-svg .band.is-bad .band-label {
+  fill: var(--bad);
+}
+
+.band.is-quiet .band-fill {
+  fill: rgb(236 232 223 / 0.05);
+}
+
+.band.is-quiet .band-start {
+  stroke: var(--line-strong);
+}
+
+.tape-svg .band.is-quiet .band-label {
+  fill: var(--muted);
+}
+
+.drop-line {
+  stroke: rgb(236 232 223 / 0.55);
+  stroke-width: 1;
+}
+
+.drop circle.drop-end {
+  fill: var(--text);
+}
+
+.drop.is-refused .drop-line {
+  stroke: rgb(157 161 166 / 0.6);
+}
+
+.drop.is-refused .run-cross {
+  stroke: var(--text-soft);
+}
+
+.drop.is-bad .drop-line {
+  stroke: rgb(242 139 130 / 0.7);
+}
+
+.drop.is-bad circle.drop-end {
+  fill: var(--bad);
+}
+
+.drop-token {
+  fill: var(--text);
+  opacity: 0;
+}
+
+.drop.is-bad .drop-token {
+  fill: var(--bad);
+}
+
+.tape-ruler-marks line {
+  stroke: var(--line-strong);
+}
+
+.tape-cursor line {
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.tape-cursor.is-resting line {
+  opacity: 0.35;
+}
+
+.tape-cursor circle {
+  fill: rgb(var(--scrim, 18 20 22));
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.tape:has(.tape-slider:focus-visible) .tape-cursor circle {
+  fill: var(--accent);
+}
+
+.tape-slider {
+  right: var(--right);
+  left: var(--left);
   position: absolute;
-  top: 0;
   bottom: 0;
-  width: 1px;
-  background: var(--text-soft);
-}
-
-.tape-mark.is-clear {
-  width: 5px;
-  border: 1px solid var(--muted);
-  background: var(--bg);
-  transform: translateX(-2px);
-}
-
-.tape-axis {
-  margin-top: 0.15rem;
-}
-
-.tape-ruler {
-  position: relative;
-  height: 1.3rem;
-  border-top: 1px solid var(--line-strong);
+  height: 24px;
   cursor: ew-resize;
 }
 
-.tape-ruler:focus-visible {
+.tape-slider:focus-visible {
   outline: 1px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
-.tape-tick {
+.tape-corner {
   position: absolute;
-  top: 0;
-  padding-top: 0.25rem;
-  color: var(--muted);
-  font-family: var(--mono);
-  font-size: 0.625rem;
-  line-height: 1;
-  transform: translateX(-50%);
-}
-
-.tape-tick:first-child {
-  transform: none;
-}
-
-.tape-tick::before {
-  content: "";
-  position: absolute;
-  top: -1px;
-  left: 50%;
-  width: 1px;
-  height: 4px;
-  background: var(--line-strong);
-}
-
-.tape-tick:first-child::before {
+  bottom: -3px;
   left: 0;
-}
-
-.tape-handle {
-  position: absolute;
-  top: -5px;
-  width: 9px;
-  height: 9px;
-  border: 1.5px solid var(--accent);
-  border-radius: 50%;
-  background: var(--bg);
-  transform: translateX(-50%);
-}
-
-.tape-ruler:focus-visible .tape-handle {
-  background: var(--accent);
-}
-
-.tape-overlay {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.tape-overlay-track {
-  position: relative;
-  align-self: stretch;
-}
-
-.tape-cursor {
-  position: absolute;
-  top: -0.2rem;
-  bottom: 1.3rem;
-  width: 1px;
-  background: var(--accent);
-  box-shadow: 0 0 6px rgb(255 178 62 / 0.5);
-  transform: translateX(-0.5px);
-}
-
-.tape.has-lane-focus .tape-lane:not(.is-focus):not(.is-marks) {
-  opacity: 0.38;
-}
-
-.tape.has-span-focus .tape-span:not(.is-focus) {
-  opacity: 0.3;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  cursor: default;
 }
 
 .tape-transport {
@@ -306,6 +362,7 @@
 
 .tape-play {
   display: inline-grid;
+  flex: none;
   place-items: center;
   width: 1.75rem;
   height: 1.75rem;
@@ -327,73 +384,171 @@
   background: rgb(255 178 62 / 0.1);
 }
 
+.tape-play:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tape-corner .tape-play {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
 .tape-time {
   min-width: 3.4rem;
   color: var(--muted);
   font-family: var(--mono);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
-}
-
-.tape.is-compact {
-  --label-w: 3.9rem;
-  --detail-w: 4.4rem;
-  --gutter: 0.6rem;
-  --track-h: 14px;
-  --bar-inset: 1.5px;
-  gap: 0.35rem;
-}
-
-.tape.is-compact :is(.tape-lane, .tape-axis, .tape-overlay) {
-  grid-template-columns: var(--label-w) minmax(0, 1fr) var(--detail-w);
-}
-
-.tape.is-compact .tape-label {
-  font-size: 0.6875rem;
-}
-
-.tape.is-compact .tape-detail {
-  grid-column: 3;
-  grid-row: 1;
-  min-height: 0;
-  overflow: hidden;
-  font-size: 0.6875rem;
-  line-height: var(--track-h);
   white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
-.tape.is-compact .tape-run-label {
-  font-size: 0.5625rem;
+.tape-corner .tape-time {
+  min-width: 0;
+  font-size: 11px;
+  letter-spacing: -0.02em;
 }
 
-@media (max-width: 480px) {
-  .tape {
-    --label-w: 3.6rem;
-    --gutter: 0.5rem;
-  }
+.tape-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  list-style: none;
+}
 
-  .tape-label {
-    font-size: 0.6875rem;
-  }
+.tape-legend li {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0;
+}
 
-  .tape-run-label {
-    padding: 0 0.2rem;
-    font-size: 0.5625rem;
+.tape-legend svg {
+  display: block;
+  flex: none;
+  overflow: visible;
+}
+
+.lg-live {
+  fill: rgb(255 178 62 / 0.26);
+  stroke: rgb(255 178 62 / 0.85);
+}
+
+.lg-wait {
+  stroke: var(--text-soft);
+  stroke-dasharray: 1.5 2.5;
+}
+
+.lg-strip {
+  stroke: rgb(157 161 166 / 0.85);
+  stroke-width: 5;
+  stroke-dasharray: 1.4 2.8;
+}
+
+.lg-cross {
+  fill: none;
+  stroke: var(--text-soft);
+  stroke-width: 1.5;
+}
+
+.lg-good {
+  fill: rgb(143 209 158 / 0.4);
+}
+
+.lg-bad {
+  fill: rgb(242 139 130 / 0.4);
+}
+
+.is-fresh > .run-slash {
+  animation: tape-slash 240ms ease-out var(--delay, 0ms) backwards;
+}
+
+.is-fresh > :is(.run-cross, .run-cap, .run-drop) {
+  animation: tape-appear 180ms ease-out var(--delay, 0ms) backwards;
+}
+
+.drop.is-fresh .drop-line {
+  stroke-dasharray: 1 1;
+  animation: tape-draw 240ms ease-in var(--delay, 0ms) backwards;
+}
+
+.drop.is-fresh .drop-token {
+  animation: tape-fall 260ms ease-in var(--delay, 0ms) backwards;
+}
+
+.drop.is-fresh .drop-end {
+  animation: tape-appear 160ms ease-out calc(230ms + var(--delay, 0ms)) backwards;
+}
+
+.drop.is-refused.is-fresh .drop-token {
+  animation: tape-refuse 520ms ease-in backwards;
+}
+
+.band.has-landed.is-fresh {
+  animation: tape-appear 180ms ease-out 220ms backwards;
+}
+
+@keyframes tape-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tape-slash {
+  from {
+    opacity: 0;
+    transform: translateY(-9px);
+  }
+}
+
+@keyframes tape-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes tape-fall {
+  from {
+    opacity: 1;
+    transform: translateY(var(--fall));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes tape-refuse {
+  0% {
+    opacity: 1;
+    transform: translateY(var(--fall));
+  }
+  48% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 0.9;
+    transform: translateY(-7px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-3px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .tape-lane,
-  .tape-label,
-  .tape-span,
-  .tape-run,
+  .tape-svg *,
   .tape-play {
-    transition: none;
-  }
-
-  .tape-span.is-live .tape-run,
-  .tape-cursor {
-    box-shadow: none;
+    transition: none !important;
+    animation: none !important;
   }
 }

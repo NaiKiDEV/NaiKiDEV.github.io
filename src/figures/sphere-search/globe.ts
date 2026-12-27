@@ -1,10 +1,14 @@
 import { Mesh, MeshBasicMaterial, Sphere, SphereGeometry, Vector3, type Ray } from "three";
-import { ACCENT, INK, surfaceMaterial } from "../../scene/materials";
-import { createDots, createStroke, type BenchContext, type BenchScene, type BenchSpec, type DotStyle, type Stroke } from "../kit/bench";
-import { PLACES } from "./places";
-import { CHECKED, EXTRA, MISSED, OUTSIDE, RETURNED, type SearchRun } from "./run";
-import { EARTH_RADIUS_KM, type Box, type LatLon } from "./search";
-import type { Mistake } from "./state";
+import { ACCENT, INK } from "../../scene/materials";
+import { createDots, type BenchContext, type BenchScene, type BenchSpec } from "../kit/bench";
+import { angular, drawCells, drawLatEdges, drawLonEdges, drawMeridian, drawParallel, drawRing, spanOf, toLatLon, toVector } from "./geometry.ts";
+import { WRONG, createMarks } from "./marks.ts";
+import { PLACES } from "./places.ts";
+import { runSearch, type SearchRun } from "./run.ts";
+import { boundingBox, type LatLon } from "./search.ts";
+import type { Mistake } from "./state.ts";
+import { createSurface } from "./surface.ts";
+import { createTrace, type Trace } from "./trace.ts";
 
 export interface GlobeProps {
   origin: LatLon;
@@ -18,19 +22,18 @@ export interface GlobeProps {
   onOrigin(origin: LatLon): void;
 }
 
-type Part = "cap" | "lat" | "lon" | "wrap" | "pole" | "origin";
+type Part = "cap" | "lat" | "lon" | "wrap" | "pole" | "origin" | "right" | "cells";
 
-const RAD = Math.PI / 180;
-const LINE_R = 1.004;
-const DOT_R = 1.007;
 const PIN_R = 1.012;
-const CAP_LIFT = 0.32;
 const FRAME_MARGIN = 1.3;
 const GLOW_RATE = 9;
-const HOT = new Vector3(1, 0.98, 0.94);
+const GROW_RATE = 6;
+const GROW_FLOOR = 900;
+const SEEN = 0.35;
 const KEY_DEGREES = 1;
 const SHIFT_DEGREES = 10;
 const MAX_LAT = 89;
+const ARC = 400;
 
 const KEY_MOVES: Record<string, readonly [lat: number, lon: number]> = {
   ArrowUp: [1, 0],
@@ -57,168 +60,87 @@ const FOCUS_PARTS: Record<string, readonly Part[]> = {
   origin: ["origin"],
 };
 
-const STYLES: Record<number, DotStyle> = {
-  [OUTSIDE]: { color: INK, size: 2, alpha: 0.5 },
-  [CHECKED]: { color: INK, size: 2.5, alpha: 0.85 },
-  [RETURNED]: { color: HOT, size: 3.2, alpha: 1 },
-  [MISSED]: { color: ACCENT, size: 7.5, alpha: 1, ring: true },
-  [EXTRA]: { color: ACCENT, size: 5, alpha: 1 },
-};
-const HIDDEN: DotStyle = { color: INK, size: 0, alpha: 0 };
-
-export function toVector(lat: number, lon: number, r = 1, out = new Vector3()): Vector3 {
-  const phi = lat * RAD;
-  const lambda = lon * RAD;
-  return out.set(Math.cos(phi) * Math.sin(lambda) * r, Math.sin(phi) * r, Math.cos(phi) * Math.cos(lambda) * r);
-}
-
 const round = (value: number): number => Math.round(value * 100) / 100;
 
-function wrapLon(lon: number): number {
-  return ((((lon + 180) % 360) + 360) % 360) - 180;
-}
-
-function toLatLon(v: Vector3): LatLon {
-  const n = v.clone().normalize();
-  return { lat: Math.asin(n.y) / RAD, lon: Math.atan2(n.x, n.z) / RAD };
-}
-
-function parallel(lat: number, west: number, east: number): Vector3[] {
-  const steps = Math.max(8, Math.ceil(Math.abs(east - west) / 2));
-  return Array.from({ length: steps + 1 }, (_, i) => toVector(lat, west + ((east - west) * i) / steps, LINE_R));
-}
-
-function meridian(lon: number, south: number, north: number): Vector3[] {
-  const steps = Math.max(8, Math.ceil(Math.abs(north - south) / 2));
-  return Array.from({ length: steps + 1 }, (_, i) => toVector(south + ((north - south) * i) / steps, lon, LINE_R));
-}
-
-function capRing(origin: LatLon, radiusKm: number): Vector3[] {
-  const r = Math.min(radiusKm / EARTH_RADIUS_KM, Math.PI);
-  const u = toVector(origin.lat, origin.lon);
-  const east = new Vector3(0, 1, 0).cross(u);
-  if (east.lengthSq() < 1e-8) east.set(1, 0, 0);
-  east.normalize();
-  const north = u.clone().cross(east).normalize();
-  return Array.from({ length: 193 }, (_, i) => {
-    const t = (i / 192) * Math.PI * 2;
-    return u
-      .clone()
-      .multiplyScalar(Math.cos(r))
-      .addScaledVector(east, Math.cos(t) * Math.sin(r))
-      .addScaledVector(north, Math.sin(t) * Math.sin(r))
-      .multiplyScalar(LINE_R);
-  });
-}
-
-function boxRuns(box: Box, origin: LatLon, wraps: boolean): { lat: Vector3[][]; lon: Vector3[][] } {
-  if (!Number.isFinite(box.dLon)) return { lat: [], lon: [] };
-  const full = box.dLon >= 180;
-  let west = full ? origin.lon - 180 : origin.lon - box.dLon;
-  let east = full ? origin.lon + 180 : origin.lon + box.dLon;
-  if (!wraps) {
-    west = Math.max(west, -180);
-    east = Math.min(east, 180);
-  }
-  const south = Math.max(box.minLat, -90);
-  const north = Math.min(box.maxLat, 90);
-  const lat = [south, north].filter((l) => Math.abs(l) < 89.9).map((l) => parallel(l, west, east));
-  const lon = full && wraps ? [] : [meridian(west, south, north), meridian(east, south, north)];
-  return { lat, lon };
-}
-
-function graticule(): Vector3[][] {
-  const runs: Vector3[][] = [];
-  for (let lon = -150; lon <= 150; lon += 30) runs.push(meridian(lon, -90, 90));
-  for (let lat = -60; lat <= 60; lat += 30) runs.push(parallel(lat, -180, 180));
-  return runs;
-}
-
-function globeSurface(origin: { value: Vector3 }, cosR: { value: number }): Mesh {
-  const material = surfaceMaterial(0.22);
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uOrigin = origin;
-    shader.uniforms.uCos = cosR;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vSphere;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSphere = position;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uOrigin;\nuniform float uCos;\nvarying vec3 vSphere;")
-      .replace(
-        "#include <color_fragment>",
-        `#include <color_fragment>\nfloat cap = smoothstep(uCos - 0.0015, uCos + 0.0015, dot(normalize(vSphere), uOrigin));\ndiffuseColor.rgb *= 1.0 + cap * ${CAP_LIFT.toFixed(2)};`,
-      );
-  };
-  return new Mesh(new SphereGeometry(1, 96, 64), material);
-}
+const wrapLon = (lon: number): number => ((((lon + 180) % 360) + 360) % 360) - 180;
 
 interface PartLook {
-  strokes: { stroke: Stroke; opacity: number }[];
+  readonly traces: { readonly trace: Trace; readonly opacity: number }[];
   glow: number;
   goal: number;
+  wrong: number;
+  wrongGoal: number;
+  shown: number;
+  shownGoal: number;
 }
+
+const emptyLook = (shown: number): PartLook => ({ traces: [], glow: 0, goal: 0, wrong: 0, wrongGoal: 0, shown, shownGoal: shown });
 
 function build(ctx: BenchContext): BenchScene<GlobeProps> {
   const { scene, pointer, orbit } = ctx;
-  const originUniform = { value: new Vector3(0, 0, 1) };
-  const cosUniform = { value: 1 };
-  const globe = globeSurface(originUniform, cosUniform);
-  scene.add(globe);
+  const surface = createSurface();
+  scene.add(surface.mesh);
 
   const parts = new Map<Part, PartLook>();
-  function stroke(part: Part | null, opacity: number, dash = 0, hidden = false): Stroke {
-    const s = createStroke({ opacity, dash, hidden });
-    scene.add(s.object);
-    if (part) {
-      const look = parts.get(part) ?? { strokes: [], glow: 0, goal: 0 };
-      look.strokes.push({ stroke: s, opacity });
-      parts.set(part, look);
-    }
-    return s;
+  function trace(part: Part | null, segments: number, opacity: number, dash = 0, hidden = false): Trace {
+    const made = createTrace(segments, { opacity, dash, hidden });
+    scene.add(made.object);
+    if (!part) return made;
+    const look = parts.get(part) ?? emptyLook(part === "right" || part === "cells" ? 0 : 1);
+    look.traces.push({ trace: made, opacity });
+    parts.set(part, look);
+    return made;
   }
 
-  stroke(null, 0.13).set(graticule());
-  stroke("wrap", 0.32, 0.03).set(meridian(180, -90, 90));
-  stroke("pole", 0.6).set([
-    [new Vector3(0, 1, 0), new Vector3(0, 1.16, 0)],
-    [new Vector3(0, -1, 0), new Vector3(0, -1.16, 0)],
-  ]);
-  const cap = stroke("cap", 0.95);
-  const capBack = stroke("cap", 0.14, 0.025, true);
-  const latEdges = stroke("lat", 0.8, 0.028);
-  const latBack = stroke("lat", 0.1, 0.028, true);
-  const lonEdges = stroke("lon", 0.8, 0.028);
-  const lonBack = stroke("lon", 0.1, 0.028, true);
-
-  const dots = createDots(PLACES.length, { onSphere: true });
-  const marks = createDots(PLACES.length, { onSphere: true });
-  marks.object.renderOrder = 7;
-  const at = new Vector3();
-  PLACES.forEach((p, i) => {
-    dots.place(i, toVector(p.lat, p.lon, DOT_R, at));
-    marks.place(i, at);
-    marks.style(i, HIDDEN);
+  trace(null, 1900, 0.13).draw((pen) => {
+    for (let lon = -150; lon <= 150; lon += 30) drawMeridian(pen, lon, -90, 90);
+    for (let lat = -60; lat <= 60; lat += 30) drawParallel(pen, lat, -180, 180);
   });
-  dots.commit();
-  marks.commit();
-  scene.add(dots.object, marks.object);
+  trace("wrap", 100, 0.32, 0.03).draw((pen) => drawMeridian(pen, 180, -90, 90));
+  trace("pole", 2, 0.6).draw((pen) => {
+    for (const end of [1, -1]) {
+      pen.move(new Vector3(0, end, 0));
+      pen.line(new Vector3(0, end * 1.16, 0));
+    }
+  });
+  const caps = [trace("cap", ARC, 0.95), trace("cap", ARC, 0.14, 0.025, true)];
+  const lats = [trace("lat", ARC, 0.85, 0.028), trace("lat", ARC, 0.1, 0.028, true)];
+  const lons = [trace("lon", ARC, 0.85, 0.028), trace("lon", ARC, 0.1, 0.028, true)];
+  const right = trace("right", ARC * 2, 0.6, 0.012);
+  const cells = trace("cells", ARC, 0.4);
 
+  const marks = createMarks(PLACES);
+  scene.add(...marks.objects);
   const pin = createDots(2, { onSphere: true });
   pin.object.renderOrder = 8;
   scene.add(pin.object);
-  parts.set("origin", { strokes: [], glow: 0, goal: 0 });
+  parts.set("origin", emptyLook(1));
   const grip = new MeshBasicMaterial();
   grip.visible = false;
   const handle = new Mesh(new SphereGeometry(0.075, 12, 8), grip);
   scene.add(handle);
 
   const unit = new Sphere(new Vector3(), 1);
-  let marked = 0;
+  const up = new Vector3(0, 0, 1);
   let props: GlobeProps | null = null;
   let jump = -1;
+  let shown = 0;
+  let dirty = false;
+  let seen = false;
   let hover = 0;
   let hoverGoal = 0;
   let pulled = false;
+
+  const watcher = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      seen = true;
+      watcher.disconnect();
+      ctx.invalidate();
+    },
+    { threshold: SEEN },
+  );
+  watcher.observe(ctx.canvas);
 
   function originFrom(ray: Ray): LatLon {
     const hit = ray.intersectSphere(unit, new Vector3());
@@ -227,9 +149,8 @@ function build(ctx: BenchContext): BenchScene<GlobeProps> {
     return toLatLon(nearest.lengthSq() > 1e-8 ? nearest : ray.direction.clone().negate());
   }
 
-  function moveOrigin(ray: Ray): void {
-    const next = originFrom(ray);
-    props?.onOrigin({ lat: round(next.lat), lon: round(next.lon) });
+  function choose({ lat, lon }: LatLon): void {
+    props?.onOrigin({ lat: round(lat), lon: round(lon) });
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -250,7 +171,7 @@ function build(ctx: BenchContext): BenchScene<GlobeProps> {
       pulled = true;
       hoverGoal = 1;
     },
-    move: moveOrigin,
+    move: (ray) => choose(originFrom(ray)),
     end() {
       pulled = false;
       hoverGoal = 0;
@@ -259,91 +180,114 @@ function build(ctx: BenchContext): BenchScene<GlobeProps> {
       hoverGoal = over || pulled ? 1 : 0;
     },
   });
-  pointer.tappable(globe, (hit) => {
-    const next = toLatLon(hit.point);
-    props?.onOrigin({ lat: round(next.lat), lon: round(next.lon) });
-  });
+  pointer.tappable(surface.mesh, (hit) => choose(toLatLon(hit.point)));
 
   function placePin(origin: LatLon): void {
-    const top = toVector(origin.lat, origin.lon, PIN_R);
-    pin.place(0, top);
-    pin.place(1, top);
+    toVector(origin.lat, origin.lon, PIN_R, up);
+    pin.place(0, up);
+    pin.place(1, up);
     pin.commit();
-    handle.position.copy(top);
-    originUniform.value.copy(top).normalize();
+    handle.position.copy(up);
+    up.normalize();
   }
 
-  function paint(run: SearchRun): void {
-    let k = 0;
-    for (let i = 0; i < PLACES.length; i++) {
-      const state = run.states[i];
-      const wrong = state === MISSED || state === EXTRA;
-      dots.style(i, wrong ? HIDDEN : STYLES[state]);
-      if (wrong) {
-        marks.place(k, toVector(PLACES[i].lat, PLACES[i].lon, DOT_R, at));
-        marks.style(k++, STYLES[state]);
-      }
+  function redraw({ origin, radiusKm, mistake, run: settled }: GlobeProps): void {
+    const run = shown === radiusKm ? settled : runSearch(PLACES, origin, shown, mistake);
+    const span = spanOf(run.box, origin, run.wraps);
+    const r = angular(shown);
+    for (const cap of caps) cap.draw((pen) => drawRing(pen, origin, r));
+    for (const lat of lats) lat.draw((pen) => drawLatEdges(pen, span));
+    for (const lon of lons) lon.draw((pen) => drawLonEdges(pen, span));
+    if (mistake && WRONG_PART[mistake]) {
+      const whole = spanOf(boundingBox(origin, shown), origin, true);
+      right.draw((pen) => {
+        drawLatEdges(pen, whole);
+        drawLonEdges(pen, whole);
+      });
     }
-    for (let i = k; i < marked; i++) marks.style(i, HIDDEN);
-    marked = k;
-    dots.commit();
-    marks.commit();
+    if (mistake === "first-n") cells.draw((pen) => drawCells(pen, origin, r));
+    surface.show(origin, up, shown, run.box, run.wraps);
+    marks.show(run.states);
   }
 
-  function setGoals(p: GlobeProps): void {
-    const wrong = p.mistake ? WRONG_PART[p.mistake] : null;
-    const focused = p.focus ? (FOCUS_PARTS[p.focus] ?? []) : [];
-    for (const [part, look] of parts) look.goal = part === wrong || focused.includes(part) ? 1 : 0;
+  function setGoals({ mistake, focus }: GlobeProps): void {
+    const wrong = mistake ? WRONG_PART[mistake] : null;
+    const focused = focus ? (FOCUS_PARTS[focus] ?? []) : [];
+    for (const [part, look] of parts) {
+      look.goal = focused.includes(part) ? 1 : 0;
+      look.wrongGoal = part === wrong ? 1 : 0;
+    }
+    const show = (part: Part, on: boolean) => {
+      const look = parts.get(part);
+      if (look) look.shownGoal = on ? 1 : 0;
+    };
+    show("right", wrong !== null);
+    show("cells", mistake === "first-n");
   }
 
   function sync(next: GlobeProps): void {
     const prev = props;
     props = next;
-    if (!prev || prev.origin !== next.origin || prev.radiusKm !== next.radiusKm || prev.run !== next.run) {
-      const ring = capRing(next.origin, next.radiusKm);
-      cap.set(ring);
-      capBack.set(ring);
-      cosUniform.value = Math.cos(Math.min(next.radiusKm / EARTH_RADIUS_KM, Math.PI));
-      const runs = boxRuns(next.run.box, next.origin, next.run.wraps);
-      latEdges.set(runs.lat);
-      latBack.set(runs.lat);
-      lonEdges.set(runs.lon);
-      lonBack.set(runs.lon);
-      placePin(next.origin);
-      paint(next.run);
-    }
+    const moved = !prev || prev.origin !== next.origin;
+    if (moved) placePin(next.origin);
+    if (next.jump !== jump) shown = 0;
+    if (ctx.reducedMotion || (seen && Math.abs(next.radiusKm - shown) < 1)) shown = next.radiusKm;
+    if (moved || prev.radiusKm !== next.radiusKm || prev.run !== next.run) dirty = true;
     if (next.jump !== jump || next.radiusKm !== prev?.radiusKm) {
-      const r = Math.min(next.radiusKm / EARTH_RADIUS_KM, Math.PI / 2);
+      const r = Math.min(angular(next.radiusKm), Math.PI / 2);
       orbit.zoomTo({ radius: Math.sin(r) * FRAME_MARGIN, offset: Math.cos(r) }, { instant: jump === -1 });
     }
     if (next.jump !== jump) {
       orbit.turnTo(next.view.lon, next.view.lat, { instant: jump === -1 });
       jump = next.jump;
     }
-    const scale = next.compact ? 0.85 : 1;
-    dots.setScale(scale);
+    const scale = next.compact ? 0.9 : 1;
     marks.setScale(scale);
     pin.setScale(scale);
     setGoals(next);
   }
 
+  function grow(dt: number, goal: number): boolean {
+    if (!seen || shown === goal) return false;
+    const gap = goal - shown;
+    const step = Math.max(Math.abs(gap) * (1 - Math.exp(-dt * GROW_RATE)), dt * GROW_FLOOR);
+    shown = Math.abs(gap) <= step ? goal : shown + Math.sign(gap) * step;
+    dirty = true;
+    return shown !== goal;
+  }
+
+  function ease(look: PartLook, k: number): boolean {
+    look.glow += (look.goal - look.glow) * k;
+    look.wrong += (look.wrongGoal - look.wrong) * k;
+    look.shown += (look.shownGoal - look.shown) * k;
+    if (Math.max(Math.abs(look.goal - look.glow), Math.abs(look.wrongGoal - look.wrong), Math.abs(look.shownGoal - look.shown)) > 0.002) return true;
+    look.glow = look.goal;
+    look.wrong = look.wrongGoal;
+    look.shown = look.shownGoal;
+    return false;
+  }
+
   function frame(dt: number): boolean {
     const k = ctx.reducedMotion ? 1 : 1 - Math.exp(-dt * GLOW_RATE);
-    let moving = false;
+    let moving = props ? grow(dt, props.radiusKm) : false;
+    if (dirty && props) {
+      redraw(props);
+      dirty = false;
+    }
     for (const look of parts.values()) {
-      look.glow += (look.goal - look.glow) * k;
-      if (Math.abs(look.goal - look.glow) > 0.002) moving = true;
-      else look.glow = look.goal;
-      for (const { stroke: s, opacity } of look.strokes) {
-        s.material.uniforms.uColor.value.copy(INK).lerp(ACCENT, look.glow);
-        s.material.uniforms.uOpacity.value = opacity + (Math.min(1, opacity * 1.4 + 0.25) - opacity) * look.glow;
+      if (ease(look, k)) moving = true;
+      const lift = Math.max(look.glow, look.wrong);
+      for (const { trace: made, opacity } of look.traces) {
+        const { uColor, uOpacity } = made.material.uniforms;
+        uColor.value.copy(INK).lerp(WRONG, look.wrong).lerp(ACCENT, look.glow);
+        uOpacity.value = (opacity + (Math.min(1, opacity * 1.4 + 0.4) - opacity) * lift) * look.shown;
+        made.object.visible = look.shown > 0;
       }
     }
-    const origin = parts.get("origin");
     hover += (hoverGoal - hover) * k;
     if (Math.abs(hoverGoal - hover) > 0.002) moving = true;
     else hover = hoverGoal;
-    const lift = Math.max(hover, origin?.glow ?? 0);
+    const lift = Math.max(hover, parts.get("origin")?.glow ?? 0);
     pin.style(0, { color: ACCENT, size: 12 + lift * 10, alpha: 0.35 + lift * 0.65, ring: true });
     pin.style(1, { color: ACCENT, size: 8 + lift * 2 });
     pin.commit();
@@ -351,13 +295,13 @@ function build(ctx: BenchContext): BenchScene<GlobeProps> {
   }
 
   function resize(): void {
-    dots.setDpr(ctx.size.dpr);
     marks.setDpr(ctx.size.dpr);
     pin.setDpr(ctx.size.dpr);
   }
   resize();
 
   function dispose(): void {
+    watcher.disconnect();
     ctx.canvas.removeEventListener("keydown", onKey);
   }
 

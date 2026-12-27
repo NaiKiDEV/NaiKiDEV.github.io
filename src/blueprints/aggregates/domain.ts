@@ -3,6 +3,7 @@ export const HOLD_MINUTES = 10;
 export const PERFORMANCE = 12;
 export const ROWS = "ABCDEFGHIJKLMNOPQRST";
 export const PER_ROW = 24;
+export const FIRST_ORDER = 1041;
 
 export class SeatId {
   private constructor(
@@ -97,7 +98,7 @@ export class UniqueViolation extends Error {
   }
 }
 
-export const list = (seats: readonly SeatId[]): string => {
+export const list = (seats: readonly (SeatId | string)[]): string => {
   if (seats.length <= 3) return seats.join(", ");
   return `${seats[0]} to ${seats[seats.length - 1]}`;
 };
@@ -232,12 +233,12 @@ export class Performance {
     };
   }
 
-  get size(): number {
-    return this.seats.size;
+  holder(seat: string): number | null {
+    return this.seats.get(seat)?.order ?? null;
   }
 
-  held(): number {
-    return [...this.seats.values()].filter((s) => s.order !== null).length;
+  heldBy(order: number): number {
+    return [...this.seats.values()].filter((s) => s.order === order).length;
   }
 
   hold(order: number, wanted: readonly SeatId[], now: number): Money {
@@ -249,7 +250,7 @@ export class Performance {
     for (const seat of seats) {
       if (seat.order !== null && seat.order !== order) throw new SeatTaken(seat.id, seat.order);
     }
-    const already = [...this.seats.values()].filter((s) => s.order === order).length;
+    const already = this.heldBy(order);
     const adding = seats.filter((s) => s.order !== order).length;
     if (already + adding > MAX_SEATS) throw new TooManySeats(already + adding);
     for (const seat of seats) seat.order = order;

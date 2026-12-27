@@ -1,6 +1,6 @@
-import { PLACES } from "./places";
-import { CHECKED, EXTRA, MISSED, OUTSIDE, RETURNED, type SearchRun } from "./run";
-import { EARTH_RADIUS_KM, type LatLon } from "./search";
+import { PLACES } from "./places.ts";
+import { CHECKED, EXTRA, MISSED, OUTSIDE, RETURNED, type SearchRun } from "./run.ts";
+import { EARTH_RADIUS_KM, type LatLon } from "./search.ts";
 
 const RAD = Math.PI / 180;
 const W = 400;
@@ -16,11 +16,18 @@ interface FlatMapProps {
 
 const DOT: Record<number, { r: number; className: string }> = {
   [OUTSIDE]: { r: 0.9, className: "flat-out" },
-  [CHECKED]: { r: 1.2, className: "flat-checked" },
+  [CHECKED]: { r: 1.8, className: "flat-checked" },
   [RETURNED]: { r: 1.5, className: "flat-in" },
   [MISSED]: { r: 3.4, className: "flat-missed" },
-  [EXTRA]: { r: 2.6, className: "flat-extra" },
+  [EXTRA]: { r: 2.4, className: "flat-extra" },
 };
+
+function Place({ x, y, state }: { x: number; y: number; state: number }) {
+  const { r, className } = DOT[state];
+  if (state === CHECKED) return <path d={`M${(x - r).toFixed(1)} ${(y - r).toFixed(1)}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`} className={className} />;
+  if (state === EXTRA) return <rect x={(x - r).toFixed(1)} y={(y - r).toFixed(1)} width={2 * r} height={2 * r} className={className} />;
+  return <circle cx={x.toFixed(1)} cy={y.toFixed(1)} r={r} className={className} />;
+}
 
 function signedGap(lon: number, from: number): number {
   return ((((lon - from) % 360) + 540) % 360) - 180;
@@ -58,12 +65,10 @@ export function FlatMap({ origin, radiusKm, run, wrongBox }: FlatMapProps) {
   return (
     <svg className="flat" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of places, search circle and box">
       {PLACES.map((p, i) => {
-        const state = run.states[i];
         const px = x(p.lon);
         const py = y(p.lat);
         if (px < -4 || px > W + 4 || py < -4 || py > H + 4) return null;
-        const dot = DOT[state];
-        return <circle key={i} cx={px.toFixed(1)} cy={py.toFixed(1)} r={dot.r} className={dot.className} />;
+        return <Place key={i} x={px} y={py} state={run.states[i]} />;
       })}
       <polyline points={ring} className="flat-cap" />
       {boxShown && (

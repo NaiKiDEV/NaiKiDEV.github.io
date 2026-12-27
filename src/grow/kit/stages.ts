@@ -1,4 +1,5 @@
 import { lineCount, lineDiff, whole, type DiffLine } from "./diff";
+import { structureOf, type Structure } from "./lineage";
 
 export type FileStatus = "base" | "new" | "moved" | "edited" | "same" | "removed";
 
@@ -15,6 +16,8 @@ export interface TreeFile {
   readonly status: FileStatus;
   readonly from?: string;
   readonly lines: number;
+  readonly added: number;
+  readonly gone: number;
 }
 
 export interface ShownFile {
@@ -31,6 +34,7 @@ export interface Stage extends StageText {
   readonly n: number;
   readonly tree: readonly TreeFile[];
   readonly shown: readonly ShownFile[];
+  readonly structure: Structure;
   readonly files: number;
   readonly lines: number;
 }
@@ -66,7 +70,9 @@ function treeOf(now: Files, before: Files | undefined, text: StageText): TreeFil
     const status = statusOf(name, now, before, text);
     const code = now.get(name) ?? before?.get(name) ?? "";
     const from = text.movedFrom?.[name];
-    return { name, status, lines: lineCount(code), ...(from ? { from } : {}) };
+    const diff = status === "edited" ? lineDiff(before?.get(name) ?? "", code) : [];
+    const count = (kind: DiffLine["kind"]) => diff.filter((l) => l.kind === kind).length;
+    return { name, status, lines: lineCount(code), added: count("add"), gone: count("del"), ...(from ? { from } : {}) };
   });
 }
 
@@ -108,6 +114,7 @@ export function buildStages(sources: Readonly<Record<string, string>>, texts: re
       n,
       tree,
       shown: text.show.map((name) => shownOf(name, now, before, tree)),
+      structure: structureOf(now, before),
       files: live.length,
       lines: live.reduce((sum, f) => sum + f.lines, 0),
     };

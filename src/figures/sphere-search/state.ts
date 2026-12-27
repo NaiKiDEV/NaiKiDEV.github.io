@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { getFigureState, subscribeFigure } from "../kit/flags";
-import type { LatLon } from "./search";
+import type { LatLon } from "./search.ts";
 
 export const FIGURE = "sphere";
 export const MISTAKES = ["narrow-box", "no-wrap", "pole", "first-n"] as const;

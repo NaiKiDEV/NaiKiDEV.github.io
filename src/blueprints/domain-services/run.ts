@@ -1,16 +1,18 @@
 import type { BlueprintRuntime, RunContext, Tone } from "../kit/types";
+import { Desk, VARIANTS, type Purchase, type Variant } from "./desk";
 import {
   LIMIT,
+  LIST_SQL,
   Money,
   Order,
   POLICIES,
+  conditions,
   customerRows,
   discountWithBranch,
   eligibility,
   eligible,
+  listedByHand,
   ordersHeld,
-  seed,
-  ticketsHeld,
   toQuery,
   type Candidate,
   type Customer,
@@ -18,23 +20,27 @@ import {
   type Evaluation,
   type PromoCode,
   type Show,
-  type World,
+  type Verdict,
 } from "./model";
+import { view } from "./view";
 
-type Variant = "use-case" | "entity" | "service" | "policy" | "spec";
+const desks = new Map<Variant, Desk>(VARIANTS.map((v) => [v, new Desk(v, null)]));
 
-interface Purchase {
-  customer: number;
-  show: number;
-  seats: readonly string[];
-  code: string | null;
+const MS = 290;
+
+interface Asked {
+  readonly question: string;
+  readonly answer: string;
+  readonly ask?: string;
+  readonly say?: string;
+  readonly tone?: Tone;
+  readonly answerTone?: Tone;
 }
 
-const MS = 170;
-
-async function ask(ctx: RunContext, arrow: string, question: string, answer: string, tone: Tone, answerTone: Tone = tone): Promise<void> {
-  await ctx.hop(arrow, question, { ms: MS, tone });
-  await ctx.hop(arrow, answer, { back: true, ms: MS, tone: answerTone });
+async function ask(ctx: RunContext, arrow: string, a: Asked): Promise<void> {
+  const tone = a.tone ?? "read";
+  await ctx.hop(arrow, a.question, { ms: MS, tone, carry: a.ask ?? a.question });
+  await ctx.hop(arrow, a.answer, { back: true, ms: MS, tone: a.answerTone ?? tone, carry: a.say ?? a.answer });
 }
 
 const seatList = (seats: readonly string[]): string => seats.join(", ");
@@ -42,241 +48,289 @@ const tickets = (n: number): string => (n === 1 ? "1 ticket" : `${n} tickets`);
 const stageText = (show: Show): string => (show.stage === "general" ? "general sale" : "presale");
 const memberText = (c: Customer): string => (c.member ? "member" : "not a member");
 
-function describe(d: Discount, base: Money): string {
-  const parts: string[] = [];
-  if (!d.member.isZero()) parts.push(`member ${d.member}`);
-  if (!d.code.isZero()) parts.push(`code ${d.code}`);
-  let text = parts.length ? parts.join(", ") : "no discount";
-  if (d.codeState === "refused") text += ", code refused";
-  if (d.codeState === "expired") text += ", code expired";
-  if (d.member.plus(d.code).cents > d.cap.cents) text += `, capped at ${d.cap}`;
-  return `${text}, price ${base.minus(d.total)}`;
-}
-
 function codeAnswer(d: Discount, code: PromoCode): string {
-  if (d.codeState === "expired") return "expired";
-  return `valid, ${code.percent}% is ${d.code}`;
+  return d.codeState === "expired" ? "expired" : `${code.percent}% is ${d.code}`;
 }
 
-interface Loaded {
-  w: World;
-  show: Show;
-  customer: Customer;
-  code: PromoCode | null;
-  held: number;
+function begin(ctx: RunContext, purchase: Purchase | null, show?: number): Desk {
+  const v = ctx.variant as Variant;
+  const desk = new Desk(v, purchase, show);
+  desks.set(v, desk);
+  for (const piece of ["client", "pricing", "elig", "order", "repos"]) ctx.mark(piece, "");
+  return desk;
 }
 
-function load(p: Purchase): Loaded {
-  const w = seed();
-  const show = w.shows.get(p.show)!;
-  const customer = w.customers.get(p.customer)!;
-  const code = p.code ? (w.codes.get(p.code) ?? null) : null;
-  return { w, show, customer, code, held: ticketsHeld(w, customer.id, show.id) };
+async function refuse(ctx: RunContext, verdict: Verdict): Promise<void> {
+  const text = verdict.open ? `refused, ${tickets(verdict.after)} over the limit of ${LIMIT}` : "refused, presale is for members";
+  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "fail", carry: "refused" });
+  ctx.mark("client", verdict.open ? `refused, ${verdict.after} is over ${LIMIT}` : "refused, members only", "fail");
 }
 
-async function refuse(ctx: RunContext, text: string): Promise<void> {
-  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "fail" });
-  ctx.mark("client", text, "fail");
+function decide(ctx: RunContext, desk: Desk, verdict: Verdict): void {
+  desk.allowed = verdict.ok;
+  if (desk.variant === "policy") return;
+  const text = desk.variant === "spec" ? (verdict.ok ? "yes" : "no") : verdict.ok ? "allowed" : "refused";
+  ctx.mark("elig", text, verdict.ok ? "ok" : "fail");
 }
 
-function refusal(v: { open: boolean; after: number }): string {
-  return v.open ? `refused, ${tickets(v.after)} over the limit of ${LIMIT}` : "refused, presale is for members";
-}
+const checkText = (v: Verdict): string => `${v.ok ? "allowed" : "refused"}, ${v.after} of ${LIMIT} tickets`;
 
-async function finish(ctx: RunContext, l: Loaded, order: Order): Promise<void> {
-  await ask(ctx, "c-booking-repos", `save order ${order.id}`, "saved", "write");
-  l.w.orders.push({ id: order.id, customer: order.customer, show: order.show, seats: order.seats });
-  await ask(ctx, "c-booking-pay", `charge ${order.total}`, "paid", "write", "ok");
+async function finish(ctx: RunContext, desk: Desk, order: Order): Promise<void> {
+  await ask(ctx, "c-booking-repos", { question: `save order ${order.id}`, answer: "saved", tone: "write" });
+  desk.w.orders.push({ id: order.id, customer: order.customer, show: order.show, seats: order.seats });
+  desk.saved = true;
+  desk.did("save", "saved");
+  await ask(ctx, "c-booking-pay", { question: `charge ${order.total}`, answer: "paid", tone: "write", answerTone: "ok" });
+  desk.did("charge", `${order.total}, paid`);
   const text = `order ${order.id}, ${order.total}`;
-  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "ok" });
+  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "ok", carry: text });
   ctx.mark("client", text, "ok");
 }
 
-async function place(ctx: RunContext, l: Loaded, seats: readonly string[], total: Money): Promise<Order> {
-  const order = Order.place(l.w.nextOrder++, l.customer.id, l.show.id, seats, total);
-  await ask(ctx, "c-booking-order", `place ${seatList(seats)} for ${l.customer.id} at ${total}`, `order ${order.id}`, "write");
+async function place(ctx: RunContext, desk: Desk, total: Money): Promise<Order> {
+  const { seats } = desk.purchase!;
+  const order = Order.place(desk.w.nextOrder++, desk.customer.id, desk.show.id, seats, total);
+  await ctx.hop("c-booking-order", `place ${seatList(seats)} for ${desk.customer.id} at ${total}`, { ms: MS, tone: "write", carry: `${seatList(seats)} at ${total}` });
+  desk.order = order;
+  await ctx.hop("c-booking-order", `order ${order.id}`, { back: true, ms: MS, tone: "write", carry: `order ${order.id}` });
+  desk.did("place", `order ${order.id}`);
   return order;
 }
 
-async function useCase(ctx: RunContext, p: Purchase): Promise<void> {
-  const l = load(p);
-  await ask(ctx, "c-booking-repos", `load performance ${p.show}, customer ${p.customer}${p.code ? `, ${p.code}` : ""}, tickets held`, `loaded, ${l.held} tickets held`, "read");
-  await ask(ctx, "c-booking-show", "sale stage", stageText(l.show), "read");
-  await ask(ctx, "c-booking-customer", "membership", memberText(l.customer), "read");
-  const v = eligibility(l.show, l.customer, l.held, p.seats.length);
-  ctx.note(`Booking service: ${stageText(l.show)}, ${tickets(v.after)}, limit ${LIMIT}, ${v.ok ? "allowed" : "refused"}`, v.ok ? "ok" : "fail");
-  if (!v.ok) return refuse(ctx, refusal(v));
+const loadText = (p: Purchase): string => `performance ${p.show}, customer ${p.customer}${p.code ? `, ${p.code}` : ""}`;
+
+async function loadAll(ctx: RunContext, desk: Desk): Promise<void> {
+  const p = desk.purchase!;
+  await ctx.hop("c-booking-repos", `load ${loadText(p)}, tickets held`, { ms: MS, tone: "read", carry: `load ${p.show}, ${p.customer}${p.code ? `, ${p.code}` : ""}` });
+  const held = desk.count();
+  await ctx.hop("c-booking-repos", `loaded, ${held} tickets held`, { back: true, ms: MS, tone: "read", carry: `${held} held` });
+  desk.did("load", `${loadText(p)}, ${held} held`);
+  desk.wanted = p.seats.length;
+}
+
+async function readStage(ctx: RunContext, desk: Desk, from: string): Promise<void> {
+  await ask(ctx, `c-${from}-show`, { question: "sale stage?", answer: stageText(desk.show) });
+  desk.facts.add("stage");
+  await ask(ctx, `c-${from}-customer`, { question: "member?", answer: memberText(desk.customer) });
+  desk.facts.add("member");
+}
+
+async function priceHere(ctx: RunContext, desk: Desk, from: string): Promise<Money> {
+  const { show, customer, code } = desk;
   let total = Money.zero();
-  for (const seat of p.seats) {
-    const base = l.show.priceOf(seat);
-    await ask(ctx, "c-booking-show", `price of ${seat}`, `${l.show.zoneOf(seat)}, ${base}`, "read");
-    const d = discountWithBranch(l.show, base, l.customer, l.code);
-    if (l.code && d.codeState !== "refused") await ask(ctx, "c-booking-promo", `discount on ${base}`, codeAnswer(d, l.code), "read");
-    ctx.note(`Booking service: ${describe(d, base)}`, "ok");
+  for (const seat of desk.purchase!.seats) {
+    const base = show.priceOf(seat);
+    await ask(ctx, `c-${from}-show`, { question: `price of ${seat}?`, answer: `${show.zoneOf(seat)}, ${base}`, say: `${base}` });
+    desk.facts.add("price");
+    if (show.discounts === "premiere") desk.facts.add("discounts");
+    desk.price = { seat, base, discount: null };
+    if (from === "pricing") {
+      await ask(ctx, "c-pricing-customer", { question: "member?", answer: customer.member ? "yes" : "no" });
+      desk.facts.add("member");
+    }
+    const d = discountWithBranch(show, base, customer, code);
+    if (code && d.codeState !== "refused") {
+      await ask(ctx, `c-${from}-promo`, { question: `discount on ${base}?`, answer: codeAnswer(d, code), say: `${d.code}` });
+      desk.facts.add("percent");
+      desk.facts.add("until");
+    }
+    desk.price.discount = d;
     total = total.plus(base.minus(d.total));
+    await ctx.wait(MS);
   }
-  await finish(ctx, l, await place(ctx, l, p.seats, total));
+  return total;
 }
 
-async function entity(ctx: RunContext, p: Purchase): Promise<void> {
-  const l = load(p);
-  await ask(ctx, "c-booking-repos", `load performance ${p.show}, customer ${p.customer}${p.code ? `, ${p.code}` : ""}`, "loaded", "read");
-  await ctx.hop("c-booking-order", `new order for ${p.customer}: ${seatList(p.seats)}${p.code ? `, ${p.code}` : ""}`, { ms: MS, tone: "write" });
-  await ask(ctx, "c-order-show", "sale stage", stageText(l.show), "read");
-  await ask(ctx, "c-order-customer", "membership", memberText(l.customer), "read");
-  const orders = ordersHeld(l.w, l.customer.id, l.show.id);
-  await ask(ctx, "c-order-repos", `tickets of ${p.customer} for performance ${p.show}`, `${l.held} in ${orders} orders`, "read");
-  const v = eligibility(l.show, l.customer, l.held, p.seats.length);
-  ctx.note(`Order: ${stageText(l.show)}, ${tickets(v.after)}, limit ${LIMIT}, ${v.ok ? "allowed" : "refused"}`, v.ok ? "ok" : "fail");
-  if (!v.ok) {
-    await ctx.hop("c-booking-order", refusal(v), { back: true, ms: MS, tone: "fail" });
-    return refuse(ctx, refusal(v));
+async function useCase(ctx: RunContext, desk: Desk): Promise<void> {
+  await loadAll(ctx, desk);
+  await readStage(ctx, desk, "booking");
+  const verdict = eligibility(desk.show, desk.customer, desk.held!, desk.wanted!);
+  decide(ctx, desk, verdict);
+  desk.did("check", checkText(verdict), verdict.ok ? "done" : "failed");
+  await ctx.wait(MS);
+  if (!verdict.ok) return refuse(ctx, verdict);
+  const total = await priceHere(ctx, desk, "booking");
+  desk.did("price", `${total}`);
+  await finish(ctx, desk, await place(ctx, desk, total));
+}
+
+async function entity(ctx: RunContext, desk: Desk): Promise<void> {
+  const p = desk.purchase!;
+  await ask(ctx, "c-booking-repos", { question: `load ${loadText(p)}`, answer: "loaded", ask: `load ${p.show}, ${p.customer}${p.code ? `, ${p.code}` : ""}` });
+  desk.did("load", loadText(p));
+  await ctx.hop("c-booking-order", `new order for ${p.customer}: ${seatList(p.seats)}${p.code ? `, ${p.code}` : ""}`, { ms: MS, tone: "write", carry: `new Order, ${seatList(p.seats)}` });
+  desk.wanted = p.seats.length;
+  await readStage(ctx, desk, "order");
+  await ctx.hop("c-order-repos", `tickets of ${p.customer} for performance ${p.show}`, { ms: MS, tone: "read", carry: `tickets of ${p.customer}?` });
+  const held = desk.count();
+  await ctx.hop("c-order-repos", `${held} in ${ordersHeld(desk.w, p.customer, p.show)} orders`, { back: true, ms: MS, tone: "read", carry: `${held} held` });
+  const verdict = eligibility(desk.show, desk.customer, held, desk.wanted);
+  decide(ctx, desk, verdict);
+  await ctx.wait(MS);
+  if (!verdict.ok) {
+    await ctx.hop("c-booking-order", "refused", { back: true, ms: MS, tone: "fail", carry: "refused" });
+    desk.did("order", checkText(verdict), "failed");
+    return refuse(ctx, verdict);
   }
-  let total = Money.zero();
-  for (const seat of p.seats) {
-    const base = l.show.priceOf(seat);
-    await ask(ctx, "c-order-show", `price of ${seat}`, `${l.show.zoneOf(seat)}, ${base}`, "read");
-    const d = discountWithBranch(l.show, base, l.customer, l.code);
-    if (l.code && d.codeState !== "refused") await ask(ctx, "c-order-promo", `discount on ${base}`, codeAnswer(d, l.code), "read");
-    ctx.note(`Order: ${describe(d, base)}`, "ok");
-    total = total.plus(base.minus(d.total));
+  const total = await priceHere(ctx, desk, "order");
+  const order = Order.place(desk.w.nextOrder++, desk.customer.id, desk.show.id, p.seats, total);
+  desk.order = order;
+  await ctx.hop("c-booking-order", `order ${order.id}, ${order.total}`, { back: true, ms: MS, tone: "write", carry: `order ${order.id}` });
+  desk.did("order", `order ${order.id}, ${order.total}`);
+  await finish(ctx, desk, order);
+}
+
+function reply(ev: Evaluation, c: Candidate): string {
+  const { piece } = ev.spec;
+  if (piece === "within") return `${c.held + c.wanted} of ${LIMIT}`;
+  if (piece === "sale") return ev.ok ? "open" : "closed";
+  return ev.ok ? "yes" : "no";
+}
+
+function skip(desk: Desk, ev: Evaluation): void {
+  for (const s of ev.skipped) {
+    desk.answers.set(s.piece, { text: "not checked", ok: null });
+    if (s.piece === "sale") for (const piece of ["general", "presale"]) desk.answers.set(piece, { text: "not checked", ok: null });
   }
-  const order = Order.place(l.w.nextOrder++, l.customer.id, l.show.id, p.seats, total);
-  ctx.mark("order", `${order.id}: ${order.total}`, "write");
-  await ctx.hop("c-booking-order", `order ${order.id}, ${order.total}`, { back: true, ms: MS, tone: "write" });
-  await finish(ctx, l, order);
 }
 
-async function checkBySpec(ctx: RunContext, c: Candidate): Promise<boolean> {
-  const ev = eligible.evaluate(c);
-  await ctx.hop("c-booking-elig", `${c.customer.id}, performance ${c.show.id}: holds ${c.held}, wants ${c.wanted}`, { ms: MS, tone: "read" });
-  await walk(ctx, ev, c);
-  await ctx.hop("c-booking-elig", ev.ok ? "eligible" : "not eligible", { back: true, ms: MS, tone: ev.ok ? "ok" : "fail" });
-  return ev.ok;
-}
-
-function question(piece: string, c: Candidate): string {
-  if (piece === "within") return `${tickets(c.held + c.wanted)}, at most ${LIMIT}?`;
-  if (piece === "general") return `performance ${c.show.id} on general sale?`;
-  if (piece === "presale") return `presale, is ${c.customer.id} a member?`;
-  return "sale open?";
-}
-
-function answer(piece: string, ok: boolean, c: Candidate): string {
-  if (piece === "within") return ok ? "yes" : `no, ${c.held + c.wanted} is over ${LIMIT}`;
-  if (piece === "general" && !ok) return `no, ${stageText(c.show)}`;
-  return ok ? "yes" : "no";
-}
-
-async function walk(ctx: RunContext, ev: Evaluation, c: Candidate): Promise<void> {
+async function walk(ctx: RunContext, desk: Desk, ev: Evaluation, c: Candidate): Promise<void> {
   for (const part of ev.parts) {
     const arrow = `c-${ev.spec.piece}-${part.spec.piece}`;
-    await ctx.hop(arrow, question(part.spec.piece, c), { ms: MS, tone: "read" });
-    await walk(ctx, part, c);
-    await ctx.hop(arrow, answer(part.spec.piece, part.ok, c), { back: true, ms: MS, tone: part.ok ? "ok" : "fail" });
+    await ctx.hop(arrow, `${part.spec.name}?`, { ms: MS, tone: "read", carry: `${part.spec.name}?` });
+    if (part.parts.length > 0) await walk(ctx, desk, part, c);
+    else await ctx.wait(MS / 2);
+    desk.answers.set(part.spec.piece, { text: reply(part, c), ok: part.ok });
+    if (part.spec.piece === "general" || part.spec.piece === "presale") desk.facts.add("stage");
+    if (part.spec.piece === "presale") desk.facts.add("member");
+    await ctx.hop(arrow, part.ok ? "yes" : "no", { back: true, ms: MS, tone: part.ok ? "ok" : "fail", carry: part.ok ? "yes" : "no" });
   }
-  for (const s of ev.skipped) ctx.note(`${s.name} not checked`);
+  skip(desk, ev);
 }
 
-async function priceWithService(ctx: RunContext, l: Loaded, seat: string): Promise<Money> {
-  const base = l.show.priceOf(seat);
-  const d = discountWithBranch(l.show, base, l.customer, l.code);
-  await ctx.hop("c-booking-pricing", `price ${seat} for ${l.customer.id}${l.code ? `, ${l.code.code}` : ""}`, { ms: MS, tone: "read" });
-  await ask(ctx, "c-pricing-show", `price of ${seat}`, `${l.show.zoneOf(seat)}, ${base}${l.show.discounts === "premiere" ? ", premiere" : ""}`, "read");
-  await ask(ctx, "c-pricing-customer", "member?", l.customer.member ? "yes" : "no", "read");
-  if (l.code && d.codeState !== "refused") await ask(ctx, "c-pricing-promo", `discount on ${base}`, codeAnswer(d, l.code), "read");
-  ctx.note(`Pricing: ${describe(d, base)}`, "ok");
-  const price = base.minus(d.total);
-  ctx.mark("pricing", `${seat}: ${price}`, "ok");
-  await ctx.hop("c-booking-pricing", `${price}`, { back: true, ms: MS, tone: "ok" });
-  return price;
-}
-
-async function priceWithPolicy(ctx: RunContext, l: Loaded, seat: string): Promise<Money> {
-  const base = l.show.priceOf(seat);
-  const policy = POLICIES[l.show.discounts];
-  const d = policy.discount(base, l.customer, l.code, l.show.date);
-  const impl = policy.kind === "premiere" ? "prem" : "std";
-  await ctx.hop("c-booking-pricing", `price ${seat} for ${l.customer.id}${l.code ? `, ${l.code.code}` : ""}`, { ms: MS, tone: "read" });
-  await ask(ctx, "c-pricing-show", `price and policy of ${seat}`, `${base}, ${policy.name.toLowerCase()}`, "read");
-  await ctx.hop("c-pricing-policy", `discount on ${base}`, { ms: MS, tone: "read" });
-  await ctx.hop(`c-policy-${impl}`, `${l.customer.id}${l.code ? `, ${l.code.code}` : ""}`, { ms: MS, tone: "read" });
-  await ask(ctx, `c-${impl}-customer`, "member?", l.customer.member ? "yes" : "no", "read");
-  if (l.code && d.codeState !== "refused") await ask(ctx, "c-std-promo", `discount on ${base}`, codeAnswer(d, l.code), "read");
-  ctx.note(`${policy.name}: ${describe(d, base)}`, "ok");
-  await ctx.hop(`c-policy-${impl}`, `${d.total} off`, { back: true, ms: MS, tone: "ok" });
-  await ctx.hop("c-pricing-policy", `${d.total} off`, { back: true, ms: MS, tone: "ok" });
-  const price = base.minus(d.total);
-  ctx.mark("pricing", `${seat}: ${price}`, "ok");
-  await ctx.hop("c-booking-pricing", `${price}`, { back: true, ms: MS, tone: "ok" });
-  return price;
-}
-
-async function withServices(ctx: RunContext, p: Purchase, v: Variant): Promise<void> {
-  const l = load(p);
-  await ask(ctx, "c-booking-repos", `load performance ${p.show}, customer ${p.customer}${p.code ? `, ${p.code}` : ""}, tickets held`, `loaded, ${l.held} tickets held`, "read");
-  const wanted = p.seats.length;
-  if (v === "spec") {
-    const ok = await checkBySpec(ctx, { show: l.show, customer: l.customer, held: l.held, wanted });
-    if (!ok) return refuse(ctx, refusal(eligibility(l.show, l.customer, l.held, wanted)));
+async function check(ctx: RunContext, desk: Desk): Promise<Verdict> {
+  const verdict = eligibility(desk.show, desk.customer, desk.held!, desk.wanted!);
+  const label = `${desk.customer.id}, performance ${desk.show.id}: holds ${desk.held}, wants ${desk.wanted}`;
+  await ctx.hop("c-booking-elig", label, { ms: MS, tone: "read", carry: `holds ${desk.held}, wants ${desk.wanted}` });
+  desk.checked = true;
+  if (desk.variant === "spec") {
+    const candidate = { show: desk.show, customer: desk.customer, held: desk.held!, wanted: desk.wanted! };
+    await walk(ctx, desk, eligible.evaluate(candidate), candidate);
   } else {
-    const verdict = eligibility(l.show, l.customer, l.held, wanted);
-    await ask(
-      ctx,
-      "c-booking-elig",
-      `${p.customer}, performance ${p.show}: holds ${l.held}, wants ${wanted}`,
-      verdict.ok ? `allowed, ${tickets(verdict.after)}, limit ${LIMIT}` : refusal(verdict),
-      "read",
-      verdict.ok ? "ok" : "fail",
-    );
-    if (!verdict.ok) return refuse(ctx, refusal(verdict));
+    desk.facts.add("stage");
+    desk.facts.add("member");
+    await ctx.wait(MS);
   }
+  decide(ctx, desk, verdict);
+  await ctx.hop("c-booking-elig", checkText(verdict), { back: true, ms: MS, tone: verdict.ok ? "ok" : "fail", carry: verdict.ok ? "allowed" : "refused" });
+  desk.did("check", checkText(verdict), verdict.ok ? "done" : "failed");
+  return verdict;
+}
+
+async function priceByPolicy(ctx: RunContext, desk: Desk): Promise<Money> {
+  const { show, customer, code } = desk;
+  const policy = POLICIES[show.discounts];
+  const impl = policy.kind === "premiere" ? "prem" : "std";
   let total = Money.zero();
-  for (const seat of p.seats) total = total.plus(v === "policy" ? await priceWithPolicy(ctx, l, seat) : await priceWithService(ctx, l, seat));
-  await finish(ctx, l, await place(ctx, l, p.seats, total));
+  for (const seat of desk.purchase!.seats) {
+    const base = show.priceOf(seat);
+    const d = policy.discount(base, customer, code, show.date);
+    await ask(ctx, "c-pricing-show", { question: `price and policy of ${seat}?`, answer: `${base}, ${policy.name.toLowerCase()}`, ask: `price of ${seat}?`, say: `${base}, ${policy.kind}` });
+    desk.facts.add("price");
+    desk.facts.add("discounts");
+    desk.price = { seat, base, discount: null };
+    await ctx.hop("c-pricing-policy", `discount on ${base}`, { ms: MS, tone: "read", carry: `discount on ${base}?` });
+    await ctx.hop(`c-policy-${impl}`, `discount on ${base}`, { ms: MS, tone: "read", carry: `discount on ${base}?` });
+    await ask(ctx, `c-${impl}-customer`, { question: "member?", answer: customer.member ? "yes" : "no" });
+    desk.facts.add("member");
+    if (code && d.codeState !== "refused") {
+      await ask(ctx, "c-std-promo", { question: `discount on ${base}?`, answer: codeAnswer(d, code), say: `${d.code}` });
+      desk.facts.add("percent");
+      desk.facts.add("until");
+    }
+    desk.price.discount = d;
+    await ctx.wait(MS);
+    await ctx.hop(`c-policy-${impl}`, `${d.total} off`, { back: true, ms: MS, tone: "ok", carry: `${d.total} off` });
+    await ctx.hop("c-pricing-policy", `${d.total} off`, { back: true, ms: MS, tone: "ok", carry: `${d.total} off` });
+    total = total.plus(base.minus(d.total));
+  }
+  return total;
+}
+
+async function withServices(ctx: RunContext, desk: Desk): Promise<void> {
+  const p = desk.purchase!;
+  await loadAll(ctx, desk);
+  const verdict = await check(ctx, desk);
+  if (!verdict.ok) return refuse(ctx, verdict);
+  await ctx.hop("c-booking-pricing", `price ${seatList(p.seats)} for ${p.customer}${p.code ? `, ${p.code}` : ""}`, { ms: MS, tone: "read", carry: `price of ${seatList(p.seats)}?` });
+  const total = desk.variant === "policy" ? await priceByPolicy(ctx, desk) : await priceHere(ctx, desk, "pricing");
+  await ctx.hop("c-booking-pricing", `${total}`, { back: true, ms: MS, tone: "ok", carry: `${total}` });
+  desk.did("price", `${total}`);
+  await finish(ctx, desk, await place(ctx, desk, total));
 }
 
 async function purchase(ctx: RunContext, p: Purchase): Promise<void> {
-  ctx.mark("client", "");
-  ctx.mark("pricing", "");
-  ctx.mark("order", "");
-  await ctx.hop("c-client-booking", `customer ${p.customer} buys ${seatList(p.seats)} for performance ${p.show}${p.code ? ` with ${p.code}` : ""}`, { ms: MS, tone: "write" });
-  const v = ctx.variant as Variant;
-  if (v === "use-case") return useCase(ctx, p);
-  if (v === "entity") return entity(ctx, p);
-  return withServices(ctx, p, v);
+  const desk = begin(ctx, p);
+  const label = `customer ${p.customer} buys ${seatList(p.seats)} for performance ${p.show}${p.code ? ` with ${p.code}` : ""}`;
+  await ctx.hop("c-client-booking", label, { ms: MS, tone: "write", carry: `buy ${seatList(p.seats)}${p.code ? `, ${p.code}` : ""}` });
+  if (desk.variant === "use-case") return useCase(ctx, desk);
+  if (desk.variant === "entity") return entity(ctx, desk);
+  return withServices(ctx, desk);
 }
 
 async function presale(ctx: RunContext): Promise<void> {
-  ctx.mark("client", "");
-  ctx.mark("pricing", "");
-  ctx.mark("order", "");
-  const w = seed();
-  const show = w.shows.get(14)!;
+  const desk = begin(ctx, null, 14);
+  const { w, show, variant } = desk;
   const rows = customerRows(w, show);
-  const v = ctx.variant as Variant;
-  await ctx.hop("c-client-booking", `customers who may buy for performance ${show.id}`, { ms: MS, tone: "read" });
-  let picked: number[];
-  if (v === "use-case" || v === "entity") {
-    picked = rows.filter((r) => (r.stage === "general" || r.member) && r.tickets < LIMIT).map((r) => r.customer);
-    await ask(ctx, "c-booking-repos", `query written for this list, performance ${show.id}`, picked.join(", "), "read");
-    ctx.note("presale and limit rules written again in SQL", "read");
-  } else if (v === "spec") {
-    const q = toQuery(eligible, 1);
-    await ctx.hop("c-booking-repos", `customers matching Eligible for performance ${show.id}`, { ms: MS, tone: "read" });
-    await ctx.hop("c-repos-elig", "as SQL", { ms: MS, tone: "read" });
-    for (const part of q.parts) ctx.note(`${part.name}: ${part.sql}`, "read");
-    await ctx.hop("c-repos-elig", `one WHERE clause, ${q.parts.length} conditions`, { back: true, ms: MS, tone: "read" });
-    picked = rows.filter(q.test).map((r) => r.customer);
-    await ctx.hop("c-booking-repos", picked.join(", "), { back: true, ms: MS, tone: "read" });
+  const services = variant === "service" || variant === "policy";
+  desk.plan(services ? ["load", "check", "answer"] : ["query", "answer"]);
+  await ctx.hop("c-client-booking", `customers who may buy for performance ${show.id}`, { ms: MS, tone: "read", carry: "who may buy?" });
+  const listed = (test: (row: (typeof rows)[number]) => boolean): void => {
+    desk.list = rows.map((r) => ({ ...r, ok: test(r) }));
+  };
+  if (variant === "use-case" || variant === "entity") {
+    await ctx.hop("c-booking-repos", `query written for this list, performance ${show.id}`, { ms: MS, tone: "read", carry: "SELECT customer" });
+    desk.query = conditions(LIST_SQL);
+    await ctx.wait(MS);
+    listed(listedByHand);
+    desk.did("query", "limit and presale rule, written again as SQL");
+  } else if (variant === "spec") {
+    await ctx.hop("c-booking-repos", `customers matching Eligible for performance ${show.id}`, { ms: MS, tone: "read", carry: "matching(eligible)" });
+    await ctx.hop("c-repos-elig", "as SQL", { ms: MS, tone: "read", carry: "as SQL?" });
+    const query = toQuery(eligible, 1);
+    desk.checked = true;
+    for (const [i, piece] of ["within", "general", "presale"].entries()) desk.answers.set(piece, { text: query.parts[i]!.sql, ok: null });
+    desk.answers.set("sale", { text: "OR", ok: null });
+    await ctx.wait(MS);
+    await ctx.hop("c-repos-elig", `one WHERE clause, ${query.parts.length} conditions`, { back: true, ms: MS, tone: "read", carry: `${query.parts.length} conditions` });
+    desk.query = conditions(query.sql);
+    await ctx.wait(MS);
+    listed(query.test);
+    desk.did("query", "customers matching Eligible");
   } else {
-    await ask(ctx, "c-booking-repos", `customers and tickets for performance ${show.id}`, `${rows.length} customers`, "read");
-    picked = rows.filter((r) => eligibility(show, w.customers.get(r.customer)!, r.tickets, 1).ok).map((r) => r.customer);
-    await ask(ctx, "c-booking-elig", `check ${rows.length} customers, 1 ticket each`, `${picked.join(", ")} eligible`, "read", "ok");
+    await ctx.hop("c-booking-repos", `customers and tickets for performance ${show.id}`, { ms: MS, tone: "read", carry: "all customers" });
+    desk.list = rows.map((r) => ({ ...r, ok: null }));
+    desk.listed = true;
+    await ctx.hop("c-booking-repos", `${rows.length} customers`, { back: true, ms: MS, tone: "read", carry: `${rows.length} customers` });
+    desk.did("load", `${rows.length} customers and their tickets`);
+    await ctx.hop("c-booking-elig", `check ${rows.length} customers, 1 ticket each`, { ms: MS, tone: "read", carry: `${rows.length} customers` });
+    desk.checked = true;
+    desk.facts.add("stage");
+    desk.facts.add("member");
+    for (const row of desk.list) {
+      row.ok = eligibility(show, w.customers.get(row.customer)!, row.tickets, 1).ok;
+      await ctx.wait(MS / 2);
+    }
   }
+  const picked = desk.list!.filter((r) => r.ok).map((r) => r.customer);
   const text = picked.join(", ");
-  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "ok" });
-  ctx.mark("client", text, "ok");
+  if (services) {
+    await ctx.hop("c-booking-elig", `${text} eligible`, { back: true, ms: MS, tone: "ok", carry: text });
+    desk.did("check", `${picked.length} of ${rows.length} eligible`);
+  } else await ctx.hop("c-booking-repos", text, { back: true, ms: MS, tone: "read", carry: text });
+  desk.did("answer", text);
+  await ctx.hop("c-client-booking", text, { back: true, ms: MS, tone: "ok", carry: text });
+  ctx.mark("client", `${text} may buy`, "ok");
 }
 
 export const runtime: BlueprintRuntime = {
@@ -286,4 +340,5 @@ export const runtime: BlueprintRuntime = {
     limit: (ctx) => purchase(ctx, { customer: 208, show: 12, seats: ["E1", "E2", "E3"], code: null }),
     presale,
   },
+  view: (variant) => view(desks.get(variant as Variant) ?? new Desk(variant as Variant, null)),
 };

@@ -1,6 +1,6 @@
-import { inBoxNoWrap, naiveBox, poleBlindBox, topByPopulation } from "./mistakes";
-import { boundingBox, haversineKm, inBox, placesWithin, spreadPick, type Box, type Hit, type LatLon, type Place } from "./search";
-import type { Mistake } from "./state";
+import { inBoxNoWrap, naiveBox, poleBlindBox, topByPopulation } from "./mistakes.ts";
+import { boundingBox, haversineKm, inBox, placesWithin, spreadPick, type Box, type Hit, type LatLon, type Place } from "./search.ts";
+import type { Mistake } from "./state.ts";
 
 export const LIMIT = 30;
 

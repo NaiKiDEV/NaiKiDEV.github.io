@@ -1,16 +1,24 @@
-import type { Blueprint } from "../kit/types";
+import { along } from "../microfrontends/layout";
+import type { Blueprint, Box, Route } from "../kit/types";
 
-const browser = { x: 290, y: 4, w: 140, h: 32 };
-const shell = { x: 290, y: 80, w: 140, h: 46 };
-const seats = { x: 60, y: 190, w: 130, h: 46 };
-const checkout = { x: 440, y: 190, w: 130, h: 46 };
-const middle = { x: 270, y: 310, w: 180, h: 56 };
-const fwSeats = { x: 60, y: 440, w: 130, h: 46 };
-const fwCheckout = { x: 440, y: 440, w: 130, h: 46 };
-const fwShell = { x: 290, y: 530, w: 140, h: 46 };
+type Three = Record<"shell" | "seats" | "checkout", Box>;
 
-const parts = { browser, shell, seats, checkout };
-const copies = { "fw-shell": fwShell, "fw-seats": fwSeats, "fw-checkout": fwCheckout };
+const row = (y: number, h: number): Three => ({
+  shell: { x: 0, y, w: 208, h },
+  seats: { x: 256, y, w: 208, h },
+  checkout: { x: 512, y, w: 208, h },
+});
+const middle = (y: number, h: number): Box => ({ x: 140, y, w: 440, h });
+const copies = (r: Three): Record<string, Box> => ({ "fw-shell": r.shell, "fw-seats": r.seats, "fw-checkout": r.checkout });
+
+const sharedPieces = { browser: middle(0, 193), ...row(227, 84), scope: middle(345, 124), ...copies(row(503, 67)) };
+
+const LEFT = 190;
+const CENTRE = 360;
+const RIGHT = 530;
+const at = (from: Box, to: Box, x: number): Route => along({ ...from, y: 0 }, { ...to, y: 1 }, x);
+const build = row(0, 0);
+const spine = middle(0, 0);
 
 const sharedArrows = [
   "c-browser-shell",
@@ -30,74 +38,69 @@ export const blueprint: Blueprint = {
   summary: "How separately deployed parts of a frontend share libraries such as the UI framework, and what happens when their versions disagree.",
   topics: ["structure"],
   order: 14,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 570 },
   intro: [
     "Microfrontends split one frontend into parts, also called remotes or micro apps, that are built and deployed separately and put together on one page by a shell. A shared dependency is a library that several parts import, such as the UI framework, a router or a component library. Each part can bundle its own copy, or the parts can agree on one copy that loads once per page. The variants differ in where that agreement is made: nowhere, in a share scope that compares version ranges when the page loads, in a share scope that allows a single version, or in an import map.",
     "The examples use the frontend of a ticket-sales venue, where a shell loads a seat picker and a checkout, all three built on React.",
   ],
   pieces: [
-    { id: "browser", label: "Browser", shape: "actor" },
-    { id: "shell", label: "Shell", sub: "layout, loads parts" },
-    { id: "seats", label: "Seats", sub: "part" },
-    { id: "checkout", label: "Checkout", sub: "part" },
-    { id: "scope", label: "Share scope", sub: "versions on the page" },
-    { id: "map", label: "Import map", sub: "name to URL" },
-    { id: "cdn", label: "CDN", sub: "versioned files", shape: "store" },
-    { id: "fw-shell", label: "React", sub: "Shell's copy" },
-    { id: "fw-seats", label: "React", sub: "Seats' copy" },
-    { id: "fw-checkout", label: "React", sub: "Checkout's copy" },
+    { id: "browser", label: "Browser", sheet: true },
+    { id: "shell", label: "Shell", sheet: true },
+    { id: "seats", label: "Seats", sheet: true },
+    { id: "checkout", label: "Checkout", sheet: true },
+    { id: "scope", label: "Share scope", sheet: true },
+    { id: "map", label: "Import map", sheet: true },
+    { id: "cdn", label: "CDN", shape: "store", sheet: true },
+    { id: "fw-shell", label: "React, Shell's copy", sheet: true },
+    { id: "fw-seats", label: "React, Seats' copy", sheet: true },
+    { id: "fw-checkout", label: "React, Checkout's copy", sheet: true },
   ],
   regions: [],
   arrows: [
-    { id: "c-browser-shell", from: "browser", to: "shell", kind: "call" },
-    { id: "c-shell-seats", from: "shell", to: "seats", kind: "call" },
-    { id: "c-shell-checkout", from: "shell", to: "checkout", kind: "call" },
-    { id: "c-shell-fwshell", from: "shell", to: "fw-shell", kind: "call" },
-    { id: "c-seats-fwseats", from: "seats", to: "fw-seats", kind: "call" },
-    { id: "c-checkout-fwcheckout", from: "checkout", to: "fw-checkout", kind: "call" },
-    { id: "c-shell-scope", from: "shell", to: "scope", kind: "call" },
-    { id: "c-seats-scope", from: "seats", to: "scope", kind: "call" },
-    { id: "c-checkout-scope", from: "checkout", to: "scope", kind: "call" },
-    { id: "c-scope-fwshell", from: "scope", to: "fw-shell", kind: "call" },
-    { id: "c-scope-fwseats", from: "scope", to: "fw-seats", kind: "call" },
-    { id: "c-scope-fwcheckout", from: "scope", to: "fw-checkout", kind: "call" },
-    { id: "c-shell-map", from: "shell", to: "map", kind: "call" },
-    { id: "c-seats-map", from: "seats", to: "map", kind: "call" },
-    { id: "c-checkout-map", from: "checkout", to: "map", kind: "call" },
-    { id: "c-map-cdn", from: "map", to: "cdn", kind: "call" },
+    { id: "c-browser-shell", from: "browser", to: "shell", kind: "call", route: at(spine, build.shell, 156) },
+    { id: "c-shell-seats", from: "shell", to: "seats", kind: "call", route: { out: "right", in: "left", mid: 0 } },
+    { id: "c-shell-checkout", from: "shell", to: "checkout", kind: "call", route: { out: "top", in: "top", outAt: 188 / 208 } },
+    { id: "c-shell-fwshell", from: "shell", to: "fw-shell", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-seats-fwseats", from: "seats", to: "fw-seats", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-checkout-fwcheckout", from: "checkout", to: "fw-checkout", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "c-shell-scope", from: "shell", to: "scope", kind: "call", route: at(build.shell, spine, LEFT) },
+    { id: "c-seats-scope", from: "seats", to: "scope", kind: "call", route: at(build.seats, spine, CENTRE) },
+    { id: "c-checkout-scope", from: "checkout", to: "scope", kind: "call", route: at(build.checkout, spine, RIGHT) },
+    { id: "c-scope-fwshell", from: "scope", to: "fw-shell", kind: "call", route: at(spine, build.shell, LEFT) },
+    { id: "c-scope-fwseats", from: "scope", to: "fw-seats", kind: "call", route: at(spine, build.seats, CENTRE) },
+    { id: "c-scope-fwcheckout", from: "scope", to: "fw-checkout", kind: "call", route: at(spine, build.checkout, RIGHT) },
+    { id: "c-shell-map", from: "shell", to: "map", kind: "call", route: at(build.shell, spine, LEFT) },
+    { id: "c-seats-map", from: "seats", to: "map", kind: "call", route: at(build.seats, spine, CENTRE) },
+    { id: "c-checkout-map", from: "checkout", to: "map", kind: "call", route: at(build.checkout, spine, RIGHT) },
+    { id: "c-map-cdn", from: "map", to: "cdn", kind: "call", route: { out: "bottom", in: "top" } },
   ],
   variants: [
     {
       id: "own",
       label: "Own copies",
-      pieces: {
-        ...parts,
-        "fw-seats": { ...fwSeats, y: 310 },
-        "fw-checkout": { ...fwCheckout, y: 310 },
-        "fw-shell": { ...fwShell, y: 400 },
-      },
+      pieces: { browser: middle(0, 300), ...row(352, 84), ...copies(row(503, 67)) },
       regions: {},
       arrows: ["c-browser-shell", "c-shell-seats", "c-shell-checkout", "c-shell-fwshell", "c-seats-fwseats", "c-checkout-fwcheckout"],
     },
     {
       id: "shared",
       label: "Share scope",
-      pieces: { ...parts, scope: middle, ...copies },
+      pieces: sharedPieces,
       regions: {},
       arrows: sharedArrows,
     },
     {
       id: "singleton",
       label: "Singleton",
-      pieces: { ...parts, scope: middle, ...copies },
+      pieces: sharedPieces,
       regions: {},
-      subs: { scope: "one version" },
+      labels: { scope: "Share scope, one version" },
       arrows: sharedArrows,
     },
     {
       id: "importmap",
       label: "Import map",
-      pieces: { ...parts, map: middle, cdn: { x: 290, y: 470, w: 140, h: 60 } },
+      pieces: { browser: middle(0, 193), ...row(227, 69), map: middle(330, 84), cdn: middle(448, 122) },
       regions: {},
       arrows: ["c-browser-shell", "c-shell-seats", "c-shell-checkout", "c-shell-map", "c-seats-map", "c-checkout-map", "c-map-cdn"],
     },

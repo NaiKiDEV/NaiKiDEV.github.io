@@ -10,7 +10,7 @@ const SCREEN = { w: 1.7, h: 1.05, t: 0.07, lean: -0.16 };
 const SIDE_SCREEN = { w: 1.05, h: 0.72 };
 const BASE = { w: 2.7, h: 0.06, d: 0.8 };
 
-export const PLATE_LABEL: Vec3 = [-PLATE.w / 2 + 0.2, 0, PLATE.d / 2];
+export const PLATE_LABEL: Vec3 = [-PLATE.w / 2, PLATE.t / 2, PLATE.d / 2];
 export const PORT_LABEL: Vec3 = [PORT.w / 2 + 0.1, PORT.h / 2, 0];
 
 export function plateShape(height: number): PieceShape {
@@ -159,6 +159,8 @@ export const httpShape: PieceShape = {
 };
 
 const SERVER = { w: 1.7, h: 1.0, d: 1.3 };
+
+export const SERVER_LABEL: Vec3 = [-SERVER.w / 2, SERVER.h / 2, SERVER.d / 2];
 
 export const serverShape: PieceShape = {
   kind: "custom",

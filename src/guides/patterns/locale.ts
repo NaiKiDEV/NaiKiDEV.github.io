@@ -1,4 +1,4 @@
-import { ORDER } from "../kit/example";
+import { ORDER } from "../kit/example.ts";
 
 export interface LocaleText {
   readonly id: string;

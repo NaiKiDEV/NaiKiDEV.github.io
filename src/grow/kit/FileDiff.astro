@@ -28,7 +28,7 @@ const lang = file.name.endsWith(".tsx") ? "tsx" : "ts";
 const tag = { base: "", new: "new", moved: `from ${file.from ?? ""}`, edited: "edited", same: "", removed: "removed" }[file.status];
 ---
 
-<figure class="gr-file" data-status={file.status} data-source={file.code}>
+<figure class="gr-file" id={`stage-${stage}-${file.name}`} data-status={file.status} data-source={file.code}>
   <figcaption class="gr-file-head">
     <span class="gr-file-name">{file.name}</span>
     <span class="gr-file-tag">{tag}</span>

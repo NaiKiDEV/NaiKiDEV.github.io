@@ -2,13 +2,14 @@
 import GrowPage from "../kit/GrowPage.astro";
 import Growth from "../kit/Growth.astro";
 import StageSection from "../kit/StageSection.astro";
+import { placesOf } from "../kit/lineage";
 import { buildStages } from "../kit/stages";
 import Preview from "./Preview.tsx";
 import { META, STAGES } from "./copy";
 
 const sources = import.meta.glob<string>("./stages/*/*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
 const stages = buildStages(sources, STAGES);
-const most = Math.max(...stages.flatMap((s) => s.tree.map((f) => f.lines)));
+const places = placesOf(stages.map((s) => s.structure));
 const names = stages.map(({ n, title }) => ({ n, title }));
 ---
 
@@ -23,10 +24,10 @@ const names = stages.map(({ n, title }) => ({ n, title }));
 
   <Fragment slot="preview">
     <Preview client:visible stages={names} />
-    <Growth stages={stages} />
+    <Growth stages={stages} places={places} />
   </Fragment>
 
-  {stages.map((stage) => <StageSection stage={stage} most={most} />)}
+  {stages.map((stage) => <StageSection stage={stage} before={stages[stage.n - 2]} places={places} />)}
 
   <Fragment slot="after">
     <h2>After this</h2>

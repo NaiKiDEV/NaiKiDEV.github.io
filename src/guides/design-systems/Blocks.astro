@@ -23,6 +23,22 @@ const IMPLEMENTATIONS = [
   { id: "library", title: "Component library", carries: ["Built tokens", "Components", "Patterns, in some libraries"] },
 ] as const;
 
+const LINKS = [
+  { name: "foundations", kind: "is-down is-comb", ends: "b-principles b-foundations" },
+  { name: "tokens", kind: "is-down is-comb", ends: "b-principles b-tokens" },
+  { name: "components", kind: "is-down is-comb", ends: "b-principles b-components" },
+  { name: "patterns", kind: "is-down is-comb", ends: "b-principles b-patterns" },
+  { name: "content", kind: "is-down is-comb", ends: "b-principles b-content" },
+  { name: "foundations-tokens", kind: "is-right is-next", ends: "b-foundations b-tokens" },
+  { name: "tokens-components", kind: "is-right is-next", ends: "b-tokens b-components" },
+  { name: "components-patterns", kind: "is-right is-next", ends: "b-components b-patterns" },
+  { name: "content-components", kind: "is-down is-next", ends: "b-content b-components" },
+  { name: "content-patterns", kind: "is-down is-next", ends: "b-content b-patterns" },
+  { name: "lane-tokens", kind: "is-lane", ends: "b-tokens b-kit b-library b-docs" },
+  { name: "lane-components", kind: "is-lane", ends: "b-components b-kit b-library b-docs" },
+  { name: "lane-patterns", kind: "is-lane is-varies", ends: "b-patterns b-kit b-library b-docs" },
+];
+
 const href = (page: string) => (findGuide(page) ? guideHref(page) : null);
 const process = href("running-a-design-system");
 ---
@@ -38,7 +54,7 @@ const process = href("running-a-design-system");
         BLOCKS.map((b) => {
           const link = href(b.page);
           return (
-            <div class={`mp-block mp-${b.id}`} data-part={`b-${b.id}`}>
+            <div class={`mp-block mp-${b.id}`} data-part={`b-${b.id}`} data-term={`b-${b.id}`}>
               <p class="mp-title">{link ? <a href={link}>{b.title}</a> : b.title}</p>
               <p class="mp-line">{b.line}</p>
             </div>
@@ -47,7 +63,7 @@ const process = href("running-a-design-system");
       }
       {
         IMPLEMENTATIONS.map((impl) => (
-          <div class={`mp-impl mp-${impl.id}`} data-part={`b-${impl.id}`}>
+          <div class={`mp-impl mp-${impl.id}`} data-part={`b-${impl.id}`} data-term={`b-${impl.id}`}>
             <p class="mp-title">{impl.title}</p>
             {impl.carries.map((c, i) => (
               <p class:list={["mp-carry", { "is-varies": i === 2 }]}>{c}</p>
@@ -55,6 +71,7 @@ const process = href("running-a-design-system");
           </div>
         ))
       }
+      {LINKS.map((l) => <i class={`mp-link ${l.kind} l-${l.name}`} data-part={l.ends} aria-hidden="true" />)}
     </div>
   </div>
 </figure>

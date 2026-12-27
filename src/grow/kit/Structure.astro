@@ -1,0 +1,98 @@
+---
+import { layoutOf, NARROW, WIDE, type Grid, type Places } from "./layout";
+import type { Stage } from "./stages";
+
+interface Props {
+  stage: Stage;
+  before?: Stage;
+  places: Places;
+}
+
+const { stage, before, places } = Astro.props;
+
+const sizes = (s: Stage) => s.structure.files.map((f) => ({ name: f.name, lines: f.lines.length }));
+const removed = stage.tree.filter((f) => f.status === "removed").map((f) => f.name);
+const heightOf = (grid: Grid, width: number) =>
+  Math.ceil(Math.max(layoutOf(grid, places, sizes(stage), removed, width).height, before ? layoutOf(grid, places, sizes(before), [], width).height : 0)) + 2;
+
+const counts = stage.structure.files.flatMap((f) => f.lines).reduce(
+  (sum, line) => ({ ...sum, [line.kind]: sum[line.kind] + 1 }),
+  { same: 0, moved: 0, new: 0 },
+);
+const gone = before ? before.lines - counts.same - counts.moved : 0;
+const drawing = {
+  places,
+  before: before ? { structure: before.structure, removed: [] } : null,
+  after: { structure: stage.structure, removed },
+};
+const movedIn = (name: string) => stage.structure.files.find((f) => f.name === name)?.lines.filter((l) => l.kind === "moved").length ?? 0;
+const tagOf = (f: Stage["tree"][number]): string =>
+  ({ base: "", new: "new", moved: `${movedIn(f.name)} moved in`, edited: "", same: "", removed: "removed" })[f.status];
+const linesBefore = (name: string) => before?.structure.files.find((f) => f.name === name)?.lines.length;
+const imports = stage.structure.files
+  .map((f) => ({ name: f.name, to: stage.structure.imports.filter((e) => e.from === f.name).map((e) => e.to) }))
+  .filter((f) => f.to.length > 0)
+  .map((f) => `${f.name} imports ${f.to.join(", ")}`)
+  .join(". ");
+const label = `${stage.files} files, ${stage.lines} lines. ${imports}.`;
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+---
+
+<div class="gr-structure" data-structure style={`--wide-h: ${heightOf(WIDE, 800)}px; --narrow-h: ${heightOf(NARROW, 358)}px;`}>
+  {
+    before && (
+      <div class="gr-sides" role="group" aria-label="Structure at">
+        <button type="button" data-side="before" aria-pressed="false">
+          Stage {before.n}
+        </button>
+        <button type="button" data-side="after" aria-pressed="true">
+          Stage {stage.n}
+        </button>
+      </div>
+    )
+  }
+  <div class="gr-drawing">
+    <canvas role="img" aria-label={label}></canvas>
+    <ul class="gr-names" data-floating>
+      {
+        stage.tree.map((f) => {
+          const shown = stage.shown.some((s) => s.name === f.name);
+          const was = linesBefore(f.name);
+          return (
+            <li data-file={f.name} data-status={f.status} data-at="after">
+              {shown ? <a href={`#stage-${stage.n}-${f.name}`}>{f.name}</a> : <span class="gr-name">{f.name}</span>}
+              <span class="gr-name-lines">
+                <span class="is-after">
+                  {f.status !== "removed" && <span>{f.lines} lines</span>}
+                  {f.status === "edited" && (
+                    <span>
+                      <span class="gr-plus">+{f.added}</span> <span class="gr-minus">-{f.gone}</span>
+                    </span>
+                  )}
+                  {tagOf(f) && <span class="gr-name-tag">{tagOf(f)}</span>}
+                </span>
+                <span class="is-before" aria-hidden="true">
+                  {was !== undefined && `${was} lines`}
+                </span>
+              </span>
+            </li>
+          );
+        })
+      }
+    </ul>
+  </div>
+  <ul class="gr-counts">
+    <li data-k="same">{before ? `${plural(counts.same, "line", "lines")} as before` : "one mark per line"}</li>
+    {counts.moved > 0 && <li data-k="moved">{counts.moved} moved from another file</li>}
+    {before && counts.new > 0 && <li data-k="new">{counts.new} new</li>}
+    {gone > 0 && <li data-k="gone">{gone} deleted</li>}
+    <li data-k="import">import</li>
+  </ul>
+  <script type="application/json" is:inline set:html={JSON.stringify(drawing).replaceAll("<", "\\u003c")} />
+</div>
+
+<script>
+  import { mountStructures } from "./structure";
+
+  mountStructures();
+</script>

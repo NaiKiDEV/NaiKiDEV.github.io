@@ -2,7 +2,6 @@
   --error: #f28b82;
   --ok: #8fd19e;
   --fp-pad: 14px;
-  --fp-field: rgb(0 0 0 / 0.22);
   position: relative;
   container-type: size;
   display: grid;
@@ -11,9 +10,7 @@
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background:
-    radial-gradient(120% 80% at 100% 0%, rgb(255 255 255 / 0.025), transparent 60%),
-    var(--surface);
+  background: var(--surface);
   color: var(--text);
   font-family: var(--sans);
   font-size: 12.5px;
@@ -63,24 +60,23 @@
 
 .fp-switch-track {
   position: relative;
-  width: 26px;
-  height: 15px;
-  border-radius: 8px;
-  background: rgb(143 209 158 / 0.22);
-  box-shadow: inset 0 0 0 1px rgb(143 209 158 / 0.5);
-  transition: background-color 180ms ease, box-shadow 180ms ease;
+  width: 28px;
+  height: 14px;
+  color: var(--ok);
+  background:
+    radial-gradient(circle at 3px 10px, currentColor 2.2px, transparent 2.7px),
+    radial-gradient(circle at 25px 10px, currentColor 2.2px, transparent 2.7px);
 }
 
 .fp-switch-thumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--ok);
-  transform: translateX(11px);
-  transition: transform 200ms var(--ease-out), background-color 180ms ease;
+  top: 9.25px;
+  left: 3px;
+  width: 22px;
+  height: 1.5px;
+  background: currentColor;
+  transform-origin: 0 50%;
+  transition: transform 200ms var(--ease-out);
 }
 
 .fp-switch[aria-checked="false"] {
@@ -88,13 +84,11 @@
 }
 
 .fp-switch[aria-checked="false"] .fp-switch-track {
-  background: rgb(242 139 130 / 0.1);
-  box-shadow: inset 0 0 0 1px rgb(242 139 130 / 0.45);
+  color: inherit;
 }
 
 .fp-switch[aria-checked="false"] .fp-switch-thumb {
-  background: var(--error);
-  transform: none;
+  transform: rotate(-24deg);
 }
 
 .fp-switch.is-pressed {
@@ -123,111 +117,128 @@
 .fp-main {
   min-height: 0;
   overflow-y: auto;
-  padding: 16px var(--fp-pad) 18px;
   scrollbar-width: thin;
 }
 
-.fp-form {
-  width: 100%;
-  max-width: 340px;
-  margin: 0 auto;
+.fp-form,
+.fp-form form {
+  height: 100%;
 }
 
 .fp-form form {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: repeat(3, minmax(2.8rem, 6.8rem)) minmax(9px, 1fr) auto;
+}
+
+.fp-form form::before {
+  content: "";
+  grid-row: 5;
+  grid-column: 1 / -1;
+  border-top: 1px dashed var(--line-strong);
 }
 
 .fp-form label {
   display: grid;
-  grid-template-rows: auto auto minmax(1.4em, auto);
-  gap: 5px;
+  grid-column: 1 / -1;
+  grid-template-columns: 5.6rem minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto 1.5rem;
+  align-items: baseline;
+  padding: 0 var(--fp-pad);
   color: var(--text-soft);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 520;
 }
 
+.fp-form label::before {
+  content: "";
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
 .fp-form input {
+  grid-row: 2;
+  grid-column: 2;
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  background: var(--fp-field);
+  height: 28px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: radial-gradient(circle at 1px 50%, var(--muted) 0.8px, transparent 1.1px) left bottom / 5px 3px repeat-x;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   outline: none;
-  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  box-shadow: 0 1px 0 transparent;
+  transition: box-shadow 140ms ease, background-color 140ms ease;
 }
 
 .fp-form input:hover {
-  border-color: rgb(236 232 223 / 0.32);
+  background-color: rgb(255 255 255 / 0.03);
+}
+
+.fp-form input[aria-invalid="true"] {
+  background-image: none;
+  box-shadow: 0 1px 0 var(--error);
 }
 
 .fp-form input:focus-visible,
 .fp-form input.is-typing {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgb(255 178 62 / 0.14);
-}
-
-.fp-form input[aria-invalid="true"] {
-  border-color: rgb(242 139 130 / 0.7);
-}
-
-.fp-form input[aria-invalid="true"]:focus-visible,
-.fp-form input[aria-invalid="true"].is-typing {
-  box-shadow: 0 0 0 3px rgb(242 139 130 / 0.16);
+  background-image: none;
+  box-shadow: 0 2px 0 var(--accent);
 }
 
 .fp-form small {
+  grid-row: 3;
+  grid-column: 2;
+  align-self: end;
+  padding-left: 2px;
   color: var(--error);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 400;
+  line-height: 1.25rem;
   animation: fp-in 220ms var(--ease-out);
 }
 
 .fp-form [role="alert"] {
-  order: 1;
+  grid-row: 5;
+  grid-column: 1;
+  align-self: center;
   margin: 0;
-  padding: 0 0 0 10px;
-  border-left: 1px solid var(--error);
-  color: #f6c3bd;
-  font-size: 12px;
+  padding: 0 1rem 0 var(--fp-pad);
+  color: var(--error);
+  font-size: 12.5px;
   animation: fp-in 240ms var(--ease-out);
 }
 
 .fp-form button {
   position: relative;
+  grid-row: 5;
+  grid-column: 2;
+  width: 9rem;
   height: 34px;
-  margin-top: 4px;
-  border: 0;
+  margin: 12px var(--fp-pad) 11px 0;
+  overflow: hidden;
+  border: 1px solid var(--accent);
   border-radius: 4px;
-  background: var(--accent);
-  color: #1b1408;
+  background: none;
+  color: var(--accent);
   font: inherit;
   font-size: 13px;
   font-weight: 620;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    box-shadow 140ms ease,
-    transform 160ms var(--ease-out),
-    opacity 140ms ease;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
 }
 
 .fp-form button:hover:not(:disabled) {
-  background: #ffc163;
+  background: var(--accent-wash);
 }
 
 .fp-form button:active:not(:disabled),
 .fp-form button.is-pressed {
-  transform: scale(0.97);
-}
-
-.fp-form button.is-pressed {
-  box-shadow: 0 0 0 4px rgb(255 178 62 / 0.22);
+  background: var(--accent);
+  color: #1b1408;
 }
 
 .fp-form button:focus-visible {
@@ -236,31 +247,39 @@
 }
 
 .fp-form button:disabled {
-  background: rgb(255 178 62 / 0.45);
+  border-color: var(--line-strong);
+  color: var(--muted);
   cursor: progress;
 }
 
 .fp-form button:disabled::after {
   content: "";
   position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 12px;
-  height: 12px;
-  margin-top: -6px;
-  border: 2px solid rgb(27 20 8 / 0.3);
-  border-top-color: #1b1408;
-  border-radius: 50%;
-  animation: fp-spin 700ms linear infinite;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  height: 2px;
+  background: var(--accent);
+  animation: fp-wait 900ms linear infinite;
 }
 
 .fp-form > p {
+  display: grid;
+  align-content: center;
+  height: 100%;
   margin: 0;
-  padding: 2px 0 2px 12px;
-  border-left: 1px solid var(--ok);
+  padding: 0 var(--fp-pad) 3.6rem;
   color: var(--text);
-  font-size: 13px;
+  font-size: 19px;
+  font-weight: 560;
   animation: fp-in 280ms ease-out;
+}
+
+.fp-form > p::after {
+  content: "";
+  height: 3px;
+  margin-top: 14px;
+  background: radial-gradient(circle at 1px 50%, var(--ok) 0.9px, transparent 1.2px) left / 5px 3px repeat-x;
 }
 
 @keyframes fp-in {
@@ -269,58 +288,45 @@
   }
 }
 
-@keyframes fp-spin {
+@keyframes fp-wait {
+  from {
+    transform: translateX(-100%);
+  }
+
   to {
-    transform: rotate(360deg);
+    transform: translateX(250%);
   }
 }
 
-@container (max-height: 320px) {
+@container (max-width: 420px) {
+  .fp-form [role="alert"] {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+}
+
+@container (max-height: 300px) {
   .fp-head {
     padding-block: 7px;
   }
 
-  .fp-main {
-    padding-block: 10px;
+  .fp-form label {
+    grid-template-rows: minmax(0, 1fr) auto 1.15rem;
   }
 
-  .fp-form form {
-    gap: 8px;
-  }
-}
-
-@container (min-width: 520px) {
-  .fp-main {
-    padding-top: 22px;
+  .fp-form input {
+    height: 24px;
+    font-size: 13.5px;
   }
 
-  .fp-form {
-    max-width: 560px;
-  }
-
-  .fp-form form {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 8px 16px;
-  }
-
-  .fp-form [role="alert"] {
-    order: 0;
-    grid-row: 2;
-    grid-column: 2;
-    align-self: start;
-    margin-top: 21px;
-  }
-
-  .fp-form label:nth-of-type(3) {
-    grid-column: 1;
+  .fp-form small {
+    font-size: 11.5px;
+    line-height: 1rem;
   }
 
   .fp-form button {
-    grid-column: 1 / -1;
-    justify-self: start;
-    min-width: 12rem;
-    margin-top: 2px;
+    height: 30px;
+    margin-block: 8px;
   }
 }
 

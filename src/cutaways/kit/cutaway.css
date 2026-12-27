@@ -375,6 +375,12 @@ html.cw-root {
   }
 }
 
+@media (min-width: 680px) and (max-width: 1000px) {
+  :root {
+    --stage-h: max(66svh, min(42rem, 100svh - 8rem));
+  }
+}
+
 @media (max-width: 560px) {
   .cw-text code {
     white-space: normal;

@@ -146,7 +146,7 @@ export async function buildProgram(
       render = await device.createRenderPipelineAsync(renderDescriptor(scene, module, settings, gpu.format));
     }
     if (settings.compute && entries.compute) {
-      compute = await device.createComputePipelineAsync({ layout: scene.computeLayout, compute: { module } });
+      compute = await device.createComputePipelineAsync({ layout: scene.computeLayout, compute: { module, entryPoint: entries.compute } });
     }
   } catch (error) {
     return { program: null, errors: [{ file: null, line: 0, column: 0, text: pipelineMessage(error) }] };

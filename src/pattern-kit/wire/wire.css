@@ -1,0 +1,380 @@
+.wr {
+  --out: var(--blue);
+  --wr-pad: 14px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-soft);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.wr p {
+  margin: 0;
+}
+
+.wr b {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.wr :is(.is-good) {
+  --tone: var(--ok);
+}
+
+.wr :is(.is-bad) {
+  --tone: var(--error);
+}
+
+.wr :is(.is-out) {
+  --tone: var(--out);
+}
+
+.wf {
+  --cols: 8.6rem 2.6rem minmax(0, 1fr);
+  --tail: 3.4rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.wf-axis {
+  display: grid;
+  grid-template-columns: var(--cols);
+  padding: 0 var(--wr-pad);
+  color: var(--muted);
+}
+
+.wf-scale {
+  position: relative;
+  grid-column: 3;
+  margin-right: var(--tail);
+}
+
+.wf-scale > span {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.wf-list {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.wf-list button {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: center;
+  width: 100%;
+  height: var(--row);
+  padding: 0 var(--wr-pad);
+  border: 0;
+  background: none;
+  color: var(--text-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-list button:hover .wf-name {
+  color: var(--accent);
+}
+
+.wf-list button[aria-pressed="true"] .wf-name {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.35em;
+}
+
+.wf-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.wf-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wf-status {
+  color: var(--tone);
+}
+
+.wf-track {
+  position: relative;
+  align-self: stretch;
+  margin-right: var(--tail);
+  background: linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / calc(100% / var(--marks)) 100%;
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.wf-bar {
+  position: absolute;
+  top: calc(50% - 5px);
+  height: 10px;
+  border-left: 1px solid var(--out);
+  background: radial-gradient(circle at center, var(--out) 0.85px, transparent 1.15px) 0 0 / 3px 3px;
+}
+
+.wf-bar.is-out {
+  transform-origin: 0 50%;
+  animation: wf-run linear backwards;
+}
+
+.wf-bar:not(.is-out) {
+  border-right: 2px solid var(--tone);
+}
+
+.wf-ms {
+  position: absolute;
+  left: calc(100% + 8px);
+  top: -3px;
+  color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wr-scroll {
+  min-height: 0;
+  padding: 10px var(--wr-pad);
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.wm {
+  position: relative;
+}
+
+.wm-sheet {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 9px 10px 9px var(--pad);
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: rgb(var(--scrim) / 0.55);
+  overflow: hidden;
+}
+
+.wm-sheet.is-waiting {
+  border-style: dashed;
+  background: none;
+}
+
+.wm-title {
+  height: 20px;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.wm-title:is(.is-good, .is-bad) b,
+.wm-title.is-out {
+  color: var(--tone);
+}
+
+.wm-title.is-quiet {
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.wm-field {
+  height: var(--line);
+  overflow: hidden;
+  line-height: var(--line);
+  white-space: nowrap;
+}
+
+.wm-field > span:first-child {
+  color: var(--muted);
+}
+
+.wm-field .is-problem {
+  color: var(--text);
+}
+
+.wm-lines {
+  margin: 9px 0 0;
+  font: inherit;
+  line-height: var(--line);
+}
+
+.wm-lines code {
+  font: inherit;
+}
+
+.wm-line {
+  display: block;
+  height: var(--line);
+  white-space: pre;
+}
+
+.is-answer :is(.wm-line, .wm-table .wm-row) {
+  animation: wm-in 200ms linear backwards;
+}
+
+.wm-key {
+  color: var(--text);
+}
+
+.wm-string {
+  color: var(--sand);
+}
+
+.wm-number,
+.wm-literal {
+  color: var(--teal);
+}
+
+.wm-line.is-linked .wm-text {
+  box-shadow: inset 0 -1px 0 var(--error);
+  background: rgb(242 139 130 / 0.12);
+  animation: wm-lit 900ms ease-out backwards;
+}
+
+.wm-none {
+  margin-top: 9px !important;
+  color: var(--muted);
+  line-height: var(--line);
+}
+
+.wm-table {
+  padding-top: 9px;
+}
+
+.wm-row {
+  display: grid;
+  grid-template-columns: 1.4rem 4.4rem 4.4rem minmax(0, 1fr);
+  align-items: center;
+  width: 100%;
+  height: var(--line);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  line-height: var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+@media (width <= 480px) {
+  .wm-row {
+    grid-template-columns: 1.3rem 4rem 3.9rem minmax(0, 1fr);
+  }
+}
+
+button.wm-row {
+  cursor: pointer;
+}
+
+button.wm-row:hover {
+  color: var(--accent);
+}
+
+button.wm-row[aria-pressed="true"] {
+  background: var(--accent-wash);
+}
+
+button.wm-row:focus-visible {
+  outline: 1px solid var(--accent);
+}
+
+.wm-heads {
+  color: var(--muted);
+}
+
+.wm-index {
+  color: var(--muted);
+}
+
+.wm-bars {
+  display: block;
+  fill: var(--accent);
+}
+
+.wm-between {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wm-between path {
+  fill: none;
+  stroke-width: 1.3;
+}
+
+.wm-out {
+  stroke: var(--text);
+  animation: wm-in 220ms linear backwards;
+}
+
+.wm-in {
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
+  animation: wm-in 220ms linear backwards;
+}
+
+.wm-pair {
+  stroke: var(--muted);
+  animation: wm-in 260ms linear backwards;
+}
+
+.wm-tip {
+  stroke: var(--error);
+  animation: wm-in 100ms linear 800ms backwards;
+}
+
+.wm-link {
+  stroke: var(--error);
+  stroke-dasharray: 1 1;
+  animation: wm-draw 620ms cubic-bezier(0.4, 0, 0.2, 1) 260ms backwards;
+}
+
+@keyframes wf-run {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes wm-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes wm-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes wm-lit {
+  0%,
+  60% {
+    background: transparent;
+    box-shadow: inset 0 -1px 0 transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wr * {
+    animation: none !important;
+  }
+}

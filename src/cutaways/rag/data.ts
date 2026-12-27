@@ -28,6 +28,11 @@ export function loadDocs(file: CorpusFile): Doc[] {
   return file.docs.map((d) => ({ id: d.id, short: d.short, title: d.title, updated: d.updated, text: d.text, tokens: decodeTokens(d.tokens, d.text.length) }));
 }
 
+function once<T>(make: () => T): () => T {
+  let made: { readonly value: T } | null = null;
+  return () => (made ??= { value: make() }).value;
+}
+
 export function loadCorpus(file: CorpusFile, variants: VariantsFile): Corpus {
   const docs = loadDocs(file);
   const structures = docs.map((d) => parseStructure(d.text));
@@ -42,21 +47,34 @@ export function loadCorpus(file: CorpusFile, variants: VariantsFile): Corpus {
     y: q.xy[1],
   }));
   const loaded: Variant[] = variants.variants.map((v) => {
-    const counters = new Map<number, number>();
-    const chunks: Chunk[] = v.chunks.map(([doc, start, end, ps, pe]) => {
-      const n = counters.get(doc) ?? 0;
-      counters.set(doc, n + 1);
-      return { doc, n, start, end, section: sectionAt(structures[doc], start), parent: ps === undefined ? null : { start: ps, end: pe } };
+    const chunks = once((): Chunk[] => {
+      const counters = new Map<number, number>();
+      return v.chunks.map(([doc, start, end, ps, pe]) => {
+        const n = counters.get(doc) ?? 0;
+        counters.set(doc, n + 1);
+        return { doc, n, start, end, section: sectionAt(structures[doc], start), parent: ps === undefined ? null : { start: ps, end: pe } };
+      });
     });
-    const flat = unpackUnit(v.xy);
-    const rerank = new Map<string, Float32Array>();
-    for (const [id, data] of Object.entries(v.rerank)) rerank.set(id, unpackBytes(data, v.rerankScale));
+    const vectors = once(() => dequantize(v.vectors, v.scales, dims));
+    const xy = once(() => {
+      const flat = unpackUnit(v.xy);
+      return v.chunks.map((_, i) => ({ x: flat[i * 2], y: flat[i * 2 + 1] }));
+    });
+    const rerank = once(() => new Map(Object.entries(v.rerank).map(([id, data]) => [id, unpackBytes(data, v.rerankScale)])));
     return {
       spec: v.spec,
-      chunks,
-      vectors: dequantize(v.vectors, v.scales, dims),
-      xy: chunks.map((_, i) => ({ x: flat[i * 2], y: flat[i * 2 + 1] })),
-      rerank,
+      get chunks() {
+        return chunks();
+      },
+      get vectors() {
+        return vectors();
+      },
+      get xy() {
+        return xy();
+      },
+      get rerank() {
+        return rerank();
+      },
     };
   });
   return { model: file.model, docs, structures, questions, variants: loaded, strings: file.strings };

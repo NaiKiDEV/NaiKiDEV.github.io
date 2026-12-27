@@ -1,5 +1,6 @@
 import { emitTrace } from "../../../pattern-kit/bus";
 import type { Levels } from "../example/services/stock-api";
+import { noteAnswer, requestCause } from "./tracing";
 
 interface Answer {
   readonly status: number;
@@ -65,26 +66,29 @@ function route(method: string, path: string, raw: string): Answer {
 
 async function handle(request: Request): Promise<Response> {
   const r = registry();
+  const cause = requestCause();
   const { pathname: path } = new URL(request.url);
   const method = request.method.toUpperCase();
   const requestType = request.headers.get("Content-Type") ?? undefined;
   const raw = method === "GET" ? "" : await request.text();
   const generation = r.generation;
-  emitTrace({ layer: "services", piece: "api", label: `${method} ${path}`, http: { method, url: path, requestType, requestBody: raw || undefined } });
+  const sent = emitTrace({ layer: "services", piece: "api", label: `${method} ${path}`, from: cause?.trace ?? null, http: { method, url: path, requestType, requestBody: raw || undefined } });
   r.pending += 1;
   try {
     await sleep(method === "GET" ? LEVELS_MS : RESERVE_MS);
     if (generation !== r.generation) return new Response(null, { status: 503 });
     const answer = route(method, path, raw);
     const body = JSON.stringify(answer.body);
-    emitTrace({
+    const answered = emitTrace({
       layer: "server",
       piece: "server",
       label: answer.label,
       detail: body,
       tone: answer.status >= 400 ? "error" : "return",
+      from: sent.id,
       http: { method, url: path, requestType, requestBody: raw || undefined, status: answer.status, responseType: answer.type, responseBody: body },
     });
+    noteAnswer(cause, answered.id);
     return new Response(body, { status: answer.status, headers: { "Content-Type": answer.type } });
   } finally {
     r.pending -= 1;

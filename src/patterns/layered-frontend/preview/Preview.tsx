@@ -11,10 +11,9 @@ import { isPlay, runPlay } from "./play";
 import { useScreenTrace } from "./screen";
 import { resetServer } from "./server";
 import { Shop } from "./Shop";
-import { openCart, tracedStore, type OpenCart } from "./tracing";
+import { openCart, type OpenCart } from "./tracing";
 import "./preview.css";
 
-const STORE = tracedStore(cartApi);
 const PLAY_DELAY_MS = 600;
 
 watchEntries();
@@ -25,7 +24,7 @@ interface CartSession {
 }
 
 function useCartSession(): CartSession {
-  const [session, setSession] = useState<OpenCart>(() => openCart(STORE));
+  const [session, setSession] = useState<OpenCart>(() => openCart(cartApi));
   const current = useRef(session);
   const latest = useRef(0);
 
@@ -38,7 +37,7 @@ function useCartSession(): CartSession {
     latest.current += 1;
     const ticket = latest.current;
     resetServer();
-    const next = openCart(STORE);
+    const next = openCart(cartApi);
     try {
       await next.cart.load();
     } catch {

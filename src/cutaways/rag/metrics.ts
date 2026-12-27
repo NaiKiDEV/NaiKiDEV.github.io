@@ -1,4 +1,5 @@
 import type { Ranked } from "./rank.ts";
+import { lowerBound } from "./tokens.ts";
 import type { Chunk, Doc, Passage, Span } from "./types.ts";
 
 export const MIN_OVERLAP = 12;
@@ -68,4 +69,15 @@ export function recall(docs: readonly Doc[], passages: readonly Passage[], spans
 
 export function firstRelevant(list: readonly Ranked[], relevant: ReadonlySet<number>): number | null {
   return list.find((r) => relevant.has(r.chunk))?.rank ?? null;
+}
+
+export function answerTokens(docs: readonly Doc[], passages: readonly Passage[], spans: readonly DocSpan[]): boolean[] {
+  const out: boolean[] = [];
+  for (const p of passages) {
+    if (p.kind !== "answer") continue;
+    const mine = spans.filter((s) => s.doc === p.doc);
+    const { starts } = docs[p.doc].tokens;
+    for (let i = lowerBound(docs[p.doc].tokens, p.start); i < starts.length && starts[i] < p.end; i++) out.push(mine.some((s) => s.start <= starts[i] && starts[i] < s.end));
+  }
+  return out;
 }

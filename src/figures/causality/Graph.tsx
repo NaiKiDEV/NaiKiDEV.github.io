@@ -1,86 +1,90 @@
-import { useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { ChainView, GraphLayout, Placed } from "./layout.ts";
-import type { Node } from "./scenario.ts";
+import { useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Fresh, rightOf, textWidth, type Head, type Scale } from "../kit/tape/index.ts";
+import type { ChainView } from "./chain.ts";
+import { LOOP_LABEL, type Drawing, type Link, type Mark } from "./layout.ts";
+import { Print, Ring, Shape } from "./marks.tsx";
 
 export interface GraphProps {
-  readonly layout: GraphLayout;
-  readonly kept: readonly Node[];
-  readonly t: number;
-  readonly offset: number;
-  readonly span: number;
-  readonly width: number;
-  readonly height: number;
-  readonly rowH: number;
-  readonly duration: number;
+  readonly drawing: Drawing;
+  readonly scale: Scale;
+  readonly head: Head;
+  readonly count: number;
+  readonly kept: ReadonlySet<number>;
   readonly view: ChainView;
+  readonly order: ReadonlyMap<number, number>;
   readonly active: number | null;
   readonly pinned: number | null;
-  readonly focus: string | null;
   readonly onHover: (seq: number | null) => void;
   readonly onPin: (seq: number | null) => void;
   readonly onPart: (part: string | null) => void;
 }
 
-export const PAD = 9;
-const LABEL_ROW = 14;
-const CHAR = 6.1;
-const SIZE = 7;
-const RADIUS = 3.8;
+const STEP = 70;
+const LONGEST = 560;
 
-interface Point {
-  readonly x: number;
-  readonly y: number;
-}
+const misfiled = (mark: Mark) => mark.node.entry.causedBy !== mark.node.truth;
 
-function curve(from: Point, to: Point): string {
-  const mid = (from.y + to.y) / 2;
-  return `M${from.x} ${from.y}C${from.x} ${mid} ${to.x} ${mid} ${to.x} ${to.y}`;
-}
-
-function isWrong(node: Node): boolean {
-  return node.entry.causedBy !== node.truth;
-}
-
-function edgeClass(child: Node, parentKept: boolean, childKept: boolean, view: ChainView, parentSeq: number): string {
-  const classes = ["cz-edge", `is-${child.via}`];
+function linkClass(link: Link, view: ChainView, childKept: boolean, parentKept: boolean): string {
+  const classes = ["cz-edge", `is-${link.kind}`];
   if (!childKept) classes.push("is-ghost");
-  else if (!parentKept) classes.push("is-lost");
-  if (childKept && isWrong(child)) classes.push("is-wrong");
-  if (view.members.has(child.entry.seq) && view.members.has(parentSeq)) classes.push("is-chain");
+  else if (!parentKept && link.kind !== "missed") classes.push("is-lost");
+  if (link.kind !== "missed" && view.members.has(link.child) && view.members.has(link.parent))
+    classes.push(view.stuck === null ? "is-chain" : "is-stuck");
   return classes.join(" ");
 }
 
-function nodeClass(node: Node, kept: boolean, view: ChainView, active: number | null, pinned: number | null): string {
-  const seq = node.entry.seq;
+function markClass(mark: Mark, kept: boolean, view: ChainView, active: boolean, pinned: boolean): string {
+  const { seq, node } = mark;
   const classes = ["cz-node", `is-${node.entry.kind}`];
-  if (!kept) classes.push("is-ghost");
+  if (!kept) return [...classes, "is-ghost"].join(" ");
   if (view.members.has(seq)) classes.push(view.stuck === null ? "is-chain" : "is-stuck");
   if (view.missed.has(seq)) classes.push("is-missed");
   if (view.root === seq) classes.push("is-root");
-  if (seq === active) classes.push("is-active");
-  if (seq === pinned) classes.push("is-pinned");
-  if (kept && isWrong(node)) classes.push("is-misfiled");
+  if (active) classes.push("is-active");
+  if (pinned) classes.push("is-pinned");
+  if (misfiled(mark)) classes.push("is-misfiled");
   if (node.entry.causedBy === null) classes.push("is-top");
   return classes.join(" ");
 }
 
-function Shape({ node, x, y }: { node: Node; x: number; y: number }) {
-  if (node.entry.kind === "command") {
-    return <rect className="cz-shape" x={x - SIZE / 2} y={y - SIZE / 2} width={SIZE} height={SIZE} rx={1} />;
-  }
-  return <circle className="cz-shape" cx={x} cy={y} r={RADIUS} />;
+interface TagBox {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+}
+
+function tagFor(mark: Mark, scale: Scale): TagBox {
+  const { name, kind } = mark.node.entry;
+  const width = textWidth(name, 11, "sans") + 8;
+  const command = kind === "command";
+  const after = mark.x + mark.half + 5;
+  const before = command ? mark.end + 2 - width : mark.x - mark.half - 5 - width;
+  return {
+    name,
+    width,
+    x: command || after + width > rightOf(scale) ? Math.max(0, before) : after,
+    y: command ? mark.y - mark.half - 6 : mark.y + 4,
+  };
+}
+
+function covers(tag: TagBox | null, mark: Mark): boolean {
+  if (!tag || !mark.label || Math.abs(mark.label.y - tag.y) > 12) return false;
+  const width = textWidth(mark.node.entry.name, 11, "sans");
+  return mark.label.x < tag.x + tag.width + 2 && tag.x - 2 < mark.label.x + width;
 }
 
 export function Graph(props: GraphProps) {
-  const { layout, kept, t, offset, span, width, height, rowH, duration, view, active, pinned, focus, onHover, onPin, onPart } = props;
+  const { drawing, scale, head, count, kept, view, order, active, pinned, onHover, onPin, onPart } = props;
   const refs = useRef(new Map<number, SVGGElement>());
   const [rover, setRover] = useState<number | null>(null);
 
-  const keptSet = new Set(kept.map((node) => node.entry.seq));
-  const visible = [...layout.placed.values()].filter((item) => item.node.entry.at <= t).sort((a, b) => a.node.entry.seq - b.node.entry.seq);
-  const at = (item: Placed): Point => ({ x: offset + item.x, y: PAD + item.row * rowH + rowH / 2 });
-  const order = visible.filter((item) => keptSet.has(item.node.entry.seq)).map((item) => item.node.entry.seq);
-  const tabStop = order.includes(rover ?? -1) ? rover : order.includes(active ?? -1) ? active : (order[0] ?? null);
+  const visible = drawing.marks.slice(0, count);
+  const reachable = visible.filter((mark) => kept.has(mark.seq)).map((mark) => mark.seq);
+  const tabStop = reachable.includes(rover ?? -1) ? rover : reachable.includes(active ?? -1) ? active : (reachable[0] ?? null);
+  const last = Math.max(1, ...order.values());
+  const unit = Math.min(STEP, LONGEST / last);
+  const delayed = (seq: number) => ({ "--delay": `${Math.round((order.get(seq) ?? 0) * unit)}ms` }) as CSSProperties;
 
   const move = (seq: number | undefined) => {
     if (seq === undefined) return;
@@ -88,17 +92,16 @@ export function Graph(props: GraphProps) {
     refs.current.get(seq)?.focus();
   };
 
-  const onKeyDown = (event: KeyboardEvent<SVGGElement>, item: Placed) => {
-    const seq = item.node.entry.seq;
-    const i = order.indexOf(seq);
-    const child = visible.find((other) => other.parent === seq && keptSet.has(other.node.entry.seq));
+  const onKeyDown = (event: KeyboardEvent<SVGGElement>, seq: number) => {
+    const i = reachable.indexOf(seq);
+    const usable = (link: Link) => link.kind !== "missed" && kept.has(link.child) && kept.has(link.parent) && link.child < count;
     const moves: Record<string, number | undefined> = {
-      ArrowRight: order[i + 1],
-      ArrowLeft: order[i - 1],
-      ArrowUp: item.parent !== null && keptSet.has(item.parent) ? item.parent : undefined,
-      ArrowDown: child?.node.entry.seq,
-      Home: order[0],
-      End: order.at(-1),
+      ArrowRight: reachable[i + 1],
+      ArrowLeft: reachable[i - 1],
+      ArrowUp: drawing.links.find((link) => link.child === seq && usable(link))?.parent,
+      ArrowDown: drawing.links.find((link) => link.parent === seq && usable(link))?.child,
+      Home: reachable[0],
+      End: reachable.at(-1),
     };
     if (event.key in moves) {
       event.preventDefault();
@@ -111,61 +114,53 @@ export function Graph(props: GraphProps) {
     }
   };
 
-  const onBackground = (event: MouseEvent<SVGSVGElement>) => {
-    if (!(event.target instanceof Element) || !event.target.closest(".cz-node")) onPin(null);
-  };
-
-  const cursor = offset + (Math.min(t, duration) / duration) * span;
-  const activeItem = visible.find((item) => item.node.entry.seq === active && keptSet.has(active));
+  const tagged = visible.find((mark) => mark.seq === active && mark.label === null);
+  const tag = tagged ? tagFor(tagged, scale) : null;
 
   return (
-    <svg
-      className={`cz-graph${view.members.size > 0 ? " has-chain" : ""}`}
-      width={width}
-      height={height}
-      viewBox={`0 0 ${width} ${height}`}
-      role="group"
-      aria-label="Messages"
-      data-focus={focus ?? undefined}
-      onClick={onBackground}
-    >
-      <line className="cz-cursor" x1={cursor} x2={cursor} y1={0} y2={height} />
+    <g className={`cz-graph${view.members.size > 0 ? " has-chain" : ""}`}>
+      {drawing.bands.map((y) => (
+        <line key={y} className="cz-rule" x1={0} x2={rightOf(scale)} y1={y} y2={y} />
+      ))}
+      <Print drawing={drawing} />
       <g className="cz-edges">
-        {visible.map((item) => {
-          if (item.parent === null) return null;
-          const parent = layout.placed.get(item.parent);
-          if (!parent || parent.node.entry.at > t) return null;
-          const childKept = keptSet.has(item.node.entry.seq);
-          const parentKept = keptSet.has(item.parent);
-          const d = curve(at(parent), at(item));
-          const part = !childKept ? null : !parentKept ? "cut" : item.node.via;
+        {drawing.links.map((link) => {
+          if (link.child >= count) return null;
+          const childKept = kept.has(link.child);
+          const parentKept = kept.has(link.parent);
+          const part = !childKept || link.kind === "missed" ? null : parentKept ? drawing.marks[link.child].node.via : "cut";
           return (
-            <g key={item.node.entry.seq} className={edgeClass(item.node, parentKept, childKept, view, item.parent)}>
-              <path className="cz-line" d={d} />
-              {part && (
-                <path
-                  className="cz-hit"
-                  d={d}
-                  onPointerEnter={() => onPart(part)}
-                  onPointerLeave={() => onPart(null)}
-                />
-              )}
-            </g>
+            <Fresh
+              key={`${link.child}-${link.kind}`}
+              head={head}
+              at={drawing.marks[link.child].from}
+              className={linkClass(link, view, childKept, parentKept)}
+              style={delayed(link.child)}
+            >
+              <path className="cz-line" d={link.path} pathLength={link.kind === "explicit" || link.kind === "ambient" ? 1 : undefined} />
+              {part && <path className="cz-hit" d={link.path} onPointerEnter={() => onPart(part)} onPointerLeave={() => onPart(null)} />}
+            </Fresh>
           );
         })}
+        {drawing.loops
+          .filter((loop) => loop.to < count && kept.has(loop.from) && kept.has(loop.to))
+          .map((loop) => (
+            <Fresh key={loop.to} head={head} at={drawing.marks[loop.to].from} className="cz-loop">
+              <path d={loop.path} />
+              <text x={loop.x} y={loop.y}>
+                {LOOP_LABEL}
+              </text>
+            </Fresh>
+          ))}
       </g>
       <g className="cz-nodes">
-        {visible.map((item) => {
-          const { node } = item;
-          const seq = node.entry.seq;
-          const kept = keptSet.has(seq);
-          const point = at(item);
-          const label = node.entry.name;
-          const fits = kept && rowH >= LABEL_ROW && item.room - 12 >= label.length * CHAR && seq !== active;
-          if (!kept) {
+        {visible.map((mark) => {
+          const { seq } = mark;
+          const { entry } = mark.node;
+          if (!kept.has(seq)) {
             return (
-              <g key={seq} className={nodeClass(node, false, view, active, pinned)} aria-hidden="true">
-                <Shape node={node} x={point.x} y={point.y} />
+              <g key={seq} className={markClass(mark, false, view, false, false)} aria-hidden="true">
+                <Shape mark={mark} head={head} scale={scale} />
               </g>
             );
           }
@@ -176,10 +171,11 @@ export function Graph(props: GraphProps) {
                 if (element) refs.current.set(seq, element);
                 else refs.current.delete(seq);
               }}
-              className={nodeClass(node, true, view, active, pinned)}
+              className={markClass(mark, true, view, seq === active, seq === pinned)}
+              style={delayed(seq)}
               role="button"
               tabIndex={seq === tabStop ? 0 : -1}
-              aria-label={`${label} ${node.entry.id}`}
+              aria-label={`${entry.name} ${entry.id}`}
               aria-pressed={seq === pinned}
               onPointerEnter={() => onHover(seq)}
               onPointerLeave={() => onHover(null)}
@@ -189,36 +185,34 @@ export function Graph(props: GraphProps) {
               }}
               onBlur={() => onHover(null)}
               onClick={() => onPin(pinned === seq ? null : seq)}
-              onKeyDown={(event) => onKeyDown(event, item)}
+              onKeyDown={(event) => onKeyDown(event, seq)}
             >
-              <circle className="cz-hit-node" cx={point.x} cy={point.y} r={10} />
-              <circle className="cz-ring" cx={point.x} cy={point.y} r={7.5} />
-              <Shape node={node} x={point.x} y={point.y} />
-              {fits && (
-                <text className="cz-label" x={point.x + 7} y={point.y + 3.2}>
-                  {label}
+              <rect
+                className="cz-hit-node"
+                x={mark.x - (entry.kind === "event" ? 9 : 2)}
+                y={mark.y - 9}
+                width={Math.max(entry.kind === "event" ? 18 : 11, mark.end - mark.x + 4)}
+                height={18}
+              />
+              <Ring mark={mark} />
+              <Shape mark={mark} head={head} scale={scale} />
+              {mark.label && !covers(tag, mark) && (
+                <text className={`cz-label${mark.label.inside ? " is-inside" : ""}`} x={mark.label.x} y={mark.label.y}>
+                  {entry.name}
                 </text>
               )}
             </g>
           );
         })}
       </g>
-      {activeItem && <Tag item={activeItem} point={at(activeItem)} width={width} />}
-    </svg>
-  );
-}
-
-function Tag({ item, point, width }: { item: Placed; point: Point; width: number }) {
-  const label = item.node.entry.name;
-  const w = label.length * CHAR + 8;
-  const right = point.x + 9 + w <= width;
-  const x = right ? point.x + 9 : point.x - 9 - w;
-  return (
-    <g className="cz-tag" aria-hidden="true">
-      <rect x={x} y={point.y - 7.5} width={w} height={15} rx={2} />
-      <text x={x + 4} y={point.y + 3.2}>
-        {label}
-      </text>
+      {tag && (
+        <g className="cz-tag" aria-hidden="true">
+          <rect x={tag.x} y={tag.y - 11.5} width={tag.width} height={15} rx={1} />
+          <text x={tag.x + 4} y={tag.y}>
+            {tag.name}
+          </text>
+        </g>
+      )}
     </g>
   );
 }

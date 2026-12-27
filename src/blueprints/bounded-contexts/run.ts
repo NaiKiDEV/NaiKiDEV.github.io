@@ -1,6 +1,9 @@
 import type { BlueprintRuntime, RunContext } from "../kit/types";
-import { ONE_COLUMNS, PRICE, SHOW, SeatTaken, World, type OutboxRow, type SalesEvent, type SalesTicket, type VariantId } from "./model";
+import { World } from "./model";
+import { MissingColumn, PRICE, SHOW, type SalesEvent, type SalesTicket, type VariantId } from "./data";
+import { view } from "./view";
 
+const RELAY_MS = 1000;
 const worlds = new Map<string, World>();
 
 function world(variant: string): World {
@@ -12,307 +15,239 @@ function world(variant: string): World {
   return w;
 }
 
-const owns = (ctx: RunContext): boolean => ctx.variant === "modules" || ctx.variant === "services";
-
-
-function store(ctx: RunContext, context: "sales" | "entry" | "pay" | "cat"): string {
-  if (!owns(ctx)) return `c-${context}-db`;
-  return { sales: "c-sales-sdb", entry: "c-entry-edb", pay: "c-pay-pdb", cat: "c-cat-cdb" }[context];
+async function begin(ctx: RunContext): Promise<World> {
+  worlds.delete(ctx.variant);
+  await ctx.wait(0);
+  return world(ctx.variant);
 }
 
-function paint(ctx: RunContext, w: World): void {
-  for (const [piece, text] of Object.entries(w.marks())) ctx.mark(piece, text);
+const SALES: Readonly<Record<VariantId, string>> = { one: "c-sales-db", shared: "c-sales-db", modules: "c-sales-sdb", services: "c-sales-sdb" };
+const ENTRY: Readonly<Record<VariantId, string>> = { one: "c-entry-db", shared: "c-entry-db", modules: "c-entry-edb", services: "c-entry-edb" };
+
+async function receive(ctx: RunContext, w: World, event: SalesEvent): Promise<void> {
+  await ctx.hop("e-sales-entry", `${event.type} for ${event.barcode}`, { tone: "event", ms: 620, carry: `${event.type} ${event.order}` });
+  await ctx.hop("c-entry-edb", event.type === "TicketSold" ? `store ticket ${event.barcode}` : `mark ticket ${event.barcode} void`, { tone: "event", ms: 340, carry: event.type === "TicketSold" ? event.barcode : "void" });
+  w.handle(event);
 }
-
-
-async function receive(ctx: RunContext, w: World, event: SalesEvent, relayed: boolean): Promise<void> {
-  const name = `${relayed ? "relay: " : ""}${event.type} ${event.order}`;
-  await ctx.hop("e-sales-entry", name, { tone: "event", ms: 520 });
-  const write = event.type === "TicketSold" ? `INSERT ticket ${event.barcode}` : `UPDATE ${event.barcode} voided`;
-  await ctx.hop("c-entry-edb", write, { tone: "event", ms: 240 });
-  paint(ctx, w);
-}
-
 
 async function relay(ctx: RunContext, w: World): Promise<void> {
-  if (ctx.variant !== "services") return;
-  for (let event = w.deliver(performance.now()); event; event = w.deliver(performance.now())) await receive(ctx, w, event, true);
+  const row = w.unpublished();
+  if (!row) return;
+  await ctx.wait(RELAY_MS);
+  await receive(ctx, w, row.event);
+  row.published = true;
 }
 
-async function drain(ctx: RunContext, w: World): Promise<void> {
-  if (ctx.variant !== "services") return;
-  const now = performance.now();
-  for (const row of w.outbox) {
-    ctx.note(`outbox: ${row.event.type} ${row.event.order}, relay in ${(Math.max(0, row.due - now) / 1000).toFixed(1)} s`, "event");
+async function lookUp(ctx: RunContext, w: World, seat: string): Promise<void> {
+  if (w.variant === "one") {
+    await ctx.hop("c-sales-db", `is seat ${seat} sold?`, { tone: "read", ms: 420, carry: `${seat} sold?` });
+    await ctx.hop("c-sales-db", "no", { back: true, tone: "read", ms: 420, carry: "no" });
+    return;
   }
-  for (let due = w.nextDue(); due !== null; due = w.nextDue()) {
-    const left = due - performance.now();
-    if (left > 0) {
-      const before = performance.now();
-      await ctx.wait(left);
-      if (performance.now() - before < left / 2) return;
-    }
-    await relay(ctx, w);
+  if (w.variant === "shared") {
+    await ctx.hop("c-sales-db", `read seat ${seat} from Catalogue's table`, { tone: "read", ms: 340, carry: `seat ${seat}?` });
+    w.seatExists(seat);
+    w.query = { by: "sales", table: "seats", columns: ["show", "seat"] };
+    await ctx.hop("c-sales-db", "1 row", { back: true, tone: "read", ms: 340, carry: "1 row" });
+    return;
   }
+  await ctx.hop("c-sales-cat", `does seat ${seat} exist?`, { tone: "read", ms: 460, carry: `seat ${seat}?` });
+  const found = w.seatExists(seat);
+  await ctx.hop("c-sales-cat", found ? `${seat} exists` : "no such seat", { back: true, tone: "read", ms: 460, carry: found ? "yes" : "no" });
 }
 
-const inOutbox = (row: OutboxRow): string => `${row.event.type} ${row.event.order} is still in Sales' outbox`;
+async function charge(ctx: RunContext, w: World, ticket: SalesTicket): Promise<void> {
+  const { variant } = w;
+  await ctx.hop("c-sales-pay", `charge ${PRICE} for order ${ticket.order}`, { ms: 400, carry: `charge ${PRICE}` });
+  if (variant === "one") {
+    await ctx.hop("c-pay-psp", "charge 4500 eur", { ms: 380, carry: "4500 eur" });
+    await ctx.hop("c-pay-psp", "succeeded", { back: true, ms: 380, carry: "succeeded" });
+    w.chargeOne();
+    await ctx.hop("c-pay-ticket", "the provider's charge id and status, written on the ticket", { ms: 340, carry: "charge id, status" });
+    await ctx.hop("c-sales-pay", "charged", { back: true, ms: 340, carry: "charged" });
+    return;
+  }
+  await ctx.hop("c-pay-acl", `charge ${PRICE}`, { ms: 260, carry: String(PRICE) });
+  const asked = w.ask(ticket.price);
+  await ctx.hop("c-acl-psp", `charge ${asked}`, { ms: 340, carry: asked });
+  const result = w.chargeTranslated(ticket);
+  await ctx.hop("c-acl-psp", result.raw.status, { back: true, ms: 340, carry: result.raw.status });
+  w.answered(result.raw.status, result.state);
+  await ctx.hop("c-pay-acl", result.state, { back: true, ms: 260, carry: result.state });
+  if (variant === "shared") await ctx.hop("c-pay-db", `store the charge for order ${ticket.order}`, { ms: 320, carry: result.state });
+  w.savePayment(ticket, result);
+  w.query = { by: "payments", table: "charges", columns: ["order", "amount", "state"] };
+  await ctx.hop("c-sales-pay", "paid", { back: true, ms: 380, carry: "paid" });
+}
+
+async function store(ctx: RunContext, w: World, ticket: SalesTicket): Promise<void> {
+  const arrow = SALES[w.variant];
+  if (w.variant === "one") {
+    await ctx.hop("c-sales-ticket", "status paid", { ms: 300, carry: "paid" });
+    w.markPaid();
+    await ctx.hop(arrow, `insert the ticket with ${SHOW}, price, barcode and charge`, { ms: 460, carry: "1 row, 11 columns" });
+    w.commitSale(ticket);
+    return;
+  }
+  if (w.variant === "shared") {
+    await ctx.hop(arrow, `insert order ${ticket.order} and its ticket`, { ms: 380, carry: "order, ticket" });
+    w.commitSale(ticket);
+    w.query = null;
+    return;
+  }
+  await ctx.hop(arrow, `insert order ${ticket.order}`, { ms: 360, carry: w.variant === "services" ? "order, outbox row" : `order ${ticket.order}` });
+  const event = w.commitSale(ticket);
+  if (w.variant === "services" || !event) return;
+  w.openOrder = ticket.order;
+  await receive(ctx, w, event);
+  await ctx.hop(arrow, "both changes committed in one transaction", { back: true, ms: 300, tone: "ok", carry: "commit" });
+  w.openOrder = null;
+}
 
 async function sell(ctx: RunContext): Promise<void> {
-  const w = world(ctx.variant);
-  await relay(ctx, w);
+  const w = await begin(ctx);
   const seat = w.nextSeat();
-  if (!seat) {
-    ctx.note(`${SHOW} is sold out`, "fail");
-    return;
-  }
-  await ctx.hop("c-client-sales", `POST /orders  seat ${seat}`, { ms: 420 });
+  w.touched.clear();
+  await ctx.hop("c-client-sales", `sell seat ${seat}`, { ms: 420, carry: `sell ${seat}` });
+  await lookUp(ctx, w, seat);
+  if (w.variant === "one") await ctx.hop("c-sales-ticket", `new ticket, seat ${seat} at ${PRICE}`, { ms: 320, carry: `${seat}, ${PRICE}` });
+  const ticket = w.reserve(seat);
+  await charge(ctx, w, ticket);
+  await store(ctx, w, ticket);
+  await ctx.hop("c-client-sales", `sold, barcode ${ticket.barcode}`, { back: true, ms: 420, tone: "ok", carry: ticket.barcode });
+  ctx.mark("client", `${ticket.order} sold`, "ok");
+  await relay(ctx, w);
+}
 
-  switch (ctx.variant) {
-    case "one":
-      await ctx.hop("c-sales-db", `SELECT ${SHOW} seat ${seat}`, { ms: 280 });
-      await ctx.hop("c-sales-db", w.seatExists(seat) ? "1 row" : "0 rows", { back: true, ms: 280, tone: "read" });
-      break;
-    case "shared":
-      await ctx.hop("c-sales-db", `SELECT ${seat} from Catalogue's seats`, { ms: 280 });
-      await ctx.hop("c-sales-db", w.seatExists(seat) ? "1 row" : "0 rows", { back: true, ms: 280, tone: "read" });
-      break;
-    default: {
-      const call = ctx.variant === "services" ? `GET /shows/12/seats/${seat}` : `look up seat ${seat}`;
-      await ctx.hop("c-sales-cat", call, { ms: 320, tone: "read" });
-      await ctx.hop("c-cat-cdb", `SELECT seat ${seat}`, { ms: 220, tone: "read" });
-      await ctx.hop("c-cat-cdb", w.seatExists(seat) ? "1 row" : "0 rows", { back: true, ms: 220, tone: "read" });
-      await ctx.hop("c-sales-cat", w.seatExists(seat) ? `${seat} exists` : "no such seat", { back: true, ms: 320, tone: "read" });
+async function check(ctx: RunContext, w: World, barcode: string): Promise<{ refused: string | null; at: string } | null> {
+  const { variant } = w;
+  const arrow = ENTRY[variant];
+  const toTicket = variant === "one" ? "c-entry-ticket" : "c-entry-eticket";
+  if (variant === "shared") {
+    await ctx.hop(arrow, "read barcode and seat from Sales' tickets", { tone: "read", ms: 420, carry: "barcode, seat" });
+    w.query = { by: "entry", table: "tickets", columns: ["barcode", "seat"] };
+    try {
+      w.entryTicket(barcode);
+    } catch (error) {
+      if (!(error instanceof MissingColumn)) throw error;
+      w.query = { by: "entry", table: "tickets", columns: ["barcode"], missing: error.message };
+      ctx.mark("entry-ticket", "query failed", "fail");
+      await ctx.hop(arrow, `there is no ${error.message} column`, { back: true, tone: "fail", ms: 420, carry: `no ${error.message} column` });
+      return null;
     }
-  }
-  if (!w.seatExists(seat)) {
-    await ctx.hop("c-client-sales", "404 Not Found", { back: true, tone: "fail" });
-    return;
-  }
-
-  const make = ctx.variant === "one" ? `new ticket, ${seat} at ${PRICE}` : `sell ${seat} at ${PRICE}`;
-  await ctx.hop("c-sales-ticket", make, { ms: 200 });
-  let ticket: SalesTicket;
-  try {
-    ticket = w.reserve(seat);
-  } catch (err) {
-    if (!(err instanceof SeatTaken)) throw err;
-    await ctx.hop("c-sales-ticket", "seat taken", { back: true, ms: 200, tone: "fail" });
-    await ctx.hop("c-client-sales", "409 Conflict", { back: true, tone: "fail" });
-    return;
-  }
-  await ctx.hop("c-sales-ticket", `ticket ${ticket.order}`, { back: true, ms: 200 });
-
-  if (ctx.variant === "one") {
-    await ctx.hop("c-sales-pay", `charge ticket ${ticket.order}`, { ms: 260 });
-    const raw = w.chargeOne(ticket);
-    await ctx.hop("c-pay-psp", `POST /v1/charges amount=${raw.amount} currency=${raw.currency}`, { ms: 420 });
-    await ctx.hop("c-pay-psp", `{ id: "${raw.id}", status: "${raw.status}" }`, { back: true, ms: 420 });
-    await ctx.hop("c-sales-pay", `provider status ${raw.status}, on the ticket`, { back: true, ms: 260 });
-    await ctx.hop("c-sales-db", `INSERT ticket, ${ONE_COLUMNS} columns`, { ms: 300 });
-    w.commitSale(ticket);
-    paint(ctx, w);
-    await ctx.hop("c-sales-db", "1 row", { back: true, ms: 300 });
+    await ctx.hop(arrow, "1 row", { back: true, tone: "read", ms: 420, carry: "1 row" });
   } else {
-    const ask = ctx.variant === "services" ? `POST /payments  ${PRICE}` : `charge ${ticket.order}, ${PRICE}`;
-    await ctx.hop("c-sales-pay", ask, { ms: 300 });
-    await ctx.hop("c-pay-acl", `charge ${PRICE}`, { ms: 200 });
-    const r = w.chargeTranslated(ticket);
-    await ctx.hop("c-acl-psp", r.request, { ms: 420 });
-    await ctx.hop("c-acl-psp", r.reply, { back: true, ms: 420 });
-    await ctx.hop("c-pay-acl", `${r.state}, ref ${r.reference}`, { back: true, ms: 200 });
-    await ctx.hop(store(ctx, "pay"), ctx.variant === "shared" ? `INSERT charges ${ticket.order}` : `INSERT payment ${ticket.order}`, { ms: 240 });
-    paint(ctx, w);
-    await ctx.hop(store(ctx, "pay"), "1 row", { back: true, ms: 240 });
-    const paid = r.state === "captured";
-    await ctx.hop("c-sales-pay", paid ? "paid" : r.state, { back: true, ms: 300, tone: paid ? "write" : "fail" });
-    if (!paid) {
-      await ctx.hop("c-client-sales", "402 Payment Required", { back: true, tone: "fail" });
-      return;
-    }
-
-    if (ctx.variant === "shared") {
-      await ctx.hop("c-sales-db", "INSERT orders, tickets", { ms: 300 });
-      w.commitSale(ticket);
-      paint(ctx, w);
-      await ctx.hop("c-sales-db", "2 rows", { back: true, ms: 300 });
-    } else if (ctx.variant === "modules") {
-      await ctx.hop("c-sales-sdb", `INSERT order ${ticket.order}`, { ms: 260 });
-      const event = w.commitSale(ticket);
-      if (event) await receive(ctx, w, event, false);
-      await ctx.hop("c-sales-sdb", "commit", { back: true, ms: 260 });
-    } else {
-      await ctx.hop("c-sales-sdb", `INSERT order ${ticket.order} + outbox`, { ms: 260 });
-      w.commitSale(ticket);
-      ctx.mark("sales-db", w.marks()["sales-db"] ?? "");
-      await ctx.hop("c-sales-sdb", "commit", { back: true, ms: 260 });
-    }
+    await ctx.hop(arrow, `load ticket ${barcode}`, { tone: "read", ms: 380, carry: barcode });
+    await ctx.hop(arrow, "1 row", { back: true, tone: "read", ms: 380, carry: variant === "one" ? "1 row, 11 columns" : "1 row" });
   }
+  const inside = variant === "one" || variant === "shared";
+  if (inside) await ctx.hop(toTicket, "may this guest enter?", { tone: "read", ms: 300, carry: "may enter?" });
+  else await ctx.wait(240);
+  const result = w.scan(barcode);
+  if (inside) await ctx.hop(toTicket, result.refused ?? "yes", { back: true, tone: result.refused ? "fail" : "read", ms: 300, carry: result.refused ?? "yes" });
+  if (!result.refused) await ctx.hop(arrow, `used at ${result.at}`, { tone: "write", ms: 380, carry: `used ${result.at}` });
+  return result;
+}
 
-  await ctx.hop("c-client-sales", `201 Created  ${ticket.barcode}`, { back: true, ms: 420, tone: "ok" });
-  ctx.mark("client", ticket.barcode, "ok");
-  await drain(ctx, w);
+async function scanTicket(ctx: RunContext, w: World): Promise<void> {
+  const barcode = w.barcode();
+  await ctx.hop("c-scanner-entry", `scan ${barcode}`, { tone: "read", ms: 380, carry: barcode });
+  const result = await check(ctx, w, barcode);
+  if (!result) {
+    await ctx.hop("c-scanner-entry", "the check failed", { back: true, tone: "fail", ms: 380, carry: "error" });
+    ctx.mark("scanner", "can't check", "fail");
+    return;
+  }
+  const wrong = !result.refused && w.refunded(barcode);
+  const bad = wrong || result.refused !== null;
+  await ctx.hop("c-scanner-entry", result.refused ? `refused, ${result.refused}` : "admitted", { back: true, tone: bad ? "fail" : "ok", ms: 380, carry: result.refused ? "refused" : "admitted" });
+  ctx.mark("scanner", result.refused ? "refused" : wrong ? "refunded, let in" : "admitted", wrong ? "fail" : "ok");
 }
 
 async function scan(ctx: RunContext): Promise<void> {
-  const w = world(ctx.variant);
-  await relay(ctx, w);
-  const barcode = w.focusBarcode();
-  if (!barcode) {
-    ctx.note("no ticket to scan", "fail");
-    return;
-  }
-  await ctx.hop("c-scanner-entry", `scan ${barcode}`, { ms: 380 });
-  await relay(ctx, w);
-
-  let result: { refused: string | null; at: string };
-  switch (ctx.variant) {
-    case "one": {
-      await ctx.hop("c-entry-db", "SELECT * FROM tickets", { ms: 280 });
-      await ctx.hop("c-entry-db", `1 row, ${ONE_COLUMNS} columns`, { back: true, ms: 280 });
-      await ctx.hop("c-entry-ticket", "check ticket", { ms: 200 });
-      result = w.scan(barcode);
-      await ctx.hop("c-entry-ticket", result.refused ?? "yes", { back: true, ms: 200, tone: result.refused ? "fail" : "read" });
-      if (!result.refused) {
-        await ctx.hop("c-entry-db", "mark ticket scanned", { ms: 260, tone: "write" });
-        await ctx.hop("c-entry-db", "1 row", { back: true, ms: 260, tone: "write" });
-      }
-      break;
-    }
-    case "shared": {
-      await ctx.hop("c-entry-db", "SELECT barcode, seat FROM tickets", { ms: 280 });
-      const found = w.entryTicket(barcode);
-      await ctx.hop("c-entry-db", found ? `${found.seat}, ${found.usedAt ? `scanned ${found.usedAt}` : "no scan"}` : "0 rows", { back: true, ms: 280 });
-      await ctx.hop("c-entry-eticket", "check ticket", { ms: 200 });
-      result = w.scan(barcode);
-      await ctx.hop("c-entry-eticket", result.refused ?? "ok", { back: true, ms: 200, tone: result.refused ? "fail" : "read" });
-      if (!result.refused) {
-        await ctx.hop("c-entry-db", "INSERT scans", { ms: 260, tone: "write" });
-        await ctx.hop("c-entry-db", "1 row", { back: true, ms: 260, tone: "write" });
-      }
-      break;
-    }
-    default: {
-      await ctx.hop("c-entry-edb", `SELECT ticket ${barcode}`, { ms: 260 });
-      const found = w.entryTicket(barcode);
-      const state = !found ? "0 rows" : found.voided ? "voided" : found.usedAt ? `used ${found.usedAt}` : "valid";
-      await ctx.hop("c-entry-edb", state, { back: true, ms: 260 });
-      await ctx.hop("c-entry-eticket", "check ticket", { ms: 200 });
-      result = w.scan(barcode);
-      await ctx.hop("c-entry-eticket", result.refused ?? "ok", { back: true, ms: 200, tone: result.refused ? "fail" : "read" });
-      if (!result.refused) {
-        await ctx.hop("c-entry-edb", `mark used at ${result.at}`, { ms: 240, tone: "write" });
-        await ctx.hop("c-entry-edb", "1 row", { back: true, ms: 240, tone: "write" });
-      }
-    }
-  }
-  paint(ctx, w);
-  const gap = ctx.variant === "services" ? w.pending(barcode) : null;
-
-  if (result.refused) {
-    await ctx.hop("c-scanner-entry", `refuse: ${result.refused}`, { back: true, ms: 380, tone: "fail" });
-    ctx.mark("scanner", "refused", "fail");
-    if (gap) ctx.note(inOutbox(gap), "fail");
-    return;
-  }
-  const wrong = w.salesStatus(barcode) === "refunded";
-  await ctx.hop("c-scanner-entry", `admit ${barcode}`, { back: true, ms: 380, tone: wrong ? "fail" : "ok" });
-  ctx.mark("scanner", wrong ? "admitted, refunded" : "admitted", wrong ? "fail" : "ok");
-  if (wrong) ctx.note(gap ? inOutbox(gap) : "the ticket row says refunded, but Entry's query never reads its status", "fail");
+  const w = await begin(ctx);
+  await scanTicket(ctx, w);
 }
 
-async function rollback(ctx: RunContext): Promise<void> {
-  if (ctx.variant === "shared") await ctx.hop("c-sales-db", "ROLLBACK", { ms: 240, tone: "fail" });
+async function refundOrder(ctx: RunContext, w: World): Promise<void> {
+  const { variant } = w;
+  const order = w.refundable();
+  w.touched.clear();
+  await ctx.hop("c-client-sales", `refund order ${order}`, { ms: 420, carry: `refund ${order}` });
+  if (variant === "one") {
+    await ctx.hop("c-sales-pay", `refund ticket ${order}`, { ms: 360, carry: `refund ${order}` });
+    await ctx.hop("c-pay-psp", "refund 4500", { ms: 380, carry: "refund 4500" });
+    await ctx.hop("c-pay-psp", "succeeded", { back: true, ms: 380, carry: "succeeded" });
+    w.refundOne(order);
+    await ctx.hop("c-pay-ticket", "the provider's refund, written on the ticket", { ms: 340, carry: "refunded 45.00" });
+    await ctx.hop("c-sales-pay", "refunded", { back: true, ms: 340, carry: "refunded" });
+    await ctx.hop("c-sales-ticket", "status refunded", { ms: 320, carry: "refunded" });
+    w.commitRefund(order);
+    await ctx.hop("c-sales-db", "update the row", { ms: 460, carry: "1 row" });
+  } else {
+    if (variant === "shared") {
+      await ctx.hop("c-sales-db", "begin a transaction", { ms: 320, carry: "begin" });
+      w.openOrder = order;
+      ctx.mark("db", "transaction open", "write");
+    }
+    await ctx.hop("c-sales-pay", `refund order ${order}`, { ms: 400, carry: `refund ${order}` });
+    const amount = w.payment(order)!.amount;
+    await ctx.hop("c-pay-acl", `refund ${amount}`, { ms: 260, carry: String(amount) });
+    const asked = w.ask(amount);
+    await ctx.hop("c-acl-psp", `refund ${asked}`, { ms: 340, carry: `refund ${asked}` });
+    const result = w.refundTranslated(order);
+    await ctx.hop("c-acl-psp", result.raw.status, { back: true, ms: 340, carry: result.raw.status });
+    w.answered(`refund ${result.raw.status}`, result.state);
+    await ctx.hop("c-pay-acl", result.state, { back: true, ms: 260, carry: result.state });
+    if (variant === "shared") await ctx.hop("c-pay-db", `charge ${order} refunded`, { ms: 320, carry: result.state });
+    w.payment(order)!.state = result.state;
+    w.query = { by: "payments", table: "charges", columns: ["state"] };
+    await ctx.hop("c-sales-pay", "refunded", { back: true, ms: 380, carry: "refunded" });
+    if (variant === "shared") {
+      await ctx.hop("c-sales-db", "order and ticket refunded, commit", { ms: 400, carry: "2 rows, commit" });
+      w.commitRefund(order);
+      w.openOrder = null;
+      w.query = { by: "sales", table: "tickets", columns: ["status"] };
+      ctx.mark("db", "committed", "ok");
+    } else {
+      await ctx.hop("c-sales-sdb", `order ${order} refunded`, { ms: 360, carry: variant === "services" ? "order, outbox row" : "refunded" });
+      const event = w.commitRefund(order);
+      if (variant === "modules" && event) {
+        w.openOrder = order;
+        await receive(ctx, w, event);
+        await ctx.hop("c-sales-sdb", "both changes committed in one transaction", { back: true, ms: 300, tone: "ok", carry: "commit" });
+        w.openOrder = null;
+      }
+    }
+  }
+  await ctx.hop("c-client-sales", `order ${order} refunded`, { back: true, ms: 420, tone: "ok", carry: "refunded" });
+  ctx.mark("client", `${order} refunded`, "ok");
 }
 
 async function refund(ctx: RunContext): Promise<void> {
-  const w = world(ctx.variant);
+  const w = await begin(ctx);
   await refundOrder(ctx, w);
-  await drain(ctx, w);
+  await relay(ctx, w);
 }
 
 async function refundScan(ctx: RunContext): Promise<void> {
-  if (await refundOrder(ctx, world(ctx.variant))) await scan(ctx);
+  const w = await begin(ctx);
+  await refundOrder(ctx, w);
+  await scanTicket(ctx, w);
+  await relay(ctx, w);
 }
 
-async function refundOrder(ctx: RunContext, w: World): Promise<boolean> {
-  await relay(ctx, w);
-  const order = w.refundable();
-  if (order === null) {
-    ctx.note("no paid order to refund", "fail");
-    return false;
-  }
-  await ctx.hop("c-client-sales", `POST /orders/${order}/refund`, { ms: 420 });
-
-  if (ctx.variant === "one") {
-    const row = w.one.find((t) => t.order === order);
-    await ctx.hop("c-sales-pay", `refund ticket ${order}`, { ms: 260 });
-    const raw = w.refundOne(order);
-    await ctx.hop("c-pay-psp", `POST /v1/refunds charge=${row?.providerCharge} amount=${raw?.amount ?? 0}`, { ms: 420 });
-    await ctx.hop("c-pay-psp", `{ id: "${raw?.id}", status: "${raw?.status}" }`, { back: true, ms: 420 });
-    await ctx.hop("c-sales-pay", `provider status ${row?.providerStatus}, on the ticket`, { back: true, ms: 260 });
-    if (raw?.status !== "succeeded") {
-      await ctx.hop("c-client-sales", "502 Bad Gateway", { back: true, tone: "fail" });
-      return false;
-    }
-    await ctx.hop("c-sales-ticket", "refund ticket", { ms: 200 });
-    w.commitRefund(order);
-    await ctx.hop("c-sales-ticket", "refunded", { back: true, ms: 200 });
-    await ctx.hop("c-sales-db", "UPDATE ticket status and provider status", { ms: 300 });
-    await ctx.hop("c-sales-db", "1 row", { back: true, ms: 300 });
-  } else {
-    await ctx.hop("c-sales-ticket", "refund ticket", { ms: 200 });
-    await ctx.hop("c-sales-ticket", "allowed", { back: true, ms: 200 });
-    if (ctx.variant === "shared") await ctx.hop("c-sales-db", "BEGIN", { ms: 200 });
-    const ask = ctx.variant === "services" ? `POST /payments/${order}/refund` : `refund ${order}`;
-    await ctx.hop("c-sales-pay", ask, { ms: 300 });
-    await ctx.hop(store(ctx, "pay"), ctx.variant === "shared" ? `SELECT charges ${order}` : `SELECT payment ${order}`, { ms: 220, tone: "read" });
-    const before = (ctx.variant === "shared" ? w.db.charges : w.payments).find((p) => p.order === order);
-    await ctx.hop(store(ctx, "pay"), before ? `${before.amount}, ${before.state}` : "0 rows", { back: true, ms: 220, tone: "read" });
-    await ctx.hop("c-pay-acl", `refund ${before?.amount ?? PRICE}`, { ms: 200 });
-    const r = w.refundTranslated(order);
-    if (!r) {
-      await ctx.hop("c-pay-acl", "no payment", { back: true, tone: "fail" });
-      await rollback(ctx);
-      return false;
-    }
-    await ctx.hop("c-acl-psp", r.request, { ms: 420 });
-    await ctx.hop("c-acl-psp", r.reply, { back: true, ms: 420 });
-    await ctx.hop("c-pay-acl", r.state, { back: true, ms: 200 });
-    await ctx.hop(store(ctx, "pay"), `UPDATE ${ctx.variant === "shared" ? "charges" : "payment"} ${order}: ${r.state}`, { ms: 240 });
-    paint(ctx, w);
-    await ctx.hop(store(ctx, "pay"), "1 row", { back: true, ms: 240 });
-    const done = r.state === "refunded";
-    await ctx.hop("c-sales-pay", r.state, { back: true, ms: 300, tone: done ? "write" : "fail" });
-    if (!done) {
-      await rollback(ctx);
-      await ctx.hop("c-client-sales", "502 Bad Gateway", { back: true, tone: "fail" });
-      return false;
-    }
-    if (ctx.variant === "shared") {
-      await ctx.hop("c-sales-db", "UPDATE order and ticket status", { ms: 300 });
-      await ctx.hop("c-sales-db", "2 rows", { back: true, ms: 300 });
-      await ctx.hop("c-sales-db", "COMMIT", { ms: 240 });
-      w.commitRefund(order);
-      await ctx.hop("c-sales-db", "committed", { back: true, ms: 240 });
-    } else if (ctx.variant === "modules") {
-      await ctx.hop("c-sales-sdb", `UPDATE order ${order}`, { ms: 260 });
-      const event = w.commitRefund(order);
-      if (event) await receive(ctx, w, event, false);
-      await ctx.hop("c-sales-sdb", "commit", { back: true, ms: 260 });
-    } else {
-      await ctx.hop("c-sales-sdb", `UPDATE order ${order} + outbox`, { ms: 260 });
-      w.commitRefund(order);
-      await ctx.hop("c-sales-sdb", "commit", { back: true, ms: 260 });
-    }
-  }
-  paint(ctx, w);
-  await ctx.hop("c-client-sales", `200 OK  ${order} refunded`, { back: true, ms: 420, tone: "ok" });
-  return true;
+async function rename(ctx: RunContext): Promise<void> {
+  const w = await begin(ctx);
+  await ctx.wait(200);
+  await ctx.hop(SALES[w.variant], "rename the seat column to place", { ms: 460, carry: "seat becomes place" });
+  w.rename();
+  await ctx.wait(500);
+  await scanTicket(ctx, w);
 }
 
 export const runtime: BlueprintRuntime = {
-  scenarios: { sell, scan, refund, "refund-scan": refundScan },
-  reset: () => worlds.clear(),
-  marks: (variant) => world(variant).marks(),
+  scenarios: { sell, scan, refund, "refund-scan": refundScan, rename },
+  marks: (variant): Readonly<Record<string, string>> => (variant === "one" ? {} : { catalogue: SHOW }),
+  view: (variant) => view(world(variant)),
 };

@@ -226,7 +226,7 @@ function boot(): void {
   let measureQueued = false;
   function measure(): void {
     measureQueued = false;
-    enter(activeSection(sections));
+    enter(activeSection(sections, active));
   }
   const queue = (): void => {
     if (measureQueued) return;
@@ -241,8 +241,9 @@ function boot(): void {
     instrument.mount(host);
     const p = presetAt(0);
     if (p) apply(p);
+    const was = active;
     active = -2;
-    measure();
+    enter(activeSection(sections, was));
     window.addEventListener("scroll", queue, { passive: true });
     window.addEventListener("resize", queue);
   });

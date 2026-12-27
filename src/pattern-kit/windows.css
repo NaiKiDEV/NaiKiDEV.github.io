@@ -276,6 +276,10 @@
   background: var(--bg);
 }
 
+.layers .mini-label {
+  translate: calc(-50% - 0.6rem) 0;
+}
+
 .layers-canvas {
   position: absolute;
   inset: 0;

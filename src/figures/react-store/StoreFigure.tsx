@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { setFocus, useFigureState } from "../kit/flags";
 import { useReducedMotion } from "../kit/tape/useTape.ts";
-import { MISTAKES } from "./broken.ts";
-import { EMPTY_SNAPSHOT, type Action, type Cell, type Log, type Row, type Snapshot } from "./log.ts";
-import { FIGURE, SCRIPT, createRig, perform, type Rig } from "./rig.ts";
-import { CountRow, NameRow, PairRow, WholeRow } from "./Rows.tsx";
+import { Board, sentence } from "./Board.tsx";
+import { MISTAKES, type Mistake } from "./broken.ts";
+import { WIDE, layoutFor, planFor } from "./layout.ts";
+import { EMPTY_SNAPSHOT, type Action, type Log, type Snapshot } from "./log.ts";
+import { FIGURE, createRig, perform, scriptFor } from "./rig.ts";
+import { LINES } from "./Rows.tsx";
+import { createClock } from "./run.ts";
 import "../figures.css";
 import "./react-store.css";
 
@@ -19,10 +22,11 @@ interface Control {
   readonly part: string | null;
 }
 
-interface Line {
-  readonly row: Row;
-  readonly part: string | null;
-  readonly View: ComponentType<{ rig: Rig }>;
+interface StageProps {
+  readonly mistake: Mistake | null;
+  readonly compact: boolean;
+  readonly seen: boolean;
+  readonly width: number;
 }
 
 const CONTROLS: readonly Control[] = [
@@ -32,77 +36,15 @@ const CONTROLS: readonly Control[] = [
   { action: "name", label: "rename", part: null },
 ];
 
-const LINES: readonly Line[] = [
-  { row: "count", part: "count", View: CountRow },
-  { row: "pair", part: "shallow", View: PairRow },
-  { row: "whole", part: "copy", View: WholeRow },
-  { row: "name", part: null, View: NameRow },
-];
-
-const START = 500;
-const GAP = 520;
+const START = 450;
+const GAP = 1000;
 const REDUCED_GAP = 30;
+const SEEN = 0.35;
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
+const focusOn = (part: string | null) => setFocus(FIGURE, part);
 
 function useLog(log: Log): Snapshot {
-  return useSyncExternalStore(log.subscribe, log.read, () => EMPTY_SNAPSHOT);
-}
-
-function cellText({ renders, capped }: Cell): string {
-  if (renders === 0) return "";
-  if (capped) return `${renders}+`;
-  return renders > 1 ? String(renders) : "";
-}
-
-function cellLabel(action: Action, { renders, wakes, capped }: Cell): string {
-  const what = renders > 0 ? `${renders}${capped ? "+" : ""} rendered` : wakes > 0 ? "woken" : "idle";
-  return `${action}: ${what}`;
-}
-
-function Cells({ log, row }: { log: Log; row: Row }) {
-  const { columns, totals } = useLog(log);
-  return (
-    <span className="rs-cells">
-      {columns.map((column) => {
-        const cell = column.cells[row];
-        const state = cell.renders > 0 ? "is-render" : cell.wakes > 0 ? "is-wake" : "is-idle";
-        return (
-          <span
-            key={column.id}
-            className={`rs-cell ${state}${cell.wakes > 0 ? " has-wake" : ""}`}
-            data-action={column.action}
-            title={cellLabel(column.action, cell)}
-          >
-            {cellText(cell)}
-          </span>
-        );
-      })}
-      <span className="rs-total">{totals[row]}</span>
-    </span>
-  );
-}
-
-function Header({ log }: { log: Log }) {
-  const { columns, stores } = useLog(log);
-  return (
-    <>
-      <div className="rs-stores">
-        {stores.map((line) => (
-          <code key={line.split(" ")[0]}>{line}</code>
-        ))}
-      </div>
-      <div className="rs-line rs-axis" aria-hidden="true">
-        <span className="rs-head" />
-        <span className="rs-cells">
-          {columns.map((column) => (
-            <span key={column.id} className="rs-cell" data-action={column.action}>
-              {column.action}
-            </span>
-          ))}
-          <span className="rs-total">renders</span>
-        </span>
-      </div>
-    </>
-  );
+  return useSyncExternalStore(log.subscribe, log.snapshot, () => EMPTY_SNAPSHOT);
 }
 
 function Replay({ onClick }: { onClick: () => void }) {
@@ -122,52 +64,111 @@ function Replay({ onClick }: { onClick: () => void }) {
   );
 }
 
+function Stage({ mistake, compact, seen, width }: StageProps) {
+  const reduced = useReducedMotion();
+  const stage = useRef<HTMLDivElement>(null);
+  const timers = useRef<number[]>([]);
+  const [touched, setTouched] = useState(false);
+  const [rig] = useState(() => createRig(mistake));
+  const [clock] = useState(() => createClock(() => stage.current?.querySelector<SVGSVGElement>(".rs-board") ?? null));
+  const snapshot = useLog(rig.log);
+  const layout = useMemo(() => layoutFor(width || (compact ? WIDE.compact : WIDE.main), compact), [width, compact]);
+  const column = snapshot.columns[snapshot.columns.length - 1];
+  const plan = useMemo(() => planFor(column ?? EMPTY_SNAPSHOT.columns[0], layout), [column, layout]);
+  const id = column?.id ?? 0;
+  const played = useRef(0);
+
+  useEffect(() => {
+    if (!seen) return;
+    const gap = reduced ? REDUCED_GAP : GAP;
+    timers.current = scriptFor(mistake).map((action, k) => window.setTimeout(() => perform(rig, action), START + k * gap));
+    return () => timers.current.forEach((timer) => window.clearTimeout(timer));
+  }, [rig, mistake, seen, reduced]);
+
+  useBeforePaint(() => {
+    if (reduced) clock.settle(plan, layout);
+    else if (played.current !== id) clock.play(plan, layout);
+    else clock.refresh(plan, layout);
+    played.current = id;
+  }, [clock, plan, layout, id, reduced]);
+
+  useEffect(() => () => clock.stop(), [clock]);
+
+  const act = (action: Action) => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    setTouched(true);
+    perform(rig, action);
+  };
+
+  return (
+    <>
+      <div className="rs-actions">
+        {CONTROLS.map(({ action, label, part }) => (
+          <button
+            key={action}
+            type="button"
+            className="fig-button"
+            data-action={action}
+            onClick={() => act(action)}
+            onPointerEnter={() => part && focusOn(part)}
+            onPointerLeave={() => part && focusOn(null)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div ref={stage} className="rs-stage" data-ready={width > 0 || undefined}>
+        <Board snapshot={snapshot} layout={layout} plan={plan} mistake={mistake} onPart={focusOn} />
+        <ul className="rs-said" aria-label="On screen">
+          {LINES.map(({ row, View }) => (
+            <View key={row} rig={rig} />
+          ))}
+        </ul>
+        <p className="rs-said" role="status">
+          {touched && column ? sentence(column) : ""}
+        </p>
+      </div>
+    </>
+  );
+}
+
 export default function StoreFigure({ compact = false, flags = false }: Props) {
   const figure = useFigureState(FIGURE);
   const mistake = flags ? (MISTAKES.find((name) => figure.flags[name]) ?? null) : null;
-  const reduced = useReducedMotion();
+  const root = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(0);
+  const [seen, setSeen] = useState(false);
   const [run, setRun] = useState(0);
-  const rig = useMemo(() => createRig(mistake), [mistake, run]);
 
-  useEffect(() => {
-    const gap = reduced ? REDUCED_GAP : GAP;
-    const timers = SCRIPT.map((action, k) => window.setTimeout(() => perform(rig, action), START + k * gap));
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, [rig, reduced]);
-
-  const hover = (part: string | null) => ({
-    onPointerEnter: () => setFocus(FIGURE, part),
-    onPointerLeave: () => setFocus(FIGURE, null),
-  });
+  useBeforePaint(() => {
+    const element = root.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      setWidth(Math.round(element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)));
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(element);
+    const views = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        views.disconnect();
+        setSeen(true);
+      },
+      { threshold: SEEN },
+    );
+    views.observe(element);
+    return () => {
+      sizes.disconnect();
+      views.disconnect();
+    };
+  }, []);
 
   return (
-    <figure className={`fig rs${compact ? " is-compact" : ""}`} data-focus={figure.focus ?? undefined}>
-      <div className="rs-bar">
-        <div className="rs-actions">
-          {CONTROLS.map((control) => (
-            <button
-              key={control.action}
-              type="button"
-              className="fig-button"
-              data-action={control.action}
-              onClick={() => perform(rig, control.action)}
-              {...(control.part ? hover(control.part) : {})}
-            >
-              {control.label}
-            </button>
-          ))}
-        </div>
-        <Replay onClick={() => setRun((n) => n + 1)} />
-      </div>
-      <div className="rs-board" key={`${mistake ?? ""}|${run}`}>
-        <Header log={rig.log} />
-        {LINES.map(({ row, part, View }) => (
-          <div key={row} className="rs-line" data-row={row} {...hover(part)}>
-            <View rig={rig} />
-            <Cells log={rig.log} row={row} />
-          </div>
-        ))}
-      </div>
+    <figure ref={root} className={`fig rs${compact ? " is-compact" : ""}`} data-focus={figure.focus ?? undefined}>
+      <Stage key={`${mistake ?? ""}|${run}`} mistake={mistake} compact={compact} seen={seen} width={width} />
+      <Replay onClick={() => setRun((n) => n + 1)} />
     </figure>
   );
 }

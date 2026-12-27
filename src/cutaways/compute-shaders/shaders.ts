@@ -244,14 +244,20 @@ const VALUES = `@group(0) @binding(3)
 var<storage, read> values: array<u32>;`;
 
 export const RACE = module(
+  VALUES,
   TOTALS,
-  `var<workgroup> count: u32;`,
+  `const LIMIT = 100u;
+
+var<workgroup> count: u32;`,
   `@compute @workgroup_size(256)
 fn tally(
+  @builtin(global_invocation_id) id: vec3u,
   @builtin(workgroup_id) group: vec3u,
   @builtin(local_invocation_index) index: u32,
 ) {
-  count = count + 1u;
+  if (values[id.x] < LIMIT) {
+    count = count + 1u;
+  }
   workgroupBarrier();
   if (index == 0u) {
     totals[group.x] = count;
@@ -260,14 +266,20 @@ fn tally(
 );
 
 export const ATOMIC = module(
+  VALUES,
   TOTALS,
-  `var<workgroup> count: atomic<u32>;`,
+  `const LIMIT = 100u;
+
+var<workgroup> count: atomic<u32>;`,
   `@compute @workgroup_size(256)
 fn tally(
+  @builtin(global_invocation_id) id: vec3u,
   @builtin(workgroup_id) group: vec3u,
   @builtin(local_invocation_index) index: u32,
 ) {
-  atomicAdd(&count, 1u);
+  if (values[id.x] < LIMIT) {
+    atomicAdd(&count, 1u);
+  }
   workgroupBarrier();
   if (index == 0u) {
     totals[group.x] = atomicLoad(&count);
@@ -368,5 +380,116 @@ fn scan(
     offset *= 2u;
   }
   totals[id.x] = sums[index];
+}`,
+);
+
+export const INDIRECT = module(
+  FRAME,
+  `const OBJECTS = 1024u;
+
+struct Work {
+  groups: vec3u,
+  visible: atomic<u32>,
+  draw: vec4u,
+  list: array<u32, OBJECTS>,
+  tops: array<f32, OBJECTS>,
+}
+
+@group(1) @binding(1)
+var<storage, read_write> work: Work;`,
+  `fn random(seed: u32) -> f32 {
+  var x = seed * 747796405u + 2891336453u;
+  let shift = (x >> 28u) + 4u;
+  x = ((x >> shift) ^ x) * 277803737u;
+  return f32((x >> 22u) ^ x) / 4294967296.0;
+}
+
+fn place(i: u32) -> vec2f {
+  let cell = vec2f(f32(i % 32u), f32(i / 32u));
+  let jitter = vec2f(random(i * 2u), random(i * 2u + 1u));
+  return cell - 16.0 + 0.2 + 0.6 * jitter;
+}
+
+fn to_view(p: vec2f) -> vec2f {
+  let turn = 0.6 + frame.time * 0.5;
+  let c = cos(turn);
+  let s = sin(turn);
+  return vec2f(p.x * c - p.y * s, p.x * s + p.y * c);
+}
+
+fn in_view(p: vec2f) -> bool {
+  let v = to_view(p);
+  return v.y > 1.0 && v.y < 14.0 && abs(v.x) < v.y * 0.75;
+}`,
+  `@compute @workgroup_size(64)
+fn cull(
+  @builtin(global_invocation_id) id: vec3u,
+) {
+  if (in_view(place(id.x))) {
+    let slot = atomicAdd(&work.visible, 1u);
+    work.list[slot] = id.x;
+  }
+}`,
+  `@compute @workgroup_size(1)
+fn prepare() {
+  let count = atomicLoad(&work.visible);
+  let groups = (count + 63u) / 64u;
+  work.groups = vec3u(groups, 1u, 1u);
+  work.draw = vec4u(6u, count, 0u, 0u);
+}`,
+  `@compute @workgroup_size(64)
+fn grow(
+  @builtin(global_invocation_id) id: vec3u,
+) {
+  let slot = id.x;
+  if (slot >= atomicLoad(&work.visible)) {
+    return;
+  }
+  let sway = f32(work.list[slot]) * 0.7;
+  let top = 0.9 + 0.5 * sin(sway + frame.time);
+  work.tops[slot] = top;
+}`,
+);
+
+export const SHOW_OBJECTS = module(
+  `struct Drawn {
+  groups: vec3u,
+  visible: u32,
+  draw: vec4u,
+  list: array<u32, OBJECTS>,
+  tops: array<f32, OBJECTS>,
+}
+
+@group(2) @binding(1)
+var<storage, read> drawn: Drawn;
+
+struct VertexOut {
+  @builtin(position) clip: vec4f,
+  @location(0) shade: f32,
+  @location(1) at: vec2f,
+}`,
+  `@vertex
+fn vs_main(
+  @location(0) corner: vec3f,
+  @builtin(instance_index) slot: u32,
+) -> VertexOut {
+  let v = to_view(place(drawn.list[slot]));
+  let top = (corner.y * 0.5 + 0.5) * drawn.tops[slot];
+  let aspect = frame.resolution.x / frame.resolution.y;
+  let x = (v.x + corner.x * 0.16) * 1.33;
+  let y = (top - 1.8) * 1.33 * aspect + v.y * 0.6;
+  var out: VertexOut;
+  out.clip = vec4f(x, y, v.y * v.y / 16.0, v.y);
+  out.shade = 1.0 - v.y / 18.0;
+  out.at = corner.xy;
+  return out;
+}`,
+  `@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4f {
+  let round = sqrt(1.0 - in.at.x * in.at.x);
+  let rise = 0.25 + 0.75 * smoothstep(-1.0, 0.6, in.at.y);
+  let base = vec3f(0.85, 0.76, 0.63);
+  let lit = base * (0.35 + 0.65 * round);
+  return vec4f(lit * in.shade * rise, 1.0);
 }`,
 );

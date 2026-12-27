@@ -155,7 +155,8 @@
 
 .ds .ps-skel-text {
   display: grid;
-  gap: 6px;
+  align-content: space-evenly;
+  height: calc((var(--ds-font-size-label) + var(--ds-font-size-small)) * 1.45);
   flex: 1;
   min-width: 0;
 }
@@ -193,10 +194,11 @@
 }
 
 .pf-layout {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 21rem) minmax(0, 1fr);
   align-items: start;
-  gap: 2.5rem;
+  gap: 3.5rem;
 }
 
 .ds .pf-screen {

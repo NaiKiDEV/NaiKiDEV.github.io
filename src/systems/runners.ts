@@ -1,4 +1,4 @@
-export type Runner = (root: HTMLElement) => () => void;
+export type Runner = (root: HTMLElement) => Promise<() => void>;
 
 export const RUNNERS: Record<string, () => Promise<Runner>> = {
   "photo-uploads": () =>

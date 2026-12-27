@@ -1,6 +1,7 @@
-import { ExecPanic, NAMED_VALUES, ParseError, execute, parseTemplates, unwrapChain, type GoErr } from "./template";
-import { applySet, coalesce, fromValue, loadValues, mergeMaps, ordered, toV, ValuesError, type ANode, type Removed, type Src } from "./values";
-import { ConvertError, Int, YamlError, isMap, keyYaml, parseFirst, scalarYaml, toValue, type V, type VMap } from "./yaml";
+import { NAMED_VALUES, ParseError, executeTraced, parseTemplates, unwrapChain, type GoErr } from "./template.ts";
+import type { Trace } from "./trace.ts";
+import { applySet, coalesce, fromValue, loadValues, mergeMaps, toV, ValuesError, type ANode, type Src } from "./values.ts";
+import { ConvertError, Int, YamlError, isMap, parseFirst, toValue, type V, type VMap } from "./yaml.ts";
 
 export const CHART = { name: "api", version: "0.4.0", appVersion: "1.4.2", description: "A small Node.js web service" } as const;
 export const VALUE_FILES = ["values.yaml", "values-staging.yaml", "values-production.yaml"] as const;
@@ -8,36 +9,35 @@ export const TEMPLATE_FILES = ["deployment.yaml", "_helpers.tpl"] as const;
 export const KUBE_VERSION = "v1.37.0";
 
 const CHART_PATHS = new Set(["./api", "api", "./api/", "api/"]);
-const PATH_OF: Record<string, string> = {
-  "values.yaml": "api/values.yaml",
-  "values-staging.yaml": "values-staging.yaml",
-  "values-production.yaml": "values-production.yaml",
-  "deployment.yaml": "api/templates/deployment.yaml",
-  "_helpers.tpl": "api/templates/_helpers.tpl",
-};
-
 export type Tone = "hit" | "dim" | "warn" | "error";
-
-export interface Row {
-  path: string;
-  depth: number;
-  text: string;
-  src: string;
-  detail: string;
-  note: string;
-  state: "default" | "set" | "over" | "removed" | "replaced" | "branch";
-}
 
 export interface Release {
   name: string;
   namespace: string;
   revision: number;
-  mode: "template" | "install" | "upgrade";
+  mode: "template" | "install" | "upgrade" | "rollback";
+}
+
+export interface Source {
+  readonly label: string;
+  readonly kind: "chart" | "file" | "set" | "previous";
+  readonly root: ANode;
+}
+
+export interface Block {
+  readonly line: number;
+  readonly count: number;
+  readonly trim: number;
+  readonly tail: number;
+}
+
+export interface Past {
+  readonly number: number;
+  readonly status: string;
+  readonly result: Result;
 }
 
 export interface Result {
-  rows: Row[];
-  layers: string[];
   warnings: string[];
   release: Release | null;
   manifest: string;
@@ -47,6 +47,14 @@ export interface Result {
   marks: Record<string, Record<number, Tone>>;
   kinds: string[];
   lines: Record<string, Map<string, number>>;
+  files: Readonly<Record<string, string>>;
+  command: Command | null;
+  sources: Source[];
+  values: Map<string, ANode>;
+  supplied: Map<string, ANode>;
+  trace: Trace | null;
+  blocks: Block[];
+  stop: { readonly file: string; readonly line: number } | null;
 }
 
 interface FlagDef {
@@ -56,41 +64,42 @@ interface FlagDef {
   deprecated?: string;
 }
 
-const ALL = "template install upgrade";
+const CHARTED = "template install upgrade";
+const ALL = "template install upgrade rollback";
 const FLAGS: Record<string, FlagDef> = {
-  values: { type: "list", short: "f", cmds: ALL },
-  set: { type: "list", cmds: ALL },
-  "set-string": { type: "list", cmds: ALL },
-  "set-json": { type: "list", cmds: ALL },
-  "set-file": { type: "list", cmds: ALL },
-  "set-literal": { type: "list", cmds: ALL },
+  values: { type: "list", short: "f", cmds: CHARTED },
+  set: { type: "list", cmds: CHARTED },
+  "set-string": { type: "list", cmds: CHARTED },
+  "set-json": { type: "list", cmds: CHARTED },
+  "set-file": { type: "list", cmds: CHARTED },
+  "set-literal": { type: "list", cmds: CHARTED },
   namespace: { type: "string", short: "n", cmds: ALL },
   "kube-context": { type: "string", cmds: ALL },
   kubeconfig: { type: "string", cmds: ALL },
   debug: { type: "bool", cmds: ALL },
-  version: { type: "string", cmds: ALL },
+  version: { type: "string", cmds: CHARTED },
   "dry-run": { type: "opt", cmds: ALL },
   wait: { type: "opt", cmds: ALL },
   "wait-for-jobs": { type: "bool", cmds: ALL },
   timeout: { type: "string", cmds: ALL },
-  atomic: { type: "bool", cmds: ALL, deprecated: "use --rollback-on-failure instead" },
-  "rollback-on-failure": { type: "bool", cmds: ALL },
+  atomic: { type: "bool", cmds: CHARTED, deprecated: "use --rollback-on-failure instead" },
+  "rollback-on-failure": { type: "bool", cmds: CHARTED },
   force: { type: "bool", cmds: ALL, deprecated: "use --force-replace instead" },
   "force-replace": { type: "bool", cmds: ALL },
-  "create-namespace": { type: "bool", cmds: ALL },
+  "create-namespace": { type: "bool", cmds: CHARTED },
   "generate-name": { type: "bool", short: "g", cmds: "template install" },
-  description: { type: "string", cmds: ALL },
-  "skip-crds": { type: "bool", cmds: ALL },
-  "skip-schema-validation": { type: "bool", cmds: ALL },
-  "take-ownership": { type: "bool", cmds: ALL },
+  description: { type: "string", cmds: CHARTED },
+  "skip-crds": { type: "bool", cmds: CHARTED },
+  "skip-schema-validation": { type: "bool", cmds: CHARTED },
+  "take-ownership": { type: "bool", cmds: CHARTED },
   "server-side": { type: "string", cmds: ALL },
   "force-conflicts": { type: "bool", cmds: ALL },
   "no-hooks": { type: "bool", cmds: ALL },
-  "disable-openapi-validation": { type: "bool", cmds: ALL },
-  "dependency-update": { type: "bool", cmds: ALL },
-  devel: { type: "bool", cmds: ALL },
-  "hide-secret": { type: "bool", cmds: ALL },
-  labels: { type: "string", short: "l", cmds: ALL },
+  "disable-openapi-validation": { type: "bool", cmds: CHARTED },
+  "dependency-update": { type: "bool", cmds: CHARTED },
+  devel: { type: "bool", cmds: CHARTED },
+  "hide-secret": { type: "bool", cmds: CHARTED },
+  labels: { type: "string", short: "l", cmds: CHARTED },
   "show-only": { type: "list", short: "s", cmds: "template" },
   "include-crds": { type: "bool", cmds: "template" },
   "skip-tests": { type: "bool", cmds: "template" },
@@ -103,8 +112,8 @@ const FLAGS: Record<string, FlagDef> = {
   "reuse-values": { type: "bool", cmds: "upgrade" },
   "reset-values": { type: "bool", cmds: "upgrade" },
   "reset-then-reuse-values": { type: "bool", cmds: "upgrade" },
-  "history-max": { type: "string", cmds: "upgrade" },
-  "cleanup-on-fail": { type: "bool", cmds: "upgrade" },
+  "history-max": { type: "string", cmds: "upgrade rollback" },
+  "cleanup-on-fail": { type: "bool", cmds: "upgrade rollback" },
 };
 
 export interface ValueSource {
@@ -113,7 +122,7 @@ export interface ValueSource {
 }
 
 export interface Command {
-  sub: "template" | "install" | "upgrade";
+  sub: "template" | "install" | "upgrade" | "rollback";
   args: string[];
   flags: Map<string, string[]>;
   sources: ValueSource[];
@@ -170,7 +179,7 @@ export function parseCommand(text: string): Command {
   if (words[0] !== "helm") throw new CommandError(`${words[0]}: command not found`);
   const sub = words[1];
   if (!sub) throw new CommandError('"helm" requires a command');
-  if (sub !== "template" && sub !== "install" && sub !== "upgrade") throw new CommandError(`unknown command "${sub}" for "helm"`);
+  if (sub !== "template" && sub !== "install" && sub !== "upgrade" && sub !== "rollback") throw new CommandError(`unknown command "${sub}" for "helm"`);
   const flags = new Map<string, string[]>();
   const sources: ValueSource[] = [];
   const warnings: string[] = [];
@@ -288,6 +297,23 @@ function release(cmd: Command): { release: Release; chart: string } {
   };
 }
 
+function targetOf(cmd: Command, past: readonly Past[]): Past {
+  const last = past[past.length - 1];
+  if (!cmd.args[0]) throw new CommandError('"helm rollback" requires at least 1 argument');
+  if (cmd.args.length > 2) throw new CommandError(`expected at most two arguments, unexpected arguments: ${cmd.args.slice(2).join(", ")}`);
+  if (!last) throw new CommandError("release: not found");
+  const wanted = cmd.args[1] ?? "0";
+  if (!/^\d+$/.test(wanted)) throw new CommandError(`could not convert revision to a number: strconv.Atoi: parsing "${wanted}": invalid syntax`);
+  const number = Number(wanted) || last.number - 1;
+  const target = past.find((r) => r.number === number);
+  if (!target) throw new CommandError(`release has no ${number} version`);
+  return target;
+}
+
+function matches(past: Past, name: string, namespace: string): boolean {
+  return past.result.release?.name === name && past.result.release.namespace === namespace;
+}
+
 function srcFor(flag: ValueSource["flag"], text: string): Src {
   if (flag === "values") {
     const file = text.replace(/^\.\//, "");
@@ -310,70 +336,8 @@ function relabel(n: ANode, src: Src): ANode {
   return { ...n, src, over: null, items: n.items.map((i) => relabel(i, src)), entries: new Map([...n.entries].map(([k, v]) => [k, relabel(v, src)])) };
 }
 
-function rowsFor(values: Map<string, ANode>, defaults: ANode, removed: Removed[]): Row[] {
-  const rows: Row[] = [];
-  const removedAt = new Map<string, Removed[]>();
-  for (const r of removed) {
-    const parent = r.path.includes(".") ? r.path.slice(0, r.path.lastIndexOf(".")) : "";
-    removedAt.set(parent, [...(removedAt.get(parent) ?? []), r]);
-  }
-  const note = (n: ANode): { state: Row["state"]; note: string } => {
-    if (n.over && n.over.src.label !== n.src.label) return { state: "over", note: `over ${n.over.src.label}` };
-    if (n.over) return { state: "over", note: "over an earlier value" };
-    return { state: n.src.label === "values.yaml" ? "default" : "set", note: "" };
-  };
-  const leaf = (path: string, depth: number, head: string, n: ANode, state?: Row["state"], text?: string, noteText?: string): void => {
-    const info = note(n);
-    rows.push({
-      path,
-      depth,
-      text: text ?? head,
-      src: n.src.label,
-      detail: n.src.detail,
-      note: noteText ?? info.note,
-      state: state ?? info.state,
-    });
-  };
-  const walk = (n: ANode, path: string, depth: number, head: string, ref: ANode | undefined, state?: Row["state"]): void => {
-    if (n.kind === "scalar") {
-      leaf(path, depth, `${head}${scalarYaml(n.value)}`, n, state, undefined, state === "removed" ? "removed" : state === "replaced" ? "replaced" : undefined);
-      return;
-    }
-    if (n.kind === "map") {
-      if (n.entries.size === 0) {
-        leaf(path, depth, `${head}{}`, n, state);
-        return;
-      }
-      if (head) rows.push({ path, depth, text: head.trimEnd(), src: "", detail: "", note: "", state: state ?? "branch" });
-      const inner = head ? depth + 1 : depth;
-      for (const [k, child] of ordered(n.entries, ref)) {
-        const p = path ? `${path}.${k}` : k;
-        walk(child, p, inner, `${keyYaml(k)}: `, ref?.kind === "map" ? ref.entries.get(k) : undefined, state);
-      }
-      if (!state) for (const r of removedAt.get(path) ?? []) walk(relabel(r.node, r.by.src), r.path, inner, `${keyYaml(r.path.split(".").at(-1) ?? "")}: `, undefined, "removed");
-      return;
-    }
-    if (n.items.length === 0) {
-      leaf(path, depth, `${head}[]`, n, state);
-      return;
-    }
-    const info = note(n);
-    rows.push({ path, depth, text: head.trimEnd(), src: n.src.label, detail: n.src.detail, note: state ? (state === "removed" ? "removed" : "replaced") : info.note, state: state ?? (info.state === "over" ? "over" : "branch") });
-    n.items.forEach((item, i) => itemRows(item, `${path}[${i}]`, depth + 1, state));
-    if (!state && n.over && n.over.kind === "list") {
-      n.over.items.forEach((item, i) => itemRows(item, `${path}[${i}]`, depth + 1, "replaced"));
-    }
-  };
-  const itemRows = (item: ANode, path: string, depth: number, state?: Row["state"]): void => {
-    if (item.kind !== "map" || item.entries.size === 0) {
-      walk(item, path, depth, "- ", undefined, state);
-      return;
-    }
-    [...item.entries].forEach(([k, child], i) => walk(child, `${path}.${k}`, depth, `${i === 0 ? "- " : "  "}${keyYaml(k)}: `, undefined, state));
-  };
-  const root: ANode = { kind: "map", value: null, items: [], entries: values, src: defaults.src, line: 0, over: null };
-  walk(root, "", 0, "", defaults);
-  return rows;
+function tree(entries: Map<string, ANode>, src: Src): ANode {
+  return { kind: "map", value: null, items: [], entries, src, line: 0, over: null };
 }
 
 function markTree(n: ANode, tone: Tone, marks: Result["marks"]): void {
@@ -395,6 +359,7 @@ function markTree(n: ANode, tone: Tone, marks: Result["marks"]): void {
 interface Piece {
   text: string;
   line: number;
+  trim: number;
 }
 
 function splitManifests(text: string): Piece[] {
@@ -407,7 +372,8 @@ function splitManifests(text: string): Piece[] {
     if (segment.trim() === "") return;
     const piece = segment.trimStart();
     const at = lead + from + (segment.length - piece.length);
-    out.push({ text: piece, line: text.slice(0, at).split("\n").length - 1 });
+    const before = text.slice(0, at);
+    out.push({ text: piece, line: before.split("\n").length - 1, trim: at - before.lastIndexOf("\n") - 1 });
   };
   for (const m of body.matchAll(/^---[ \t]*/gm)) {
     push(last, m.index);
@@ -485,10 +451,8 @@ function helmExecError(err: GoErr, file: string): string {
   return entries.join("").trimEnd();
 }
 
-export function run(files: Readonly<Record<string, string>>, commandText: string): Result {
+export function run(files: Readonly<Record<string, string>>, commandText: string, history?: readonly Past[]): Result {
   const result: Result = {
-    rows: [],
-    layers: [],
     warnings: [],
     release: null,
     manifest: "",
@@ -498,6 +462,14 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
     marks: {},
     kinds: [],
     lines: {},
+    files,
+    command: null,
+    sources: [],
+    values: new Map(),
+    supplied: new Map(),
+    trace: null,
+    blocks: [],
+    stop: null,
   };
   const fail = (stage: Result["stage"], text: string): Result => {
     result.stage = stage;
@@ -506,10 +478,25 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
   };
   let cmd: Command;
   let rel: Release;
+  let last: Past | undefined;
   try {
     cmd = parseCommand(commandText);
+    result.command = cmd;
     result.warnings.push(...cmd.warnings);
+    const namespace = cmd.flags.get("namespace")?.at(-1) ?? "default";
+    const past = history?.filter((r) => matches(r, cmd.args[0] ?? "", namespace)) ?? [];
+    last = past[past.length - 1];
+    if (cmd.sub === "rollback") {
+      const target = targetOf(cmd, past);
+      const revision = (last?.number ?? 0) + 1;
+      return { ...target.result, command: cmd, marks: {}, lines: {}, release: { name: cmd.args[0] ?? "", namespace, revision, mode: "rollback" } };
+    }
     rel = release(cmd).release;
+    if (history && cmd.sub !== "template") {
+      if (cmd.sub === "install" && last) throw new CommandError("INSTALLATION FAILED: cannot reuse a name that is still in use");
+      if (cmd.sub === "upgrade" && !last && !cmd.flags.has("install")) throw new CommandError(`UPGRADE FAILED: "${rel.name}" has no deployed releases`);
+      rel = { ...rel, revision: (last?.number ?? 0) + 1, mode: last ? "upgrade" : "install" };
+    }
   } catch (e) {
     if (e instanceof CommandError) return fail("command", e.message);
     throw e;
@@ -530,10 +517,13 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
     return out;
   };
 
+  const carried = cmd.sub === "upgrade" && last && !cmd.flags.has("reset-values") && last.result.supplied.size > 0 ? last : undefined;
+  const reuse = carried && (cmd.flags.has("reuse-values") || cmd.flags.has("reset-then-reuse-values") || cmd.sources.length === 0) ? carried : undefined;
+  const oldChart = reuse && cmd.flags.has("reuse-values") ? reuse.result.files["values.yaml"] : undefined;
   let defaults: ANode;
   try {
-    const d = load("values.yaml");
-    defaults = fromValue(d.value, { label: "values.yaml", file: "values.yaml", detail: "the chart's values.yaml" }, d.lines, "");
+    const d = oldChart === undefined ? load("values.yaml") : loadValues(oldChart);
+    defaults = fromValue(d.value, { label: "values.yaml", file: oldChart === undefined ? "values.yaml" : null, detail: "the chart's values.yaml" }, d.lines, "");
   } catch (e) {
     if (e instanceof ValuesError) {
       result.marks["values.yaml"] = {};
@@ -541,9 +531,15 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
     }
     throw e;
   }
-  result.layers.push("values.yaml");
+  result.sources.push({ label: "values.yaml", kind: "chart", root: defaults });
 
   let base = new Map<string, ANode>();
+  if (reuse) {
+    const src: Src = { label: `revision ${reuse.number}`, file: null, detail: `values of revision ${reuse.number}` };
+    const node = relabel(tree(reuse.result.supplied, src), src);
+    base = node.entries;
+    result.sources.push({ label: src.label, kind: "previous", root: node });
+  }
   const ordered: ValueSource[] = [
     ...cmd.sources.filter((s) => s.flag === "values"),
     ...cmd.sources.filter((s) => s.flag === "set-json"),
@@ -572,7 +568,7 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
       }
       const node = fromValue(loaded.value, { ...src, file }, loaded.lines, "");
       base = mergeMaps(base, node.entries);
-      result.layers.push(src.label);
+      result.sources.push({ label: src.label, kind: "file", root: node });
       continue;
     }
     try {
@@ -581,13 +577,17 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
       if (e instanceof ValuesError) return fail("values", e.message);
       throw e;
     }
-    result.layers.push(`--${source.flag} ${source.text}`);
   }
 
+  if (cmd.sources.some((s) => s.flag !== "values")) {
+    result.sources.push({ label: "Command line", kind: "set", root: tree(base, { label: "--set", file: null, detail: "" }) });
+  }
+  result.supplied = base;
+
   const merged = coalesce(CHART.name, defaults.entries, base);
+  result.values = merged.values;
   result.warnings.push(...merged.warnings);
-  result.rows = rowsFor(merged.values, defaults, merged.removed);
-  const finalRoot: ANode = { kind: "map", value: null, items: [], entries: merged.values, src: defaults.src, line: 0, over: null };
+  const finalRoot = tree(merged.values, defaults.src);
   markTree(finalRoot, "hit", result.marks);
   for (const r of merged.removed) {
     markTree(r.node, "dim", result.marks);
@@ -634,33 +634,42 @@ export function run(files: Readonly<Record<string, string>>, commandText: string
     { file: "api/templates/_helpers.tpl", text: files["_helpers.tpl"] ?? "" },
     { file: "api/templates/deployment.yaml", text: files["deployment.yaml"] ?? "" },
   ];
+  const file = "api/templates/deployment.yaml";
   let rendered: string;
   try {
     const set = parseTemplates(tplFiles);
     const data: VMap = new Map(top);
-    data.set("Template", new Map<string, V>([["Name", "api/templates/deployment.yaml"], ["BasePath", "api/templates"]]));
-    rendered = execute(set, "api/templates/deployment.yaml", data).replaceAll("<no value>", "");
+    data.set("Template", new Map<string, V>([["Name", file], ["BasePath", "api/templates"]]));
+    const { trace, panic } = executeTraced(set, file, data);
+    result.trace = trace;
+    if (panic) {
+      const local = fileFor(panic.file);
+      if (local) (result.marks[local] ??= {})[panic.line] = "error";
+      if (local) result.stop = { file: local, line: panic.line };
+      const lead = /^\s*\n/.exec(trace.text)?.[0] ?? "";
+      const line = lead.split("\n").length - 1;
+      result.blocks = [{ line, count: trace.text.split("\n").length - line, trim: 0, tail: Infinity }];
+      return fail("template", helmExecError(panic.err, panic.file));
+    }
+    rendered = trace.text.replaceAll("<no value>", "");
   } catch (e) {
     if (e instanceof ParseError) {
       const local = fileFor(e.file);
       if (local) (result.marks[local] ??= {})[e.line] = "error";
+      if (local) result.stop = { file: local, line: e.line };
       return fail("template", `parse error at (${e.file}:${e.line}): ${e.detail}`);
-    }
-    if (e instanceof ExecPanic) {
-      const local = fileFor(e.file);
-      if (local) (result.marks[local] ??= {})[e.line] = "error";
-      return fail("template", helmExecError(e.err, e.file));
     }
     throw e;
   }
-  const file = "api/templates/deployment.yaml";
   const pieces = splitManifests(rendered);
   result.manifest = `${pieces.map((p) => `---\n# Source: ${file}\n${p.text}\n`).join("").trimEnd()}\n`;
+  result.blocks = pieces.map((p) => ({ line: p.line, count: p.text.split("\n").length, trim: p.trim, tail: p.text.length - p.text.lastIndexOf("\n") - 1 }));
   const checked = checkManifest(file, pieces);
   result.kinds = checked.kinds;
   if (checked.error) {
     result.manifest = `---\n# Source: ${file}\n${rendered}`;
     result.problem = checked.problem ? checked.problem + 2 : 0;
+    result.blocks = [{ line: 0, count: rendered.split("\n").length, trim: 0, tail: Infinity }];
     return fail("yaml", checked.error);
   }
   return result;

@@ -1,13 +1,13 @@
-import { emitTrace, type Exchange } from "../../../pattern-kit/bus";
+import { emitTrace, type Exchange, type TraceTone } from "../../../pattern-kit/bus";
 import { handleDelivery, type Area } from "../example/server/delivery";
-import { noteRequestLeft, noteResponded } from "./tracing";
+import { noteRequestLeft, noteResponded, plural, type Sender } from "./tracing";
 
 interface Registry {
   snapshot: DemoSnapshot;
   pending: number;
   listeners: Set<() => void>;
   installed: boolean;
-  handle: (request: Request, sentIn: number) => Promise<Response>;
+  handle: (request: Request, sender: Sender) => Promise<Response>;
 }
 
 export interface DemoSnapshot {
@@ -36,10 +36,6 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
-
 function errorCount(body: string): number {
   try {
     const errors = (JSON.parse(body) as { errors?: unknown }).errors;
@@ -49,17 +45,26 @@ function errorCount(body: string): number {
   }
 }
 
-function tracedArea(seen: { called: boolean }): Area {
+interface Steps {
+  last: number;
+  asked: boolean;
+}
+
+function traceServer(steps: Steps, label: string, tone: TraceTone = "call", detail?: string): void {
+  steps.last = emitTrace({ layer: "server", piece: "server", label, detail, tone, from: steps.last }).id;
+}
+
+function tracedArea(steps: Steps): Area {
   return {
     async covers(postcode: string): Promise<boolean> {
-      seen.called = true;
-      emitTrace({ layer: "server", piece: "server", label: "validate(): ok" });
+      steps.asked = true;
+      traceServer(steps, "validate(): ok");
       if (!registry().snapshot.areaUp) {
-        emitTrace({ layer: "server", piece: "server", label: `area.covers(${postcode}) threw`, detail: "Postcode service is down", tone: "error" });
+        traceServer(steps, `area.covers(${postcode}) threw`, "error", "Postcode service is down");
         throw new Error("Postcode service is down");
       }
       const covered = COVERED.some((prefix) => postcode.startsWith(prefix));
-      emitTrace({ layer: "server", piece: "server", label: `area.covers(${postcode}): ${covered}` });
+      traceServer(steps, `area.covers(${postcode}): ${covered}`);
       return covered;
     },
   };
@@ -70,7 +75,7 @@ function responseLabel(status: number, body: string): string {
   return String(status);
 }
 
-async function handle(request: Request, sentIn: number): Promise<Response> {
+async function handle(request: Request, sender: Sender): Promise<Response> {
   const r = registry();
   const method = request.method.toUpperCase();
   const sent: Exchange = {
@@ -79,15 +84,14 @@ async function handle(request: Request, sentIn: number): Promise<Response> {
     requestType: request.headers.get("Content-Type") ?? undefined,
     requestBody: await request.clone().text(),
   };
-  emitTrace({ layer: "services", piece: "api", label: `${method} ${PATH}`, http: sent });
+  const steps: Steps = { last: emitTrace({ layer: "services", piece: "api", label: `${method} ${PATH}`, http: sent, from: sender.cause }).id, asked: false };
   r.pending += 1;
   try {
     await sleep(LATENCY_MS);
-    const seen = { called: false };
-    const response = method === "POST" ? await handleDelivery(request, tracedArea(seen)) : new Response(null, { status: 405 });
+    const response = method === "POST" ? await handleDelivery(request, tracedArea(steps)) : new Response(null, { status: 405 });
     const text = await response.clone().text();
-    if (response.status === 422 && !seen.called) {
-      emitTrace({ layer: "server", piece: "server", label: `validate(): ${plural(errorCount(text), "error")}`, tone: "error" });
+    if (response.status === 422 && !steps.asked) {
+      traceServer(steps, `validate(): ${plural(errorCount(text), "error")}`, "error");
     }
     const http: Exchange = {
       ...sent,
@@ -95,8 +99,8 @@ async function handle(request: Request, sentIn: number): Promise<Response> {
       responseType: response.headers.get("Content-Type") ?? undefined,
       responseBody: text || undefined,
     };
-    emitTrace({ layer: "server", piece: "server", label: responseLabel(response.status, text), detail: text || undefined, tone: "return", http });
-    noteResponded(sentIn);
+    const answer = emitTrace({ layer: "server", piece: "server", label: responseLabel(response.status, text), detail: text || undefined, tone: response.status >= 400 ? "error" : "return", http, from: steps.last });
+    noteResponded(sender, answer.id);
     return response;
   } finally {
     r.pending -= 1;
@@ -119,8 +123,8 @@ export function installDeliveryServer(): void {
   window.fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = new URL(hrefOf(input), window.location.href);
     if (url.origin !== window.location.origin || url.pathname !== PATH) return previous(input, init);
-    const sentIn = noteRequestLeft();
-    return registry().handle(new Request(input instanceof Request ? input : url.href, init), sentIn);
+    const sender = noteRequestLeft();
+    return registry().handle(new Request(input instanceof Request ? input : url.href, init), sender);
   };
 }
 

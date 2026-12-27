@@ -1,0 +1,236 @@
+.cl {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text-soft);
+}
+
+.cl svg {
+  display: block;
+}
+
+.cl-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.cl-head text {
+  fill: var(--text-soft);
+  font-family: var(--sans);
+  font-size: 11.5px;
+}
+
+.cl-head .cl-unit {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  text-anchor: end;
+}
+
+.cl-body {
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.cl-draw {
+  font-family: var(--mono);
+}
+
+.cl-life {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.cl-pin {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.2;
+}
+
+.cl-hit {
+  fill: transparent;
+}
+
+.cl-row {
+  transition: opacity 160ms ease;
+}
+
+.cl-row.is-off {
+  opacity: 0.32;
+}
+
+.cl-band {
+  fill: #6d727a;
+}
+
+.cl-flight {
+  fill: url(#cl-dots);
+  stroke: none;
+}
+
+#cl-dots circle {
+  fill: var(--blue);
+}
+
+.cl-grow > * {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: cl-grow var(--w) linear calc(var(--d) - var(--w)) backwards;
+}
+
+.cl-line,
+.cl-tip {
+  --settled: var(--text);
+  fill: none;
+  stroke: var(--settled);
+  stroke-width: 1.3;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+.cl-line {
+  stroke-dasharray: var(--len) var(--len);
+  animation:
+    cl-run 300ms cubic-bezier(0.3, 0, 0.2, 1) var(--d) backwards,
+    cl-cool 1300ms ease-in var(--d) backwards;
+}
+
+.cl-tip {
+  animation:
+    cl-in 120ms linear calc(var(--d) + 220ms) backwards,
+    cl-cool 1300ms ease-in var(--d) backwards;
+}
+
+.tone-return :is(.cl-line, .cl-tip),
+.cl-line.is-back,
+.cl-line.is-back + .cl-tip {
+  --settled: var(--muted);
+}
+
+.tone-error :is(.cl-line, .cl-tip) {
+  --settled: var(--error);
+}
+
+.cl-start {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.6;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: cl-pop 280ms var(--ease-out) var(--d) backwards;
+}
+
+.cl-node,
+.cl-via {
+  fill: var(--text);
+  animation: cl-in 140ms linear calc(var(--d) + 200ms) backwards;
+}
+
+.cl-via {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+
+.tone-return .cl-node {
+  fill: var(--muted);
+}
+
+.cl-cross {
+  fill: none;
+  stroke: var(--error);
+  stroke-width: 1.6;
+  animation: cl-in 140ms linear calc(var(--d) + 200ms) backwards;
+}
+
+.cl-label {
+  --settled: var(--text);
+  fill: var(--settled);
+  stroke: var(--surface);
+  stroke-width: 5px;
+  paint-order: stroke;
+  animation:
+    cl-in 180ms linear calc(var(--d) + 120ms) backwards,
+    cl-warm 1500ms ease-in calc(var(--d) + 120ms) backwards;
+}
+
+.tone-return .cl-label {
+  --settled: var(--text-soft);
+}
+
+.tone-error .cl-label {
+  --settled: var(--error);
+}
+
+.cl-time,
+.cl-ms {
+  fill: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  animation: cl-in 180ms linear var(--d) backwards;
+}
+
+.cl-time {
+  text-anchor: end;
+}
+
+.cl-ms {
+  fill: var(--blue);
+}
+
+.cl-cut {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+
+@keyframes cl-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes cl-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes cl-pop {
+  from {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes cl-run {
+  from {
+    stroke-dashoffset: var(--len);
+  }
+}
+
+@keyframes cl-cool {
+  0%,
+  60% {
+    stroke: var(--accent);
+  }
+}
+
+@keyframes cl-warm {
+  0%,
+  60% {
+    fill: var(--accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cl * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

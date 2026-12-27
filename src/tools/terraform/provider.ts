@@ -67,6 +67,19 @@ const RETAG: Edit = { attr: "tags", label: "Change tags", next: retag };
 const CLASSES = ["db.t4g.micro", "db.t4g.small", "db.t4g.medium"];
 
 export const RESOURCES: Readonly<Record<string, ResourceSchema>> = {
+  aws_vpc: {
+    args: ["cidr_block", "default", "tags"],
+    required: [],
+    optionalComputed: [],
+    computed: ["id", "arn"],
+    forceNew: ["cidr_block"],
+    defaults: { default: false, tags: null },
+    edit: RETAG,
+    create(args, serial) {
+      const id = `vpc-0${hex(`vpc${serial}`, 16)}`;
+      return { id, arn: `arn:aws:ec2:${REGION}:${ACCOUNT}:vpc/${id}`, cidr_block: args.cidr_block ?? null };
+    },
+  },
   aws_security_group: {
     args: ["name", "name_prefix", "description", "vpc_id", "tags"],
     required: [],

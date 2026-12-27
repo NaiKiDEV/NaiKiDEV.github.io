@@ -3,6 +3,10 @@ import SceneHead from "../../components/scene/SceneHead.astro";
 import SceneHeader from "../../components/scene/SceneHeader.astro";
 import type { SystemPage } from "../pages";
 import { formatPeople } from "./format";
+import "./systems.css";
+import "./drawing.css";
+import "./scale.css";
+import "./sizes.css";
 
 interface Props {
   page: SystemPage;
@@ -50,42 +54,39 @@ const style = `--stop-at: 0; --first: ${first}%; --span: ${span}%`;
   </head>
   <body>
     <div class="sys" data-system={page.slug} style={style}>
-      <canvas class="sys-canvas" data-canvas aria-hidden="true"></canvas>
-      <svg class="sys-flat" data-flat viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        {
-          page.wires.map((w) => (
-            <path class:list={["sys-flat-wire", w.dashed && "is-dashed", firstWires.has(wireKey(w.from, w.to)) && "is-on"]} data-wire={wireKey(w.from, w.to)} d={wirePath(w)} />
-          ))
-        }
-        {
-          page.pieces.map((p) => (
-            <g
-              class:list={["sys-flat-piece", p.external && "is-external", firstPieces.has(p.id) && "is-on"]}
-              data-piece={p.id}
-              data-x={p.position[0]}
-              data-y={p.position[2] - p.footprint[1] / 2 - 0.25}
-            >
-              {p.round ? (
-                <circle cx={p.position[0]} cy={p.position[2]} r={p.footprint[0] / 2} />
-              ) : (
-                <rect x={p.position[0] - p.footprint[0] / 2} y={p.position[2] - p.footprint[1] / 2} width={p.footprint[0]} height={p.footprint[1]} />
-              )}
-            </g>
-          ))
-        }
-      </svg>
+      <div class="sys-view" data-view>
+        <canvas class="sys-canvas" data-canvas role="img" aria-label={page.title}></canvas>
+        <svg class="sys-flat" data-flat viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          {
+            page.wires.map((w) => (
+              <path class:list={["sys-flat-wire", w.dashed && "is-dashed", firstWires.has(wireKey(w.from, w.to)) && "is-on"]} data-wire={wireKey(w.from, w.to)} d={wirePath(w)} />
+            ))
+          }
+          {
+            page.pieces.map((p) => (
+              <g class:list={["sys-flat-piece", p.external && "is-external", firstPieces.has(p.id) && "is-on"]} data-piece={p.id}>
+                {p.round ? (
+                  <circle cx={p.position[0]} cy={p.position[2]} r={p.footprint[0] / 2} />
+                ) : (
+                  <rect x={p.position[0] - p.footprint[0] / 2} y={p.position[2] - p.footprint[1] / 2} width={p.footprint[0]} height={p.footprint[1]} />
+                )}
+              </g>
+            ))
+          }
+        </svg>
 
-      <div class="sys-tags" aria-hidden="true">
-        {
-          page.pieces.map((p) => (
-            <div class:list={["sys-tag", firstPieces.has(p.id) && "is-shown"]} data-tag={p.id}>
-              <div class="sys-tag-body">
-                <span class="sys-tag-name">{p.name}</span>
-                <span class="sys-tag-reads" data-reads />
+        <div class="sys-tags" aria-hidden="true">
+          {
+            page.pieces.map((p) => (
+              <div class:list={["sys-tag", firstPieces.has(p.id) && "is-shown"]} data-tag={p.id}>
+                <div class="sys-tag-body">
+                  <span class="sys-tag-name">{p.name}</span>
+                  <span class="sys-tag-reads" data-reads />
+                </div>
               </div>
-            </div>
-          ))
-        }
+            ))
+          }
+        </div>
       </div>
 
       <SceneHeader current="library" />
@@ -120,6 +121,17 @@ const style = `--stop-at: 0; --first: ${first}%; --span: ${span}%`;
           </div>
         </section>
 
+        <ul class="sys-legend" data-legend>
+          {
+            page.legend.map((row) => (
+              <li>
+                <span class="sys-glyph" data-shape={row.shape} aria-hidden="true" />
+                {row.text}
+              </li>
+            ))
+          }
+        </ul>
+
         <div class="sys-dock" data-dock>
           <table class="sys-ledger">
             <thead>
@@ -145,7 +157,7 @@ const style = `--stop-at: 0; --first: ${first}%; --span: ${span}%`;
           </table>
         </div>
 
-        <div class="sys-scale" data-scale>
+        <div class="sys-scale">
           <div class="sys-ruler" aria-hidden="true">
             {ticks.map((t) => <span class:list={["sys-tick", t.major && "is-major"]} style={`left: ${t.pos}%`} />)}
             {stops.map((pos) => <span class="sys-tick is-stop" style={`left: ${pos}%`} />)}

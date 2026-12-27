@@ -1,0 +1,310 @@
+.fl-map {
+  --fl-wire: #7d8186;
+  --fl-prim: 218px;
+  --fl-sem: 176px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.fl-heads {
+  position: relative;
+  height: 1.9rem;
+  border-bottom: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-family: var(--sans);
+}
+
+.fl-heads p {
+  position: absolute;
+  top: 0;
+  margin: 0;
+}
+
+.fl-head-value {
+  left: 21px;
+}
+
+.fl-head-p {
+  left: 91px;
+}
+
+.fl-head-s {
+  left: calc(var(--fl-prim) + var(--fl-wa) + 7px);
+}
+
+.fl-head-c {
+  left: calc(var(--fl-prim) + var(--fl-wa) + var(--fl-sem) + var(--fl-wb) + 7px);
+}
+
+.fl-field {
+  position: relative;
+  height: var(--fl-h);
+  margin-top: 0.75rem;
+}
+
+.fl-prims,
+.fl-roles,
+.fl-uses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fl-node {
+  position: absolute;
+  top: var(--y);
+  display: flex;
+  align-items: center;
+  height: 22px;
+  margin: -11px 0 0;
+  color: var(--text-soft);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.fl-node::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  margin-left: 7px;
+  background: var(--fl-wire);
+  transition: background-color 160ms ease;
+}
+
+.fl-prim {
+  left: 0;
+  width: var(--fl-prim);
+  color: var(--muted);
+}
+
+.fl-prim:not([data-used]) {
+  opacity: 0.7;
+}
+
+.fl-prim:not([data-used])::after {
+  background: transparent;
+}
+
+.fl-prim[data-used] .fl-name {
+  color: var(--text-soft);
+}
+
+.fl-value {
+  flex: none;
+  width: 62px;
+}
+
+.fl-name {
+  padding: 1px 0;
+}
+
+.fl-sem {
+  left: calc(var(--fl-prim) + var(--fl-wa));
+  width: var(--fl-sem);
+}
+
+.fl-comp {
+  right: 0;
+  left: calc(var(--fl-prim) + var(--fl-wa) + var(--fl-sem) + var(--fl-wb));
+  color: var(--text);
+}
+
+.fl-sem .fl-name,
+.fl-comp .fl-name {
+  padding-left: 7px;
+}
+
+.fl-sem:focus-visible,
+.fl-comp:focus-visible {
+  outline: none;
+}
+
+.fl-sem:focus-visible .fl-name,
+.fl-comp:focus-visible .fl-name {
+  outline: 1.5px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fl-wires {
+  position: absolute;
+  top: 0;
+  left: var(--fl-prim);
+  overflow: visible;
+}
+
+.fl-wires-b {
+  left: calc(var(--fl-prim) + var(--fl-wa) + var(--fl-sem));
+}
+
+.fl-wire,
+.fl-run {
+  fill: none;
+  stroke: var(--fl-wire);
+  stroke-width: 1;
+  transition:
+    stroke 160ms ease,
+    opacity 160ms ease;
+}
+
+.fl-run {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+  stroke-dasharray: 1 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+
+.fl-rail {
+  position: absolute;
+  top: 13px;
+  right: 0;
+  bottom: -0.75rem;
+  width: 1px;
+  background: var(--fl-wire);
+}
+
+.fl-now {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.fl-map[data-tracing] .fl-node:not([data-on]) {
+  opacity: 0.45;
+}
+
+.fl-map[data-tracing] .fl-wire:not([data-on]) {
+  opacity: 0.5;
+}
+
+.fl-node[data-on],
+.fl-node[data-on] .fl-name {
+  color: var(--accent);
+}
+
+.fl-node[data-on]::after {
+  background: var(--accent);
+}
+
+.fl-wire[data-on] {
+  stroke: var(--accent);
+  stroke-width: 1.75;
+}
+
+.fl-map [data-part].is-lit {
+  outline: none !important;
+  color: var(--accent);
+}
+
+.fl-map .is-lit .fl-name {
+  color: var(--accent);
+}
+
+@media (max-width: 1199px) {
+  .fl-heads {
+    display: none;
+  }
+
+  .fl-field {
+    height: auto;
+    margin: 0;
+  }
+
+  .fl-prims,
+  .fl-wires,
+  .fl-rail,
+  .fl-map + .fl-trunk,
+  .fl-join .fl-trunk {
+    display: none;
+  }
+
+  .fl-roles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(20.5rem, 1fr));
+    align-items: start;
+    gap: 1.1rem 1.5rem;
+  }
+
+  .fl-now {
+    position: static;
+    display: flex;
+    align-items: center;
+    width: auto;
+    height: 24px;
+    overflow: visible;
+    clip-path: none;
+    color: var(--muted);
+  }
+
+  .fl-now .fl-value {
+    width: 62px;
+  }
+
+  .fl-node.fl-sem,
+  .fl-node.fl-comp {
+    position: relative;
+    top: auto;
+    right: auto;
+    left: auto;
+    width: auto;
+    height: 24px;
+    margin: 0;
+  }
+
+  .fl-node.fl-sem {
+    margin-left: 22px;
+  }
+
+  .fl-node.fl-comp {
+    margin-left: 46px;
+  }
+
+  .fl-node.fl-sem::after,
+  .fl-node.fl-comp::after {
+    position: absolute;
+    top: -5px;
+    left: -16px;
+    flex: none;
+    width: 17px;
+    height: 17px;
+    margin: 0;
+    border: solid var(--fl-wire);
+    border-width: 0 0 1px 1px;
+    border-radius: 0 0 0 4px;
+    background: none;
+  }
+
+  .fl-node.fl-comp + .fl-node.fl-comp::after {
+    top: -13px;
+    height: 25px;
+  }
+
+  .fl-node[data-on]::after {
+    border-color: var(--accent);
+    background: none;
+  }
+
+  .fl-role:first-child .fl-now::after,
+  .fl-role:first-child .fl-sem::before,
+  .fl-role:first-child .fl-comp:first-child::before {
+    content: "Primitive token";
+    order: 2;
+    margin-left: auto;
+    color: var(--muted);
+    font-family: var(--sans);
+  }
+
+  .fl-role:first-child .fl-sem::before {
+    content: "Semantic token";
+  }
+
+  .fl-role:first-child .fl-comp:first-child::before {
+    content: "Component token";
+  }
+}

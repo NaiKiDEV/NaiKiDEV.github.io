@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { Bench } from "../kit/bench";
 import { useFigureState } from "../kit/flags";
-import { FlatMap } from "./FlatMap";
-import { globeSpec, type GlobeProps } from "./globe";
-import { PLACES } from "./places";
-import { runSearch, type SearchRun } from "./run";
-import { EARTH_RADIUS_KM, haversineKm, type LatLon, type Place } from "./search";
-import { FIGURE, MISTAKES, setOrigin, setRadius, useSearchState } from "./state";
+import { FlatMap } from "./FlatMap.tsx";
+import { Sieve } from "./Sieve.tsx";
+import { globeSpec, type GlobeProps } from "./globe.ts";
+import { PLACES } from "./places.ts";
+import { CHECKED, runSearch, type SearchRun } from "./run.ts";
+import { EARTH_RADIUS_KM, haversineKm, type LatLon, type Place } from "./search.ts";
+import { FIGURE, MISTAKES, setOrigin, setRadius, useSearchState } from "./state.ts";
 import "../figures.css";
 import "./sphere.css";
 
@@ -37,11 +38,24 @@ function degrees(value: number): string {
   return Number.isFinite(value) ? `${value.toFixed(1)}°` : "NaN";
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone: string }) {
+type Tone = "in" | "checked" | "missed" | "extra";
+
+function Mark({ tone }: { tone: Tone }) {
+  return (
+    <svg className={`sphere-mark is-${tone}`} viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+      {tone === "in" && <circle cx="5" cy="5" r="3" />}
+      {tone === "checked" && <path d="M1.8 1.8l6.4 6.4M8.2 1.8l-6.4 6.4" />}
+      {tone === "missed" && <circle cx="5" cy="5" r="3.6" />}
+      {tone === "extra" && <rect x="1.8" y="1.8" width="6.4" height="6.4" />}
+    </svg>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone: Tone }) {
   return (
     <div className={`sphere-stat is-${tone}${value > 0 ? "" : " is-zero"}`}>
       <dt>
-        <span className="sphere-swatch" aria-hidden="true" />
+        <Mark tone={tone} />
         {label}
       </dt>
       <dd>{value.toLocaleString("en-US")}</dd>
@@ -49,13 +63,14 @@ function Stat({ label, value, tone }: { label: string; value: number; tone: stri
   );
 }
 
-function Stats({ run, compact }: { run: SearchRun; compact: boolean }) {
+function Stats({ run }: { run: SearchRun }) {
+  const dropped = run.states.reduce((sum, state) => sum + (state === CHECKED ? 1 : 0), 0);
   return (
     <dl className="sphere-stats">
       <Stat label="Returned" value={run.returned} tone="in" />
-      {!compact && <Stat label="Checked" value={run.checked} tone="checked" />}
+      <Stat label="Dropped" value={dropped} tone="checked" />
       <Stat label="Missed" value={run.missed} tone="missed" />
-      {(!compact || run.extra > 0) && <Stat label="Extra" value={run.extra} tone="extra" />}
+      <Stat label="Extra" value={run.extra} tone="extra" />
     </dl>
   );
 }
@@ -84,11 +99,11 @@ export default function SphereFigure({ compact = false }: SphereFigureProps) {
         <div className="sphere-row">
           <p className="sphere-origin">
             <span className="sphere-pin" aria-hidden="true" />
-            {place.name}
+            <span className="sphere-name">{place.name}</span>
           </p>
-          <p className={wrongBox ? "sphere-box is-wrong" : "sphere-box"}>
-            {!compact && <span>lat ±{degrees(((radiusKm / EARTH_RADIUS_KM) * 180) / Math.PI)}</span>}
-            <span>lon ±{degrees(run.box.dLon)}</span>
+          <p className={mistake === "narrow-box" || mistake === "pole" ? "sphere-box is-wrong" : "sphere-box"}>
+            <span>lat ±{degrees(((radiusKm / EARTH_RADIUS_KM) * 180) / Math.PI)}</span>
+            <span className="sphere-lon">lon ±{degrees(run.box.dLon)}</span>
           </p>
           {compact && <p className="sphere-km">{km(radiusKm)}</p>}
         </div>
@@ -106,7 +121,8 @@ export default function SphereFigure({ compact = false }: SphereFigureProps) {
             <output>{km(radiusKm)}</output>
           </label>
         )}
-        <Stats run={run} compact={compact} />
+        <Sieve run={run} />
+        <Stats run={run} />
       </div>
     </figure>
   );

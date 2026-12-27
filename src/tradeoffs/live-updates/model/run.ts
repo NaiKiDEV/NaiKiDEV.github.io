@@ -53,6 +53,11 @@ function createBoard(initial: Snapshot, log: Log): Board {
   };
 }
 
+const SLICE_MS = 2_500;
+const BUSY_MS = 12;
+
+const breathe = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 async function runOption(id: OptionId, plan: Plan, conditions: Conditions, seed: number): Promise<Trace> {
   const clock = createClock();
   const log = createLog(clock.now, plan.changes.length);
@@ -65,7 +70,13 @@ async function runOption(id: OptionId, plan: Plan, conditions: Conditions, seed:
   });
   const server = createServer(clock, plan);
   CLIENTS[id](createWeb({ clock, net, server, log, plan }), createBoard(plan.initial, log));
-  await clock.run(RUN_MS);
+  let rested = performance.now();
+  for (let until = SLICE_MS; until <= RUN_MS; until += SLICE_MS) {
+    await clock.run(until);
+    if (performance.now() - rested < BUSY_MS) continue;
+    await breathe();
+    rested = performance.now();
+  }
   return log.finish();
 }
 

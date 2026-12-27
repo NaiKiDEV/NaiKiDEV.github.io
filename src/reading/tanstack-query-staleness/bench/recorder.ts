@@ -37,6 +37,7 @@ export class Recorder {
   #version = 0;
   #listeners = new Set<() => void>();
   #seq = 0;
+  #shown = true;
 
   constructor(
     readonly client: QueryClient,
@@ -59,6 +60,11 @@ export class Recorder {
   };
 
   getVersion = (): number => this.#version;
+
+  show(shown: boolean): void {
+    this.#shown = shown;
+    if (shown) this.#bump();
+  }
 
   snap(id: QueryId): Snap {
     const def = QUERIES.find((d) => d.id === id);
@@ -94,7 +100,7 @@ export class Recorder {
       if (wentStale) this.log(def.id, onWentStale());
     }
     this.samples = [...this.samples.filter((s) => s.t >= t - KEEP_MS), { t, staleTime, snaps }];
-    this.#bump();
+    if (this.#shown) this.#bump();
   }
 
   mark(kind: MarkKind, query: QueryId | null): void {
@@ -130,10 +136,10 @@ export class Recorder {
     } else if (event.type === "removed") {
       this.mark("removed", def.id);
       this.log(def.id, onRemoved());
-    } else if (event.type === "updated" && event.action.type === "fetch") {
-      this.mark("fetch", def.id);
-    } else if (event.type === "updated" && event.action.type === "invalidate") {
-      this.mark("invalidate", def.id);
+    } else if (event.type === "updated") {
+      const { type } = event.action;
+      if (type === "fetch" || type === "invalidate") this.mark(type, def.id);
+      if (type === "fetch" || type === "invalidate" || type === "success") this.sample();
     }
   }
 

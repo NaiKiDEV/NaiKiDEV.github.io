@@ -3,7 +3,7 @@ import "@fontsource/ibm-plex-mono/400.css";
 import "./article.css";
 import { clearTraces, getLesson, onTrace, setStep } from "./bus";
 import { createSlots } from "./slots";
-import { atPageEnd, onStageOpen, openStage, readingLine } from "../lib/stage";
+import { activeSection, onStageOpen, openStage, readingLine } from "../lib/stage";
 import { createEditor, prefersReducedMotion, readLessonData, startLayers, type Editor, type Mini, type StepData, type WindowId } from "./windows";
 
 const READ_LINE = 0.45;
@@ -73,6 +73,7 @@ function boot(): void {
   const windows = new Map(Array.from(frame.querySelectorAll<HTMLElement>("[data-window]")).map((el) => [el.dataset.window as WindowId, el]));
   const sections = Array.from(root.querySelectorAll<HTMLElement>("[data-section]"));
   const replay = stage.querySelector<HTMLButtonElement>("[data-replay]");
+  const views = Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-view]"));
   const live = document.querySelector<HTMLElement>("[data-live]");
   const editor = createEditor(frame);
   const slots = createSlots(frame, [...windows.values()]);
@@ -122,7 +123,9 @@ function boot(): void {
         el.classList.toggle("is-primary", id === primary);
       }
       frame?.classList.toggle("is-single", bottom === null);
+      frame?.classList.toggle("is-low", bottom !== null && primary === bottom);
     });
+    for (const view of views) view.setAttribute("aria-pressed", String(view.dataset.view === primary));
   }
 
   function announce(section: number): void {
@@ -157,16 +160,9 @@ function boot(): void {
   }
 
   function read(): void {
-    const line = readingLine(READ_LINE);
-    let found = 0;
-    let fraction = 0;
-    sections.forEach((el, i) => {
-      const box = el.getBoundingClientRect();
-      if (box.top > line) return;
-      found = i;
-      fraction = Math.min((line - box.top) / Math.max(box.height, 1), 1);
-    });
-    if (atPageEnd()) found = sections.length - 1;
+    const found = Math.max(activeSection(sections, current), 0);
+    const box = sections[found]?.getBoundingClientRect();
+    const fraction = box ? Math.min(Math.max((readingLine(READ_LINE) - box.top) / Math.max(box.height, 1), 0), 1) : 0;
     apply(found);
     rail.setProgress(found + fraction);
   }
@@ -193,6 +189,14 @@ function boot(): void {
     if (stepAt(current)?.play) playAgain();
   });
 
+  for (const view of views) {
+    const id = view.dataset.view as WindowId;
+    view.addEventListener("click", () => {
+      const other = [slotA, slotB].find((slot) => slot !== null && slot !== id) ?? null;
+      place(id, other);
+    });
+  }
+
   root.querySelectorAll<HTMLButtonElement>("[data-open-file]").forEach((button) => {
     button.addEventListener("click", () => {
       const path = button.dataset.openFile ?? "";
@@ -213,7 +217,7 @@ function boot(): void {
     mini = started;
     mini?.setStep(current <= 0 ? null : current - 1);
   });
-  onTrace((trace) => mini?.pulse(trace.piece));
+  onTrace((trace) => window.setTimeout(() => mini?.pulse(trace.piece), Math.max(trace.shown - performance.now(), 0)));
 }
 
 boot();

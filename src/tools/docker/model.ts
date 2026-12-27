@@ -1,4 +1,4 @@
-import { sha256 } from "./sha256";
+import { sha256 } from "./sha256.ts";
 
 export interface ContextFile {
   path: string;
@@ -22,6 +22,7 @@ export interface CacheEntry {
   inputs: Readonly<Record<string, string>>;
   at: number;
   slot: string;
+  bytes: number;
 }
 
 export interface Cache {
@@ -41,6 +42,17 @@ export interface Step {
   state: StepState;
   reason: string;
   seconds: number;
+  start: number;
+  slot: string;
+  key: string;
+  parent: number;
+  same: number;
+  waits: readonly number[];
+  takes: readonly number[];
+  bytes: number;
+  files: readonly string[];
+  mounts: readonly string[];
+  image: string;
 }
 
 export interface StagePlan {
@@ -51,6 +63,9 @@ export interface StagePlan {
   deps: readonly number[];
   state: "run" | "cached" | "skip" | "error";
   finish: number;
+  base: number;
+  tip: number;
+  bytes: number;
 }
 
 export interface Plan {
@@ -66,6 +81,7 @@ export interface Plan {
   ignored: ReadonlySet<string>;
   image: string;
   layers: number;
+  bytes: number;
   base: string;
   bases: readonly string[];
   entries: readonly CacheEntry[];
@@ -99,21 +115,35 @@ const IMAGE_MB: readonly [RegExp, number][] = [
   [/^(ubuntu|debian)/, 30],
 ];
 
-const RUN_COST: readonly [RegExp, number, number][] = [
-  [/\bnpm (ci|install)\b.*--omit=dev|--production\b/, 16, 5],
-  [/\b(npm (ci|install)|pnpm install|yarn( install)?$|yarn install|bun install)\b/, 28, 9],
-  [/\b(npm (run )?test|vitest|jest|dotnet test|go test|pytest)\b/, 0, 18],
-  [/\b(npm run build|tsc|vite build|next build)\b/, 0, 14],
-  [/\bapk add\b/, 3, 1],
-  [/\bapt-get (update|install)\b|\bapt (update|install)\b/, 16, 6],
-  [/\bpip install\b|\buv sync\b/, 20, 6],
-  [/\bgo mod download\b/, 14, 2],
-  [/\bgo build\b/, 0, 26],
-  [/\bdotnet restore\b/, 22, 4],
-  [/\bdotnet (publish|build)\b/, 0, 30],
-  [/\bcargo build\b/, 30, 60],
-  [/\b(mvn|gradle)\b/, 40, 30],
+interface RunCost {
+  readonly re: RegExp;
+  readonly download: number;
+  readonly work: number;
+  readonly packages: number;
+  readonly archives: number;
+  readonly output: number;
+}
+
+const MB = 1_000_000;
+
+const RUN_COST: readonly RunCost[] = [
+  { re: /\bnpm (ci|install)\b.*--omit=dev|--production\b/, download: 16, work: 5, packages: 18 * MB, archives: 12 * MB, output: 0 },
+  { re: /\b(npm (ci|install)|pnpm install|yarn( install)?$|yarn install|bun install)\b/, download: 28, work: 9, packages: 62 * MB, archives: 40 * MB, output: 0 },
+  { re: /\b(npm (run )?test|vitest|jest|dotnet test|go test|pytest)\b/, download: 0, work: 18, packages: 0, archives: 0, output: 0 },
+  { re: /\b(npm run build|tsc|vite build|next build)\b/, download: 0, work: 14, packages: 0, archives: 0, output: 24_000 },
+  { re: /\bapk add\b/, download: 3, work: 1, packages: 8 * MB, archives: 2 * MB, output: 0 },
+  { re: /\bapt-get (update|install)\b|\bapt (update|install)\b/, download: 16, work: 6, packages: 45 * MB, archives: 20 * MB, output: 0 },
+  { re: /\bpip install\b|\buv sync\b/, download: 20, work: 6, packages: 55 * MB, archives: 45 * MB, output: 0 },
+  { re: /\bgo mod download\b/, download: 14, work: 2, packages: 0, archives: 70 * MB, output: 0 },
+  { re: /\bgo build\b/, download: 0, work: 26, packages: 0, archives: 0, output: 12 * MB },
+  { re: /\bdotnet restore\b/, download: 22, work: 4, packages: 1 * MB, archives: 80 * MB, output: 0 },
+  { re: /\bdotnet (publish|build)\b/, download: 0, work: 30, packages: 0, archives: 0, output: 20 * MB },
+  { re: /\bcargo build\b/, download: 30, work: 60, packages: 0, archives: 40 * MB, output: 90 * MB },
+  { re: /\b(mvn|gradle)\b/, download: 40, work: 30, packages: 0, archives: 90 * MB, output: 30 * MB },
 ];
+
+const OTHER_RUN: RunCost = { re: /^/, download: 0, work: 1.5, packages: 0, archives: 0, output: 100_000 };
+const FROM_IMAGE = 2 * MB;
 
 function short(hex: string): string {
   return hex.slice(0, 12);
@@ -340,11 +370,17 @@ function imageMb(ref: string): number {
   return 60;
 }
 
+function costOf(cmd: string): RunCost {
+  return RUN_COST.find((c) => c.re.test(cmd)) ?? OTHER_RUN;
+}
+
 function runCost(cmd: string, warmMount: boolean): number {
-  for (const [re, download, work] of RUN_COST) {
-    if (re.test(cmd)) return work + (warmMount ? download * 0.1 : download);
-  }
-  return 1.5;
+  const { download, work } = costOf(cmd);
+  return work + (warmMount ? download * 0.1 : download);
+}
+
+export function mountBytes(cmd: string): number {
+  return costOf(cmd).archives;
 }
 
 function matchSources(src: string, files: readonly string[]): string[] | null {
@@ -364,6 +400,30 @@ interface StageDef {
   body: Instruction[];
 }
 
+interface Supply {
+  readonly bytes: number;
+  readonly step: number;
+}
+
+interface Made {
+  packages: Supply;
+  output: Supply;
+  copied: Supply;
+}
+
+const NOTHING: Supply = { bytes: 0, step: -1 };
+
+function takeFrom(made: Made, workdir: string, srcs: readonly string[]): Supply[] {
+  const out = new Set<Supply>();
+  for (const src of srcs) {
+    const path = cleanPath(src);
+    if (/(^|\/)(node_modules|site-packages|vendor|\.?venv)(\/|$)/.test(path)) out.add(made.packages);
+    else if (!path || path === cleanPath(workdir)) [made.packages, made.output, made.copied].forEach((x) => out.add(x));
+    else out.add([made.output, made.copied, made.packages].find((x) => x.bytes > 0) ?? NOTHING);
+  }
+  return [...out].filter((x) => x.step >= 0);
+}
+
 interface State {
   key: string;
   env: Map<string, string>;
@@ -374,9 +434,11 @@ interface State {
   config: Record<string, string>;
   baseRef: string;
   failed: boolean;
-  finish: number;
   layers: number;
   ran: boolean;
+  tip: number;
+  bytes: number;
+  made: Made;
 }
 
 export interface PlanOptions {
@@ -402,6 +464,8 @@ function diffInputs(prev: Readonly<Record<string, string>>, next: Readonly<Recor
   for (const k of Object.keys(prev)) if (k.startsWith(prefix) && !(k in next)) removed.push(k.slice(prefix.length));
   return { changed, added, removed };
 }
+
+const blank = { reason: "", seconds: 0, start: 0, slot: "", key: "", parent: -1, same: -1, waits: [], takes: [], bytes: 0, files: [], mounts: [], image: "" } as const;
 
 export function plan(dockerfile: string, ignoreText: string, world: World, cache: Cache, options: PlanOptions = {}): Plan {
   const instructions = parseDockerfile(dockerfile);
@@ -483,7 +547,9 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
   const at = cache.builds + 1;
   const stagePlans: StagePlan[] = [];
   const bases = new Set<string>();
-  const planned = new Map<string, { stage: string; finish: number; ran: boolean }>();
+  const planned = new Map<string, { stage: string; step: number; ran: boolean }>();
+  const pulls: number[] = [];
+  const links = new Set<number>();
 
   const siblingsOf = (kind: OpKind, parent: string | null): CacheEntry[] => {
     const out: CacheEntry[] = [];
@@ -516,12 +582,14 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
   for (const s of stages) {
     const isNeeded = needed.has(s.index);
     const deps = depsOf(s);
-    const sp: StagePlan = { index: s.index, name: s.name || `stage ${s.index}`, line: s.from.line, needed: isNeeded, deps, state: "cached", finish: 0 };
+    const sp: StagePlan = { index: s.index, name: s.name || `stage ${s.index}`, line: s.from.line, needed: isNeeded, deps, state: "cached", finish: 0, base: -1, tip: -1, bytes: 0 };
     stagePlans.push(sp);
     const all = [s.from, ...s.body];
     if (!isNeeded) {
       sp.state = "skip";
-      for (const ins of all) steps.push({ stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state: "skip", reason: "", seconds: 0 });
+      const base = stageIndex(fromRef(s));
+      if (base >= 0 && base < s.index) sp.base = base;
+      for (const ins of all) steps.push({ ...blank, stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state: "skip" });
       continue;
     }
 
@@ -535,17 +603,16 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
       config: {},
       baseRef: "",
       failed: false,
-      finish: 0,
       layers: 0,
       ran: false,
+      tip: -1,
+      bytes: 0,
+      made: { packages: NOTHING, output: NOTHING, copied: NOTHING },
     };
-    let anyRun = false;
     let ordinal = 0;
 
-    const push = (ins: Instruction, state: StepState, reason: string, seconds: number): void => {
-      steps.push({ stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state, reason, seconds });
-      if (state === "run") anyRun = true;
-    };
+    const push = (ins: Instruction, state: StepState, reason: string, seconds: number, more: Partial<Step> = {}): number =>
+      steps.push({ ...blank, ...more, stage: s.index, line: ins.line, endLine: ins.endLine, keyword: ins.keyword, text: ins.raw, state, reason, seconds }) - 1;
 
     const fail = (ins: Instruction, reason: string): void => {
       push(ins, "error", reason, 0);
@@ -560,31 +627,34 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
       def: string;
       inputs: Record<string, string>;
       cost: number;
-      after: number;
       reason: () => string;
       hitReason?: string;
-      onRun?: () => void;
+      pull?: number;
+      more?: Partial<Step>;
     }
 
-    const settle = (ins: Instruction, op: Op): void => {
+    const settle = (ins: Instruction, op: Op): number => {
       ordinal += 1;
       const slot = `${sp.name}#${ordinal}`;
       const seen = planned.get(op.key);
       stageKeys.push([s.index, op.key]);
+      const more = { ...op.more, slot, key: op.key, parent: st.tip };
+      st.bytes += more.bytes ?? 0;
       if (seen) {
-        push(ins, "shared", `same step as ${seen.stage}`, 0);
-        st.finish = Math.max(st.finish, op.after, seen.finish);
+        st.tip = push(ins, "shared", `same step as ${seen.stage}`, 0, { ...more, same: seen.step });
         st.ran = seen.ran;
-        return;
+        return st.tip;
       }
       const hit = cache.entries.has(op.key);
       const reason = hit ? (op.hitReason ?? "") : op.reason();
-      if (!hit) op.onRun?.();
-      push(ins, hit ? "cached" : "run", reason, hit ? 0 : op.cost);
-      entries.push({ key: op.key, parent: op.parent, kind: op.kind, def: op.def, inputs: op.inputs, at, slot });
-      st.finish = Math.max(st.finish, op.after) + (hit ? 0 : op.cost);
+      const step = push(ins, hit ? "cached" : "run", reason, hit ? 0 : op.cost, more);
+      pulls[step] = op.pull ?? 0;
+      if (op.kind === "link") links.add(step);
+      st.tip = step;
+      entries.push({ key: op.key, parent: op.parent, kind: op.kind, def: op.def, inputs: op.inputs, at, slot, bytes: more.bytes ?? 0 });
       st.ran = st.ran || !hit;
-      planned.set(op.key, { stage: sp.name, finish: st.finish, ran: st.ran });
+      planned.set(op.key, { stage: sp.name, step, ran: st.ran });
+      return step;
     };
 
     const fromWords = splitWords(s.from.args);
@@ -606,9 +676,12 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
         st.shell = prev.shell;
         st.config = { ...prev.config };
         st.baseRef = prev.baseRef;
-        st.finish = prev.finish;
         st.layers = prev.layers;
         st.ran = prev.ran;
+        st.tip = prev.tip;
+        st.bytes = prev.bytes;
+        st.made = { ...prev.made };
+        sp.base = baseStage;
         push(s.from, "stage", `continues ${stagePlans[baseStage]?.name ?? ref}`, 0);
       }
     } else {
@@ -633,7 +706,7 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
           def,
           inputs: { image: digest },
           cost: Math.round((imageMb(name) / 40 + 0.5) * 10) / 10,
-          after: 0,
+          more: { bytes: imageMb(name) * MB, image: name },
           reason: () => (siblingsOf("from", null).some((e) => e.def === def) ? "base image changed" : "not pulled yet"),
         });
         st.key = key;
@@ -690,11 +763,11 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
             def,
             inputs: {},
             cost: 0.1,
-            after: 0,
             reason: () => (parentRan ? "previous step rebuilt" : explain(siblingsOf("workdir", parent), slot, def, {}, argNames)),
           });
           st.key = key;
           st.workdir = next;
+          st.layers += 1;
           break;
         }
         case "RUN": {
@@ -703,7 +776,7 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
           const envPairs = [...st.args, ...st.env].sort(([a], [b]) => a.localeCompare(b));
           const inputs: Record<string, string> = { user: st.user, shell: st.shell, workdir: st.workdir };
           for (const [k, v] of envPairs) inputs[`env:${k}`] = v;
-          let mountFinish = 0;
+          const waits: number[] = [];
           let mountFailed = false;
           for (const m of mounts) {
             if (!m.from) continue;
@@ -712,7 +785,7 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
             if (d >= 0 && (!src || src.failed)) mountFailed = true;
             else if (src) {
               inputs[`stage:${stagePlans[d]?.name ?? m.from}`] = src.key;
-              mountFinish = Math.max(mountFinish, src.finish);
+              if (src.tip >= 0) waits.push(src.tip);
             } else {
               const name = imageName(m.from);
               bases.add(name);
@@ -730,22 +803,22 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
           const cacheMounts = mounts.filter((m) => m.type === "cache");
           const warm = cacheMounts.length > 0 && cacheMounts.every((m) => cache.mounts.has(m.id));
           const slot = `${sp.name}#${ordinal + 1}`;
-          settle(ins, {
+          const made = costOf(ins.args);
+          const step = settle(ins, {
             kind: "run",
             key,
             parent,
             def,
             inputs,
             cost: Math.round(runCost(ins.args, warm) * 10) / 10,
-            after: mountFinish,
+            more: { bytes: made.packages + made.output + (cacheMounts.length ? 0 : made.archives), waits, mounts: cacheMounts.map((m) => m.id) },
             reason: () => {
               const base = parentRan ? "previous step rebuilt" : explain(siblingsOf("run", parent), slot, def, inputs, argNames);
               return cacheMounts.length ? `${base}, cache mount ${warm ? "warm" : "empty"}` : base;
             },
-            onRun: () => {
-              for (const m of cacheMounts) mountsUsed.push(m.id);
-            },
           });
+          if (made.packages) st.made.packages = { bytes: made.packages, step };
+          if (made.output && (made !== OTHER_RUN || !st.made.output.bytes)) st.made.output = { bytes: made.output, step };
           st.key = key;
           st.layers += 1;
           break;
@@ -757,7 +830,9 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
           const link = ins.flags.some((f) => f.name === "link" && f.value !== "false");
           const owner = ins.flags.filter((f) => f.name === "chown" || f.name === "chmod").map((f) => `${f.name}=${f.value}`);
           const inputs: Record<string, string> = {};
-          let srcFinish = 0;
+          const waits: number[] = [];
+          let supplies: Supply[] = [];
+          let pull = 0;
           let missing = "";
           let blocked = false;
           if (fromFlag) {
@@ -771,13 +846,15 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
               if (src.failed) blocked = true;
               else {
                 inputs[`stage:${stagePlans[d]?.name ?? fromFlag}`] = hash(src.key, srcs);
-                srcFinish = src.finish;
+                if (src.tip >= 0) waits.push(src.tip);
+                supplies = takeFrom(src.made, src.workdir, srcs);
               }
             } else {
               const name = imageName(fromFlag);
               bases.add(name);
               inputs[`stage:${name}`] = hash(digestOf(name, world.registry[name] ?? 0), srcs);
-              srcFinish = imageMb(name) / 40;
+              pull = imageMb(name) / 40;
+              supplies = [{ bytes: FROM_IMAGE, step: -1 }];
             }
           } else {
             for (const src of srcs) {
@@ -806,36 +883,46 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
           const bytes = Object.keys(inputs).reduce((sum, k) => sum + (sizes.get(k.slice(5)) ?? 0), 0);
           const cost = Math.round((0.2 + bytes / 80_000_000 + (fromFlag ? 0.5 : 0)) * 10) / 10;
           const def = JSON.stringify({ op: ins.keyword, srcs, dest, from: fromFlag, owner, link, cwd: st.workdir });
+          const more: Partial<Step> = {
+            bytes: bytes + supplies.reduce((sum, x) => sum + x.bytes, 0),
+            waits,
+            takes: supplies.map((x) => x.step).filter((x) => x >= 0),
+            files: Object.keys(inputs).map((k) => k.slice(5)).filter((p) => sizes.has(p)),
+          };
+          let step: number;
           const parent = st.key;
           const slot = `${sp.name}#${ordinal + 1}`;
           if (link) {
             const linkKey = hash("link", def, inputs);
-            settle(ins, {
+            step = settle(ins, {
               kind: "link",
               key: linkKey,
               parent: "",
               def,
               inputs,
               cost,
-              after: srcFinish,
+              pull,
+              more,
               hitReason: parentRan ? "layer reused on the new parent" : "",
               reason: () => explain(siblingsOf("link", null), slot, def, inputs, argNames),
             });
             st.key = hash("merge", parent, linkKey);
           } else {
             const key = hash("copy", parent, def, inputs);
-            settle(ins, {
+            step = settle(ins, {
               kind: "copy",
               key,
               parent,
               def,
               inputs,
               cost,
-              after: srcFinish,
+              pull,
+              more,
               reason: () => (parentRan ? "previous step rebuilt" : explain(siblingsOf("copy", parent), slot, def, inputs, argNames)),
             });
             st.key = key;
           }
+          if (bytes) st.made.copied = { bytes: st.made.copied.bytes + bytes, step };
           st.layers += 1;
           break;
         }
@@ -846,9 +933,49 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
       }
     }
     finals.set(s.index, st);
-    sp.finish = st.finish;
-    sp.state = st.failed ? "error" : anyRun ? "run" : "cached";
+    sp.tip = st.tip;
+    sp.bytes = st.bytes;
+    if (st.failed) sp.state = "error";
   }
+
+  const used = new Set<number>();
+  const use = (i: number): void => {
+    const step = steps[i];
+    if (!step || used.has(i)) return;
+    used.add(i);
+    if (step.same >= 0) use(step.same);
+    else if (step.state === "run" || links.has(i)) {
+      use(step.parent);
+      if (step.state === "run") step.waits.forEach(use);
+    }
+  };
+  if (!error) use(stagePlans[target]?.tip ?? -1);
+  const finish: number[] = [];
+  steps.forEach((step, i) => {
+    finish[i] = 0;
+    if (!step.key) return;
+    if (!error && !used.has(i) && (step.state === "run" || steps[step.same]?.state === "skip")) {
+      steps[i] = { ...step, state: "skip", reason: "a later copy is cached", seconds: 0 };
+      return;
+    }
+    const parent = finish[step.parent] ?? 0;
+    if (step.same >= 0) {
+      finish[i] = finish[step.same] ?? 0;
+      steps[i] = { ...step, start: steps[step.same]?.start ?? 0 };
+    } else if (step.state === "run") {
+      const start = Math.max(parent, pulls[i] ?? 0, ...step.waits.map((w) => finish[w] ?? 0));
+      finish[i] = start + step.seconds;
+      steps[i] = { ...step, start };
+      mountsUsed.push(...step.mounts);
+    } else if (links.has(i)) finish[i] = parent;
+  });
+  for (const sp of stagePlans) {
+    if (!sp.needed) continue;
+    const own = steps.filter((x) => x.stage === sp.index);
+    sp.finish = finish[sp.tip] ?? 0;
+    if (sp.state !== "error" && own.some((x) => x.state === "run")) sp.state = "run";
+  }
+  const dropped = new Set(steps.filter((x) => x.key && x.state === "skip").map((x) => x.key));
 
   const counted = steps.filter((x) => stagePlans[x.stage]?.needed);
   const run = counted.filter((x) => x.state === "run").length;
@@ -882,9 +1009,10 @@ export function plan(dockerfile: string, ignoreText: string, world: World, cache
     ignored,
     image,
     layers: final?.layers ?? 0,
+    bytes: final?.bytes ?? 0,
     base: final?.baseRef ?? "",
     bases: [...bases],
-    entries,
+    entries: entries.filter((e) => !dropped.has(e.key)),
     mounts: [...new Set(mountsUsed)],
     finalKeys,
   };

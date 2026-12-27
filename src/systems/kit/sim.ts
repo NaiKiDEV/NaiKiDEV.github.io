@@ -26,6 +26,7 @@ export interface Pool {
   size: number;
   busy: number;
   readonly queue: Request[];
+  readonly slots: (Request | null)[];
 }
 
 export interface Request {
@@ -49,11 +50,17 @@ export interface SimContext {
   count(key: string, amount?: number): void;
   record(kind: string, dur: number, ok: boolean): void;
   keep<T>(key: string, make: () => T): T;
+  gauge(key: string, value: number): void;
+  touch(key: string, index: number): void;
+  fill(key: string, index: number, amount: number): void;
 }
 
 export interface Sim {
   readonly ctx: SimContext;
   readonly pools: ReadonlyMap<string, Pool>;
+  readonly gauges: ReadonlyMap<string, number>;
+  readonly heat: ReadonlyMap<string, readonly number[]>;
+  readonly fills: ReadonlyMap<string, readonly number[]>;
   setSources(sources: readonly Source[]): void;
   advance(dt: number): void;
   snapshot(): Snapshot;
@@ -63,7 +70,8 @@ export interface Sim {
 const TICK = 0.01;
 const MAX_STEP = 0.25;
 const WINDOW = 4;
-const TOKENS_PER_SECOND = 4.5;
+const TOKENS = { base: 3.5, perDecade: 2.2 };
+const HEAT_SECONDS = 0.5;
 const MAX_ACTIVE = 9000;
 const EASE = 0.45;
 
@@ -79,17 +87,29 @@ interface Feed {
   tokenShare: number;
 }
 
+const tokensPerSecond = (rate: number): number => TOKENS.base + TOKENS.perDecade * Math.log10(Math.max(rate, 1));
+
 const exp = (random: Random, rate: number): number => -Math.log(1 - random()) / rate;
 
-function percentile(sorted: readonly number[], q: number): number {
+function percentile(sorted: Float64Array, q: number): number {
   if (sorted.length === 0) return 0;
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+}
+
+function add(lists: Map<string, number[]>, key: string, index: number, amount: number): void {
+  const list = lists.get(key) ?? [];
+  while (list.length <= index) list.push(0);
+  list[index] += amount;
+  lists.set(key, list);
 }
 
 export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
   const random = seeded(seed);
   const tokenRandom = seeded(seed ^ 0x5bd1e995);
-  const pools = new Map<string, Pool>(poolDefs.map((p) => [p.id, { id: p.id, piece: p.piece, size: p.size, busy: 0, queue: [] }]));
+  const pools = new Map<string, Pool>(poolDefs.map((p) => [p.id, { id: p.id, piece: p.piece, size: p.size, busy: 0, queue: [], slots: [] }]));
+  const gauges = new Map<string, number>();
+  const heat = new Map<string, number[]>();
+  const fills = new Map<string, number[]>();
   const kept = new Map<string, unknown>();
   const done = new Map<string, Done[]>();
   const counters = new Map<string, number[]>();
@@ -135,6 +155,15 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
       if (!kept.has(key)) kept.set(key, make());
       return kept.get(key) as T;
     },
+    gauge(key, value) {
+      gauges.set(key, value);
+    },
+    touch(key, index) {
+      add(heat, key, index, 1 / HEAT_SECONDS);
+    },
+    fill(key, index, amount) {
+      add(fills, key, index, amount);
+    },
   };
 
   function record(kind: string, at: number, dur: number, ok: boolean): void {
@@ -153,14 +182,26 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
     run(request, at);
   }
 
+  function seat(request: Request, p: Pool): void {
+    p.busy++;
+    request.held.push(p);
+    const free = p.slots.indexOf(null);
+    if (free < 0) p.slots.push(request);
+    else p.slots[free] = request;
+  }
+
+  function cool(dt: number): void {
+    const keep = Math.exp(-dt / HEAT_SECONDS);
+    for (const list of heat.values()) for (let i = 0; i < list.length; i++) list[i] *= keep;
+  }
+
   function grant(p: Pool, at: number): void {
     while (p.busy < p.size && p.queue.length > 0) {
       const next = p.queue.shift();
       if (!next) return;
       const since = next.waiting?.since ?? at;
       next.waiting = null;
-      p.busy++;
-      next.held.push(p);
+      seat(next, p);
       if (next.token) watcher?.resume(next.id);
       run(next, Math.max(at, since));
     }
@@ -171,6 +212,8 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
     if (index < 0) return;
     request.held.splice(index, 1);
     p.busy = Math.max(0, p.busy - 1);
+    const slot = p.slots.indexOf(request);
+    if (slot >= 0) p.slots[slot] = null;
     grant(p, at);
   }
 
@@ -217,8 +260,7 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
         continue;
       }
       if (p.busy < p.size && p.queue.length === 0) {
-        p.busy++;
-        request.held.push(p);
+        seat(request, p);
         continue;
       }
       request.waiting = { pool: p, since: at, timeout: step.timeout };
@@ -265,7 +307,7 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
   }
 
   function tagStats(list: Done[]): TagStats {
-    const durations = list.filter((d) => d.ok).map((d) => d.dur).sort((a, b) => a - b);
+    const durations = Float64Array.from(list.filter((d) => d.ok), (d) => d.dur).sort();
     const failed = list.length === 0 ? 0 : (list.length - durations.length) / list.length;
     return { p50: percentile(durations, 0.5), p95: percentile(durations, 0.95), failed, count: list.length };
   }
@@ -273,13 +315,18 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
   return {
     ctx,
     pools,
+    gauges,
+    heat,
+    fills,
     setSources(sources) {
       feeds = sources
         .filter((s) => s.rate > 0)
-        .map((source) => ({ source, next: now + exp(random, source.rate), tokenShare: Math.min(1, TOKENS_PER_SECOND / source.rate) }));
+        .map((source) => ({ source, next: now + exp(random, source.rate), tokenShare: Math.min(1, tokensPerSecond(source.rate) / source.rate) }));
     },
     advance(dt) {
-      carry += Math.min(Math.max(dt, 0), MAX_STEP);
+      const step = Math.min(Math.max(dt, 0), MAX_STEP);
+      cool(step);
+      carry += step;
       while (carry >= TICK) {
         carry -= TICK;
         tick();
@@ -310,7 +357,7 @@ export function createSim(seed: number, poolDefs: readonly PoolDef[]): Sim {
         usage.set(p.id, u);
         poolStats[p.id] = { busy: p.busy, size: p.size, waiting: p.queue.length, use: u.smooth };
       }
-      return { tags, pools: poolStats, rates };
+      return { tags, pools: poolStats, rates, gauges: Object.fromEntries(gauges) };
     },
     watch(next) {
       watcher = next;

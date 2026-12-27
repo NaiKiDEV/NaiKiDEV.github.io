@@ -1,4 +1,4 @@
-import { EARTH_RADIUS_KM, boundingBox, type Box, type Hit, type LatLon } from "./search";
+import { EARTH_RADIUS_KM, boundingBox, type Box, type Hit, type LatLon } from "./search.ts";
 
 const RAD = Math.PI / 180;
 const KM_PER_DEGREE = (Math.PI * EARTH_RADIUS_KM) / 180;

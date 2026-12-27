@@ -4,7 +4,6 @@
   --c-fetch: var(--blue);
   --c-idle: var(--violet);
   --c-gone: var(--error);
-  --dots: radial-gradient(circle, currentColor 0.85px, transparent 1.2px) 0 0 / 4px 4px;
   display: grid;
   gap: 1rem;
   font-size: 0.8125rem;
@@ -49,17 +48,11 @@
 }
 
 .tq-legend [data-k="fresh"]::before { background: var(--c-fresh); }
-.tq-legend [data-k="stale"]::before { background: var(--c-stale); }
-.tq-legend [data-k="fetching"]::before { height: 3px; background: var(--c-fetch); }
-.tq-legend [data-k="inactive"]::before { color: var(--c-idle); background: var(--dots); }
-
-.tq-legend [data-k="removed"]::before {
-  width: 0.55rem;
-  height: 0.55rem;
-  background:
-    linear-gradient(45deg, transparent calc(50% - 0.75px), var(--c-gone) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px)),
-    linear-gradient(-45deg, transparent calc(50% - 0.75px), var(--c-gone) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px));
+.tq-legend [data-k="stale"]::before {
+  background: repeating-linear-gradient(90deg, var(--c-stale) 0 1px, transparent 1px 3px), color-mix(in srgb, var(--c-stale) 20%, transparent);
 }
+.tq-legend [data-k="fetching"]::before { height: 3px; background: var(--c-fetch); }
+.tq-legend [data-k="gc"]::before { height: 0.65rem; background: var(--c-idle); clip-path: polygon(0 0, 100% 100%, 0 100%); }
 
 .tq-lane {
   padding-top: 0.95rem;
@@ -206,88 +199,16 @@
   min-width: 0.7rem;
 }
 
-.tq-defs {
-  position: absolute;
-  width: 0;
-  height: 0;
-}
-
-#tq-dots-idle circle {
-  fill: var(--c-idle);
-}
-
-#tq-dots-fetch circle {
-  fill: var(--c-fetch);
-}
-
 .tq-track {
-  display: block;
-  margin-top: 0.4rem;
-  overflow: visible;
-  border-bottom: 1px solid var(--line);
-  shape-rendering: crispEdges;
+  margin-top: 0.55rem;
 }
 
-.tq-grid {
-  stroke: rgb(236 232 223 / 0.07);
-}
-
-.tq-global {
-  stroke: rgb(236 232 223 / 0.5);
-  stroke-dasharray: 1 2;
-}
-
-.tq-global:is([data-kind="blur"], [data-kind="offline"]) {
-  stroke: rgb(236 232 223 / 0.24);
-}
-
-.tq-fetch {
-  fill: var(--c-fetch);
-}
-
-.tq-fetch[data-v="paused"] {
-  fill: url(#tq-dots-fetch);
-}
-
-.tq-data[data-v="fresh"] {
-  fill: var(--c-fresh);
-}
-
-.tq-data[data-v="stale"] {
-  fill: var(--c-stale);
-}
-
-.tq-watch rect {
-  fill: var(--text-soft);
-}
-
-.tq-watch.is-idle {
-  fill: url(#tq-dots-idle);
-}
-
-.tq-mark[data-kind="invalidate"] {
-  stroke: var(--c-stale);
-  fill: var(--c-stale);
-}
-
-.tq-mark[data-kind="removed"] {
-  stroke: var(--c-gone);
-  fill: var(--c-gone);
-}
-
-.tq-mark text {
-  stroke: none;
-  font-family: var(--mono);
-  font-size: 12px;
-}
-
-.tq-mark circle {
-  stroke: none;
-  shape-rendering: geometricPrecision;
-}
-
-.tq-now {
-  stroke: rgb(236 232 223 / 0.6);
+.tq-watch {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  margin-top: 2px;
+  overflow: hidden;
 }
 
 .tq-axis {
@@ -295,7 +216,7 @@
   margin-top: 0.25rem;
   overflow: visible;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -331,7 +252,7 @@
   grid-template-columns: 3.4rem 5.6rem minmax(0, 1fr);
   grid-template-areas:
     "t key text"
-    ". . refs";
+    ". refs refs";
   align-content: center;
   column-gap: 0.5rem;
   height: 100%;
@@ -394,9 +315,8 @@
   display: flex;
   gap: 0.9rem;
   overflow: hidden;
-  padding-left: 1rem;
   font-family: var(--mono);
-  font-size: 0.625rem;
+  font-size: 0.6875rem;
   white-space: nowrap;
 }
 
@@ -427,8 +347,7 @@
   }
 
   .tq-part-view {
-    gap: 0.4rem;
-    font-size: 0.625rem;
+    gap: 0.35rem;
   }
 
   .tq-part-v {
@@ -440,7 +359,7 @@
   }
 
   .tq-log li {
-    height: 3.6rem;
+    height: 4.75rem;
   }
 
   .tq-entry {
@@ -453,6 +372,9 @@
   }
 
   .tq-entry-refs {
-    padding-left: 1rem;
+    flex-wrap: wrap;
+    align-content: start;
+    gap: 0 0.9rem;
+    height: 2.1rem;
   }
 }

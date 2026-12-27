@@ -1,19 +1,21 @@
 import type { Blueprint, Box, RegionPlace } from "../kit/types";
 
-const client: Box = { x: 35, y: 8, w: 150, h: 34 };
-const api: Box = { x: 30, y: 100, w: 160, h: 46 };
-const salesDb: Box = { x: 45, y: 270, w: 130, h: 64 };
-const relay: Box = { x: 30, y: 500, w: 160, h: 46 };
-const broker: Box = { x: 430, y: 100, w: 160, h: 46 };
-const consumer: Box = { x: 430, y: 330, w: 160, h: 46 };
-const entryDb: Box = { x: 445, y: 480, w: 130, h: 64 };
+const client: Box = { x: 16, y: 2, w: 150, h: 36 };
+const api: Box = { x: 16, y: 90, w: 320, h: 88 };
+const apiDirect: Box = { x: 16, y: 90, w: 320, h: 116 };
+const salesDirect: Box = { x: 16, y: 244, w: 320, h: 194 };
+const salesOutbox: Box = { x: 16, y: 216, w: 320, h: 208 };
+const relay: Box = { x: 16, y: 462, w: 320, h: 88 };
+const broker: Box = { x: 392, y: 90, w: 312, h: 88 };
+const consumer: Box = { x: 392, y: 242, w: 312, h: 76 };
+const entryDb: Box = { x: 392, y: 356, w: 312, h: 194 };
 
-const salesShort: RegionPlace = { x: 16, y: 64, w: 340, h: 300 };
-const salesTall: RegionPlace = { x: 16, y: 64, w: 340, h: 536 };
-const entry: RegionPlace = { x: 396, y: 280, w: 308, h: 320 };
+const salesShort: RegionPlace = { x: 0, y: 62, w: 352, h: 392 };
+const salesTall: RegionPlace = { x: 0, y: 62, w: 352, h: 504 };
+const entry: RegionPlace = { x: 376, y: 214, w: 344, h: 352 };
 
-const direct = { client, api, "sales-db": salesDb, broker, consumer, "entry-db": entryDb };
-const withRelay = { ...direct, relay };
+const direct = { client, api: apiDirect, "sales-db": salesDirect, broker, consumer, "entry-db": entryDb };
+const withRelay = { client, api, "sales-db": salesOutbox, broker, consumer, "entry-db": entryDb, relay };
 
 const directArrows = ["c-client-api", "c-api-db", "e-api-broker", "e-broker-consumer", "c-consumer-edb"];
 const relayArrows = ["c-client-api", "c-api-db", "c-relay-db", "e-relay-broker", "e-broker-consumer", "c-consumer-edb"];
@@ -24,32 +26,32 @@ export const blueprint: Blueprint = {
   summary: "How a service publishes an event for every change it commits and for none that roll back, and how consumers handle an event that arrives twice or out of order.",
   topics: ["async", "domain"],
   order: 9,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 570 },
   intro: [
     "The transactional outbox makes publishing an event part of the database transaction that changes state, so every committed change gets its event and a rolled-back change gets none. The service inserts the event into an outbox table in the same transaction as the change, and a relay, a separate process, publishes the table's rows to the message broker after the commit. The inbox is the consumer's side of the same idea, a table in which the consumer records the id of each message in the transaction that applies it, so a message that arrives twice takes effect once. The variants differ in when the event leaves the service, and in how duplicates and events out of order are handled.",
     "The example is a ticketing backend in which Sales sells and refunds seats and publishes TicketSold and TicketRefunded, and Entry, which checks tickets at the door, builds its own table of tickets from those events.",
   ],
   pieces: [
     { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
-    { id: "api", label: "Tickets API", sub: "sell, refund" },
-    { id: "sales-db", label: "Sales database", sub: "orders", shape: "store" },
-    { id: "relay", label: "Relay", sub: "polls every second" },
-    { id: "broker", label: "Message broker", sub: "ticket events" },
-    { id: "consumer", label: "Entry consumer", sub: "2 instances" },
-    { id: "entry-db", label: "Entry database", sub: "tickets", shape: "store" },
+    { id: "api", label: "Tickets API", sheet: true },
+    { id: "sales-db", label: "Sales database", shape: "store", sheet: true },
+    { id: "relay", label: "Relay", sheet: true },
+    { id: "broker", label: "Message broker", sheet: true },
+    { id: "consumer", label: "Entry consumer", sheet: true },
+    { id: "entry-db", label: "Entry database", shape: "store", sheet: true },
   ],
   regions: [
     { id: "sales", label: "Sales" },
     { id: "entry", label: "Entry" },
   ],
   arrows: [
-    { id: "c-client-api", from: "client", to: "api", kind: "call", label: "HTTP" },
-    { id: "c-api-db", from: "api", to: "sales-db", kind: "call" },
-    { id: "e-api-broker", from: "api", to: "broker", kind: "event" },
-    { id: "c-relay-db", from: "relay", to: "sales-db", kind: "call" },
-    { id: "e-relay-broker", from: "relay", to: "broker", kind: "event" },
-    { id: "e-broker-consumer", from: "broker", to: "consumer", kind: "event" },
-    { id: "c-consumer-edb", from: "consumer", to: "entry-db", kind: "call" },
+    { id: "c-client-api", from: "client", to: "api", kind: "call", label: "HTTP", route: { out: "bottom", in: "top", inAt: 0.234 } },
+    { id: "c-api-db", from: "api", to: "sales-db", kind: "call", route: { out: "bottom", in: "top" } },
+    { id: "e-api-broker", from: "api", to: "broker", kind: "event", route: { out: "right", in: "left", outAt: 0.38 } },
+    { id: "c-relay-db", from: "relay", to: "sales-db", kind: "call", route: { out: "top", in: "bottom" } },
+    { id: "e-relay-broker", from: "relay", to: "broker", kind: "event", route: { out: "right", in: "left", mid: 0.42 } },
+    { id: "e-broker-consumer", from: "broker", to: "consumer", kind: "event", route: { out: "bottom", in: "top" } },
+    { id: "c-consumer-edb", from: "consumer", to: "entry-db", kind: "call", route: { out: "bottom", in: "top" } },
   ],
   variants: [
     {
@@ -58,7 +60,6 @@ export const blueprint: Blueprint = {
       pieces: direct,
       regions: { sales: salesShort, entry },
       arrows: directArrows,
-      arrowLabels: { "e-api-broker": "after commit" },
     },
     {
       id: "before",
@@ -66,7 +67,6 @@ export const blueprint: Blueprint = {
       pieces: direct,
       regions: { sales: salesShort, entry },
       arrows: directArrows,
-      arrowLabels: { "e-api-broker": "before commit" },
     },
     {
       id: "outbox",
@@ -74,7 +74,6 @@ export const blueprint: Blueprint = {
       pieces: withRelay,
       regions: { sales: salesTall, entry },
       arrows: relayArrows,
-      subs: { "sales-db": "orders, outbox" },
     },
     {
       id: "inbox",
@@ -82,7 +81,6 @@ export const blueprint: Blueprint = {
       pieces: withRelay,
       regions: { sales: salesTall, entry },
       arrows: relayArrows,
-      subs: { "sales-db": "orders, outbox", "entry-db": "tickets, inbox" },
     },
     {
       id: "keyed",
@@ -90,7 +88,6 @@ export const blueprint: Blueprint = {
       pieces: withRelay,
       regions: { sales: salesTall, entry },
       arrows: relayArrows,
-      subs: { "sales-db": "orders, outbox", "entry-db": "tickets, inbox", broker: "key: order number" },
     },
   ],
   scenarios: [

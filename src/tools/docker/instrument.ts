@@ -1,388 +1,337 @@
 import "./instrument.css";
-import type { GutterMark, Instrument, InstrumentHost, Token } from "../kit/types";
-import { commit, digestOf, emptyCache, exported, imageName, plan, type Cache, type Plan, type Step, type World } from "./model";
-import { EDITABLE, FILES, type DockerPreset } from "./project";
+import { onStageOpen, stageVisible } from "../../lib/stage";
+import type { Instrument, InstrumentHost } from "../kit/types.ts";
+import { BuildView, type Emphasis } from "./build-view.ts";
+import { paintDockerfile, paintIgnore } from "./editor-paint.ts";
+import { el } from "./elements.ts";
+import { FilesPanel } from "./files-panel.ts";
+import { Foot } from "./foot.ts";
+import { matching } from "./matching.ts";
+import { commit, digestOf, emptyCache, exported, imageName, plan, type Cache, type Plan, type World } from "./model.ts";
+import { FILES, type DockerPreset } from "./project.ts";
+import { sceneOf, type Scene } from "./scene.ts";
+import { Targets } from "./targets.ts";
+import { describe, summary } from "./words.ts";
 
-const STATE_LABEL: Record<Step["state"], string> = {
-  cached: "cached",
-  run: "run",
-  shared: "shared",
-  config: "no layer",
-  stage: "stage",
-  skip: "not built",
-  error: "error",
-  blocked: "blocked",
-};
-
-const TONE: Partial<Record<Step["state"], GutterMark["tone"]>> = {
-  run: "run",
-  cached: "hit",
-  shared: "hit",
-  skip: "dim",
-  error: "error",
-  blocked: "dim",
-};
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (cls) node.className = cls;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function bytes(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} MB`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)} KB`;
-  return `${n} B`;
-}
-
-function secs(n: number): string {
-  if (n <= 0) return "";
-  return n < 10 ? `${n.toFixed(1)} s` : `${Math.round(n)} s`;
-}
-
-function summary(p: Plan): string {
-  if (p.error) return "fails";
-  if (p.run === 0) return `everything cached, ${p.cached} steps`;
-  const parallel = p.wall + 0.05 < p.work ? `, ${Math.round(p.work)} s of steps` : "";
-  return `${p.run} run, ${p.cached} cached, about ${Math.round(p.wall)} s${parallel}`;
-}
-
-function paintDockerfile(text: string): Token[][] {
-  const out: Token[][] = [];
-  let continued = false;
-  for (const line of text.split("\n")) {
-    const tokens: Token[] = [];
-    if (/^\s*#/.test(line)) {
-      tokens.push({ text: line, kind: "comment" });
-      out.push(tokens);
-      continue;
-    }
-    let rest = line;
-    if (!continued) {
-      const m = /^(\s*)([A-Za-z]+)/.exec(rest);
-      if (m) {
-        if (m[1]) tokens.push({ text: m[1] });
-        tokens.push({ text: m[2] ?? "", kind: "key" });
-        rest = rest.slice(m[0].length);
-      }
-    }
-    const re = /(--[a-zA-Z-]+(?:=\S*)?)|(\$\{[^}]*\}|\$[A-Za-z_][A-Za-z0-9_]*)|("(?:[^"\\]|\\.)*"?)|(\s[Aa][Ss]\s)/g;
-    let last = 0;
-    for (const m of rest.matchAll(re)) {
-      const at = m.index ?? 0;
-      if (at > last) tokens.push({ text: rest.slice(last, at) });
-      if (m[1]) tokens.push({ text: m[1], kind: "flag" });
-      else if (m[2]) tokens.push({ text: m[2], kind: "var" });
-      else if (m[3]) tokens.push({ text: m[3], kind: "str" });
-      else if (m[4]) {
-        tokens.push({ text: m[4].slice(0, 1) });
-        tokens.push({ text: m[4].slice(1, -1), kind: "key" });
-        tokens.push({ text: m[4].slice(-1) });
-      }
-      last = at + m[0].length;
-    }
-    if (last < rest.length) tokens.push({ text: rest.slice(last) });
-    continued = /\\\s*$/.test(line);
-    out.push(tokens);
-  }
-  return out;
-}
-
-function paintIgnore(text: string): Token[][] {
-  return text.split("\n").map((line) => {
-    if (line.startsWith("#")) return [{ text: line, kind: "comment" as const }];
-    if (line.trimStart().startsWith("!")) {
-      const at = line.indexOf("!");
-      return [{ text: line.slice(0, at) }, { text: "!", kind: "flag" as const }, { text: line.slice(at + 1) }];
-    }
-    return [{ text: line }];
-  });
+interface Inputs {
+  readonly versions: Readonly<Record<string, number>>;
+  readonly registry: Readonly<Record<string, number>>;
+  readonly texts: Readonly<Record<string, string>>;
 }
 
 function createInstrument(): Instrument<DockerPreset> {
   let host: InstrumentHost | null = null;
-  let files: Record<string, string> = { Dockerfile: "", ".dockerignore": "" };
+  let texts: Record<string, string> = { Dockerfile: "", ".dockerignore": "" };
   let versions: Record<string, number> = {};
   let registry: Record<string, number> = {};
-  let built = { versions: {} as Record<string, number>, registry: {} as Record<string, number> };
+  let built: Inputs = { versions: {}, registry: {}, texts: {} };
   let cache: Cache = emptyCache();
+  let origin: Scene["origin"] = "builder";
+  let dropped: ReadonlySet<string> = new Set();
+  let previous = 0;
   let target = "";
-  let previous = "none, the cache is empty";
-  let origin = "this builder";
-  let current: Plan | null = null;
-  let focusIds: string[] = [];
+  let scene: Scene | null = null;
+  let waiting = false;
+  let hovered = -1;
+  let caret = -1;
+  let focusIds: readonly string[] = [];
+  let emphasis: Emphasis = { pointed: -1, lit: null, files: new Set() };
+  let frame = 0;
+  let toneKey = "";
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const narrow = window.matchMedia("(max-width: 1000px)");
 
   const head = el("div", "dk-head");
-  const targets = el("div", "dk-targets");
-  targets.setAttribute("role", "group");
-  targets.setAttribute("aria-label", "Target stage");
   const actions = el("div", "dk-actions");
   const buildBtn = el("button", "tl-btn", "Build");
   buildBtn.type = "button";
   const pruneBtn = el("button", "tl-btn", "Clear cache");
   pruneBtn.type = "button";
   actions.append(buildBtn, pruneBtn);
-  head.append(targets, actions);
+  const targets = new Targets((name) => {
+    target = name;
+    changed();
+  });
+  head.append(targets.root, actions);
 
-  const rows = el("div", "dk-rows");
-  rows.setAttribute("role", "list");
-  rows.setAttribute("aria-label", "Next build");
+  const drawing = el("div", "dk-drawing");
+  const canvas = el("canvas", "dk-canvas");
+  canvas.setAttribute("role", "img");
+  drawing.append(canvas);
+  const view = new BuildView(canvas);
 
-  const foot = el("dl", "tl-readouts dk-foot");
-  const readout = (label: string): HTMLElement => {
-    const dt = el("dt", "", label);
-    const dd = el("dd");
-    foot.append(dt, dd);
-    return dd;
-  };
-  const nextOut = readout("Next build");
-  const prevOut = readout("Previous build");
-  const cacheOut = readout("Cache");
-  const imageOut = readout("Image");
-
-  const filesPanel = el("div", "dk-files");
-
-  const world = (): World => ({ files: FILES, versions, registry, texts: { Dockerfile: files.Dockerfile ?? "", ".dockerignore": files[".dockerignore"] ?? "" } });
+  const foot = new Foot();
+  const files = new FilesPanel(
+    (path) => {
+      versions = { ...versions, [path]: (versions[path] ?? 0) + 1 };
+      changed();
+    },
+    (ref) => {
+      registry = { ...registry, [ref]: (registry[ref] ?? 0) + 1 };
+      changed();
+    },
+  );
 
   function compute(): Plan {
-    return plan(files.Dockerfile ?? "", files[".dockerignore"] ?? "", world(), cache, { target });
+    const world: World = { files: FILES, versions, registry, texts };
+    return plan(texts.Dockerfile ?? "", texts[".dockerignore"] ?? "", world, cache, { target });
   }
 
-  function renderTargets(p: Plan): void {
-    const names = p.stages.map((s) => s.name);
-    const key = names.join("|") + "#" + p.target;
-    if (targets.dataset.key === key) return;
-    targets.dataset.key = key;
-    targets.replaceChildren(el("span", "dk-label", "Target"));
-    p.stages.forEach((s, i) => {
-      const b = el("button", "tl-tab", s.name);
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(i === p.target));
-      b.addEventListener("click", () => {
-        target = s.name;
-        host?.edited();
-        render();
-      });
-      targets.append(b);
+  function sceneFor(p: Plan): Scene {
+    const fresh = new Set<string>();
+    const moved = new Set<string>();
+    if (cache.entries.size > 0) {
+      for (const f of FILES) {
+        const text = texts[f.path];
+        if (text !== undefined ? text !== built.texts[f.path] : (versions[f.path] ?? 0) !== (built.versions[f.path] ?? 0)) fresh.add(f.path);
+      }
+      for (const name of p.bases) if ((registry[name] ?? 0) !== (built.registry[name] ?? 0)) moved.add(name);
+    }
+    return sceneOf({
+      plan: p,
+      dockerfile: texts.Dockerfile ?? "",
+      world: { files: FILES, versions, registry, texts },
+      cache,
+      changed: fresh,
+      moved,
+      digests: new Map(p.bases.map((name) => [name, digestOf(name, registry[name] ?? 0)])),
+      dropped,
+      previous,
+      origin,
     });
   }
 
-  function renderRows(p: Plan): void {
-    const multi = p.stages.length > 1 || p.stages.some((s) => !s.name.startsWith("stage "));
-    const frag = document.createDocumentFragment();
-    for (const s of p.stages) {
-      if (multi) {
-        const h = el("div", "dk-stage");
-        h.dataset.stage = s.name;
-        h.dataset.needed = String(s.needed);
-        h.append(el("span", "dk-stage-name", s.name), el("span", "dk-stage-note", s.needed ? "" : "not needed for this target"));
-        frag.append(h);
-      }
-      for (const step of p.steps.filter((x) => x.stage === s.index)) {
-        const row = el("div", "dk-row");
-        row.setAttribute("role", "listitem");
-        row.dataset.state = step.state;
-        row.dataset.line = String(step.line);
-        row.dataset.stage = s.name;
-        row.append(el("span", "dk-state", STATE_LABEL[step.state]), el("span", "dk-text", step.text), el("span", "dk-why", step.reason), el("span", "dk-time", secs(step.seconds)));
-        row.title = step.reason ? `${step.text}\n${step.reason}` : step.text;
-        frag.append(row);
-      }
-    }
-    rows.replaceChildren(frag);
+  function loop(now: number): void {
+    frame = 0;
+    paint(now);
+    if (view.busy(now)) frame = requestAnimationFrame(loop);
   }
 
-  function renderFiles(p: Plan): void {
-    const frag = document.createDocumentFragment();
-    const total = FILES.reduce((sum, f) => sum + f.size, 0);
-    frag.append(el("p", "dk-sub", `Project directory ${bytes(total)}, build context ${bytes(p.contextBytes)}`));
-    for (const f of FILES) {
-      const row = el("div", "dk-file");
-      row.dataset.path = f.path;
-      const ignored = p.ignored.has(f.path);
-      row.dataset.ignored = String(ignored);
-      const changed = (versions[f.path] ?? 0) !== (built.versions[f.path] ?? 0);
-      row.append(el("span", "dk-path", f.path), el("span", "dk-size", bytes(f.size)), el("span", "dk-in", ignored ? "ignored" : "in context"), el("span", "dk-changed", changed ? "changed" : ""));
-      if (EDITABLE.has(f.path)) {
-        const b = el("button", "tl-btn tl-btn-small", "Change");
-        b.type = "button";
-        b.setAttribute("aria-label", `Change ${f.path}`);
-        b.addEventListener("click", () => {
-          versions = { ...versions, [f.path]: (versions[f.path] ?? 0) + 1 };
-          host?.edited();
-          render();
-        });
-        row.append(b);
-      } else row.append(el("span", "dk-slot"));
-      frag.append(row);
-    }
-    frag.append(el("p", "dk-sub", "Base images in the registry"));
-    const refs = [...new Set([...p.bases, ...Object.keys(registry)])];
-    const text = files.Dockerfile ?? "";
-    for (const ref of refs) {
-      const row = el("div", "dk-file dk-base");
-      const gen = registry[ref] ?? 0;
-      const pinned = new RegExp(`${ref.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&").replace(/:latest$/, "(:latest)?")}@sha256:`).test(text);
-      const moved = gen !== (built.registry[ref] ?? 0);
-      row.append(
-        el("span", "dk-path", ref),
-        el("span", "dk-size", digestOf(ref, gen).slice(0, 19)),
-        el("span", "dk-in", pinned ? "pinned here" : "by tag"),
-        el("span", "dk-changed", moved ? "updated" : ""),
-      );
-      const b = el("button", "tl-btn tl-btn-small", "Update");
-      b.type = "button";
-      b.setAttribute("aria-label", `Publish a new image under ${ref}`);
-      b.addEventListener("click", () => {
-        registry = { ...registry, [ref]: gen + 1 };
-        host?.edited();
-        render();
-      });
-      row.append(b);
-      frag.append(row);
-    }
-    const scroll = filesPanel.scrollTop;
-    filesPanel.replaceChildren(frag);
-    filesPanel.scrollTop = scroll;
+  function play(): void {
+    if (!frame) frame = requestAnimationFrame(loop);
   }
 
-  function render(): void {
+  function paint(now: number): void {
+    view.draw(now, emphasis);
+    if (scene) foot.detail(scene, emphasis, view.running(now));
+    const tones = view.tones(now);
+    const key = JSON.stringify(tones);
+    if (key !== toneKey) {
+      toneKey = key;
+      host?.refresh();
+    }
+  }
+
+  function redraw(): void {
+    if (!frame) paint(performance.now());
+  }
+
+  function show(next: Scene, isBuilt: boolean, animate: boolean): void {
+    scene = next;
+    hovered = -1;
+    const moving = animate && !reduced.matches;
+    waiting = moving && !stageVisible();
+    view.show(next, isBuilt, moving && !waiting ? performance.now() : null);
+    if (caret >= 0) caret = stepAt(caretLine());
+    applyFocus();
+    canvas.setAttribute("aria-label", describe(next, isBuilt));
+    targets.render(next.plan);
+    foot.list(next.plan);
+    files.render({ plan: next.plan, dockerfile: texts.Dockerfile ?? "", versions, registry, built });
+    applyFileFocus();
+    foot.readouts(next, isBuilt, cache.entries.size, narrow.matches);
+    cancelAnimationFrame(frame);
+    frame = 0;
+    loop(performance.now());
+    if (view.overflows) drawing.scrollTo({ top: drawing.scrollHeight, left: next.plan.target >= next.columns.length - 1 ? drawing.scrollWidth : 0 });
+  }
+
+  function changed(): void {
+    host?.edited();
+    show(sceneFor(compute()), false, true);
+  }
+
+  function build(animate: boolean): Plan {
     const p = compute();
-    current = p;
-    renderTargets(p);
-    renderRows(p);
-    renderFiles(p);
-    nextOut.textContent = summary(p);
-    nextOut.title = nextOut.textContent;
-    prevOut.textContent = previous;
-    prevOut.title = previous;
-    cacheOut.textContent = `${origin}, ${cache.entries.size} ${cache.entries.size === 1 ? "entry" : "entries"}`;
-    imageOut.textContent = p.error ? `build fails at ${p.error}` : `${p.image}, ${p.layers} ${p.layers === 1 ? "layer" : "layers"} on ${p.base}`;
-    imageOut.dataset.error = String(Boolean(p.error));
-    applyFocus(true);
-    host?.refresh();
+    const next = sceneFor(p);
+    if (p.error) {
+      show(next, false, animate);
+      return p;
+    }
+    cache = commit(cache, p);
+    previous = p.wall;
+    origin = "builder";
+    dropped = new Set();
+    built = { versions: { ...versions }, registry: { ...registry }, texts: { ...texts } };
+    show(next, true, animate);
+    return p;
   }
 
-  function applyFocus(on: boolean): void {
-    if (!current) return;
-    const lines: number[] = [];
-    for (const row of rows.querySelectorAll<HTMLElement>(".dk-row, .dk-stage")) row.classList.remove("is-focus");
-    for (const row of filesPanel.querySelectorAll<HTMLElement>(".dk-file")) row.classList.remove("is-focus");
-    rows.classList.toggle("has-focus", on && focusIds.length > 0);
-    if (!on || focusIds.length === 0) {
-      host?.mark("Dockerfile", []);
+  function linesOf(steps: Iterable<number>): number[] {
+    const out: number[] = [];
+    for (const i of steps) {
+      const s = scene?.plan.steps[i];
+      if (s) for (let l = s.line; l <= s.endLine; l++) out.push(l);
+    }
+    return out;
+  }
+
+  function applyFocus(): void {
+    if (!scene) return;
+    if (focusIds.length === 0) {
+      emphasis = { pointed: hovered >= 0 ? hovered : caret, lit: null, files: new Set() };
       return;
     }
-    for (const id of focusIds) {
-      const [kind, ...rest] = id.split(":");
-      const value = rest.join(":").toLowerCase();
-      if (kind === "step") {
-        for (const step of current.steps) {
-          if (!step.text.toLowerCase().includes(value)) continue;
-          for (let l = step.line; l <= step.endLine; l++) lines.push(l);
-          rows.querySelector<HTMLElement>(`.dk-row[data-line="${step.line}"]`)?.classList.add("is-focus");
-        }
-      } else if (kind === "stage") {
-        for (const row of rows.querySelectorAll<HTMLElement>(`[data-stage="${CSS.escape(value)}"]`)) row.classList.add("is-focus");
-        for (const step of current.steps) {
-          const s = current.stages[step.stage];
-          if (s?.name === value) for (let l = step.line; l <= step.endLine; l++) lines.push(l);
-        }
-      } else if (kind === "file") {
-        filesPanel.querySelector<HTMLElement>(`.dk-file[data-path="${CSS.escape(value)}"]`)?.classList.add("is-focus");
-        for (const step of current.steps) {
-          if (step.reason.toLowerCase().includes(value)) rows.querySelector<HTMLElement>(`.dk-row[data-line="${step.line}"]`)?.classList.add("is-focus");
-        }
-      }
-    }
-    host?.mark("Dockerfile", lines);
-    reveal(rows.querySelector<HTMLElement>(".is-focus"));
+    emphasis = matching(scene, focusIds);
   }
 
-  function reveal(row: HTMLElement | null): void {
-    if (!row) return;
-    const top = row.offsetTop;
-    const bottom = top + row.offsetHeight;
-    if (top < rows.scrollTop || bottom > rows.scrollTop + rows.clientHeight) rows.scrollTop = Math.max(0, top - rows.clientHeight / 3);
+  function applyFileFocus(): void {
+    files.focus(new Set(focusIds.filter((id) => id.startsWith("file:")).map((id) => id.slice(5).toLowerCase())));
+  }
+
+  function point(step: number, mark: boolean): void {
+    if (step === hovered) return;
+    hovered = step;
+    applyFocus();
+    if (mark) host?.mark("Dockerfile", step >= 0 ? linesOf([step]) : []);
+    redraw();
+  }
+
+  function stepAt(line: number): number {
+    return scene?.plan.steps.findIndex((s) => line >= s.line && line <= s.endLine) ?? -1;
+  }
+
+  let input: HTMLTextAreaElement | null = null;
+  function caretLine(): number {
+    return input ? input.value.slice(0, input.selectionStart).split("\n").length : -1;
+  }
+
+  function followCaret(): void {
+    const next = document.activeElement === input ? stepAt(caretLine()) : -1;
+    if (next === caret) return;
+    caret = next;
+    applyFocus();
+    redraw();
+  }
+
+  function bindEditor(): void {
+    input = document.querySelector<HTMLTextAreaElement>('[data-file="Dockerfile"] [data-input]');
+    if (!input) return;
+    const box = input;
+    for (const type of ["keyup", "click", "focus", "blur"]) box.addEventListener(type, followCaret);
+    box.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || e.buttons) return;
+      const style = getComputedStyle(box);
+      const y = e.offsetY + box.scrollTop - parseFloat(style.paddingTop);
+      point(stepAt(Math.floor(y / parseFloat(style.lineHeight)) + 1), false);
+    });
+    box.addEventListener("pointerleave", () => point(-1, false));
+  }
+
+  function bindCanvas(): void {
+    const over = (e: PointerEvent): void => {
+      const r = canvas.getBoundingClientRect();
+      const hit = view.hit(e.clientX - r.left, e.clientY - r.top);
+      if (hit.file >= 0 && focusIds.length === 0) {
+        point(-1, true);
+        emphasis = { ...emphasis, pointed: -1, files: new Set([hit.file]) };
+        redraw();
+        return;
+      }
+      if (emphasis.files.size && focusIds.length === 0) {
+        applyFocus();
+        redraw();
+      }
+      point(hit.step, true);
+    };
+    canvas.addEventListener("pointermove", (e) => e.pointerType === "mouse" && over(e));
+    canvas.addEventListener("pointerdown", over);
+    canvas.addEventListener("pointerleave", (e) => {
+      if (e.pointerType !== "mouse") return;
+      point(-1, true);
+      applyFocus();
+      redraw();
+    });
   }
 
   buildBtn.addEventListener("click", () => {
-    const p = compute();
     host?.edited();
-    if (p.error) {
-      host?.announce(`Build fails at ${p.error}`);
-      render();
-      return;
-    }
-    cache = commit(cache, p);
-    previous = summary(p);
-    origin = "this builder";
-    built = { versions: { ...versions }, registry: { ...registry } };
-    host?.announce(`Built, ${summary(p)}`);
-    render();
+    const p = build(true);
+    host?.announce(p.error ? `Build fails at ${p.error}` : `Built, ${summary(p)}`);
   });
 
   pruneBtn.addEventListener("click", () => {
     cache = emptyCache();
-    origin = "this builder";
-    host?.edited();
+    origin = "builder";
+    dropped = new Set();
+    previous = 0;
     host?.announce("Cache cleared");
-    render();
+    changed();
   });
 
   return {
     mount(h) {
       host = h;
-      h.output.replaceChildren(head, rows, foot);
-      h.panel("context")?.replaceChildren(filesPanel);
+      h.output.replaceChildren(head, drawing, foot.root, foot.steps);
+      h.panel("context")?.replaceChildren(files.root);
+      bindEditor();
+      bindCanvas();
+      const fit = (): void => {
+        view.resize(drawing.clientWidth, drawing.clientHeight, narrow.matches);
+        redraw();
+      };
+      new ResizeObserver(fit).observe(drawing);
+      fit();
+      void document.fonts.ready.then(fit);
+      onStageOpen(() => {
+        if (!waiting) return;
+        waiting = false;
+        view.replay(performance.now());
+        play();
+      });
     },
     apply(preset) {
-      files = { ...preset.files };
+      texts = { ...preset.files };
       versions = {};
       registry = {};
       cache = emptyCache();
       target = preset.target ?? "";
-      origin = "this builder";
-      previous = "none, the cache is empty";
+      origin = "builder";
+      dropped = new Set();
+      previous = 0;
       if (preset.before !== null) {
-        const df = preset.before?.Dockerfile ?? preset.files.Dockerfile;
-        const ig = preset.before?.[".dockerignore"] ?? preset.files[".dockerignore"];
-        const w: World = { files: FILES, versions: {}, registry: {}, texts: { Dockerfile: df, ".dockerignore": ig } };
-        const p0 = plan(df, ig, w, cache, { target });
-        cache = commit(cache, p0);
-        previous = summary(p0);
+        const then = { ...texts, ...preset.before };
+        const p = plan(then.Dockerfile ?? "", then[".dockerignore"] ?? "", { files: FILES, versions: {}, registry: {}, texts: then }, cache, { target });
+        cache = commit(cache, p);
+        previous = p.wall;
+        built = { versions: {}, registry: {}, texts: then };
         if (preset.runner) {
-          cache = exported(cache, p0, preset.runner);
-          origin = `imported on a fresh runner, exported with mode=${preset.runner}`;
+          const whole = cache;
+          cache = exported(cache, p, preset.runner);
+          dropped = new Set([...whole.entries].filter(([key]) => !cache.entries.has(key)).map(([, e]) => e.slot));
+          origin = preset.runner;
         }
       }
-      built = { versions: {}, registry: {} };
       for (const path of preset.changed ?? []) versions[path] = 1;
       for (const ref of preset.moved ?? []) registry[imageName(ref)] = 1;
-      rows.scrollTop = 0;
-      render();
-      reveal(rows.querySelector<HTMLElement>('.dk-row[data-state="run"], .dk-row[data-state="error"]'));
+      build(true);
     },
     update(next) {
-      files = { ...files, ...next };
-      render();
+      texts = { ...texts, ...next };
+      show(sceneFor(compute()), false, false);
     },
     gutter(file) {
-      if (file !== "Dockerfile" || !current) return {};
-      const out: Record<number, GutterMark> = {};
-      for (const step of current.steps) {
-        const tone = TONE[step.state];
-        if (tone) out[step.line] = { tone };
-      }
-      return out;
+      return file === "Dockerfile" ? view.tones(performance.now()) : {};
     },
     paint(file, text) {
       return file === "Dockerfile" ? paintDockerfile(text) : paintIgnore(text);
     },
     focus(ids, on) {
       focusIds = on ? [...ids] : [];
-      applyFocus(on);
+      applyFocus();
+      applyFileFocus();
+      host?.mark("Dockerfile", emphasis.lit ? linesOf(emphasis.lit) : []);
+      redraw();
     },
   };
 }

@@ -1,0 +1,129 @@
+.fd-co-layout {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 16rem) minmax(0, 27rem) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 2rem;
+}
+
+.ds.fd-co-app {
+  box-sizing: border-box;
+  min-height: 10.6rem;
+  padding: 20px;
+  border-radius: 3px;
+  background: var(--ds-screen-background);
+}
+
+.ds .fd-co-outer {
+  background: var(--ds-card-background);
+  box-shadow: var(--ds-elevation-raised);
+  transition:
+    padding 300ms ease,
+    border-radius 300ms ease;
+  padding: var(--fd-pad);
+  border-radius: var(--fd-outer);
+}
+
+.ds .fd-co-inner {
+  display: grid;
+  gap: var(--ds-space-1);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-radius: var(--fd-inner);
+  background: var(--ds-color-surface-sunken);
+  transition: border-radius 300ms ease;
+}
+
+.ds .fd-co-total {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--ds-space-2);
+}
+
+.fd-co-zoom {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 3px;
+  background: var(--ds-screen-background);
+  font-family: var(--mono);
+  font-size: 14px;
+}
+
+.fd-co-zoom .is-outer {
+  fill: var(--ds-card-background);
+  stroke: var(--ds-screen-muted);
+}
+
+.fd-co-zoom .is-inner {
+  fill: var(--ds-color-surface-sunken);
+  stroke: var(--ds-screen-muted);
+}
+
+.fd-co-mark {
+  color: var(--ds-screen-text);
+}
+
+.fd-co-mark path {
+  fill: none;
+  stroke: currentColor;
+}
+
+.fd-co-mark circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+
+.fd-co-mark text {
+  fill: currentColor;
+  stroke: none;
+}
+
+.fd-co-mark.is-lit {
+  color: #9c5b00;
+}
+
+.fd-co-mark.is-lit path {
+  stroke-width: 2.5;
+}
+
+.fd-co-mark.is-lit circle {
+  opacity: 1;
+}
+
+.fd-co-table tr[data-term] th {
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+}
+
+.fd-co-table {
+  border-top: 1px solid var(--line-strong);
+}
+
+.fd-co-table td {
+  width: 4.4rem;
+  text-align: right;
+}
+
+@media (max-width: 1199px) {
+  .fd-co-layout {
+    grid-template-columns: minmax(0, 16rem) minmax(0, 27rem);
+    row-gap: 1.5rem;
+  }
+
+  .fd-co-values {
+    grid-column: 1 / 3;
+    max-width: 24rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .fd-co-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fd-co-values {
+    grid-column: 1;
+  }
+}

@@ -1,8 +1,10 @@
 import type { ComponentType } from "./component.ts";
-import { Commands, type Applied } from "./commands.ts";
+import { Commands, applyCommand, type Applied, type Recorded } from "./commands.ts";
+import { perform, type Effect } from "./effects.ts";
 import type { Random } from "./random.ts";
 import type { Cursor, Query } from "./storage.ts";
 import { Touches } from "./trace.ts";
+import { rowsWalked, walksOf, type Walk } from "./walk.ts";
 import type { World } from "./world.ts";
 
 export interface SystemContext {
@@ -87,6 +89,8 @@ export function plan(systems: readonly System[], sees: Readonly<Record<string, r
 
 export interface Ran {
   readonly touches: Touches;
+  readonly walks: readonly Walk[];
+  readonly rows: number;
   readonly recorded: number;
   readonly frame: number;
   readonly since: number;
@@ -96,6 +100,15 @@ export interface Ran {
 export interface Synced extends Applied {
   readonly frame: number;
 }
+
+export interface OpenSync {
+  readonly step: Extract<Step, { kind: "sync" }>;
+  readonly queue: readonly Recorded[];
+  readonly gone: Set<number>;
+  at: number;
+}
+
+export const INPUT = "Input";
 
 export class Runner {
   world: World;
@@ -107,11 +120,13 @@ export class Runner {
   plan: Plan;
   cursor = 0;
   frame = 0;
+  tracing = true;
+  syncing: OpenSync | null = null;
+  lastSync: OpenSync | null = null;
   readonly lastRun = new Map<string, number>();
   readonly buffers = new Map<string, Commands>();
   readonly ran = new Map<string, Ran>();
   readonly synced = new Map<number, Synced>();
-  frameTouches = new Touches();
   last: Step | null = null;
 
   constructor(world: World, systems: readonly System[], random: Random, dt: number) {
@@ -137,6 +152,26 @@ export class Runner {
     this.cursor = 0;
   }
 
+  fork(): Runner {
+    if (this.syncing) throw new Error("Can't fork during a sync point");
+    const next = new Runner(this.world.fork(), this.all, this.random.fork(), this.dt);
+    next.enabled = new Set(this.enabled);
+    next.sees = this.sees;
+    next.plan = this.plan;
+    next.cursor = this.cursor;
+    next.frame = this.frame;
+    next.last = this.last;
+    next.tracing = this.tracing;
+    for (const [name, tick] of this.lastRun) next.lastRun.set(name, tick);
+    for (const [name, ran] of this.ran) next.ran.set(name, ran);
+    for (const [name, b] of this.buffers) {
+      const copy = next.buffer(name);
+      copy.list = [...b.list];
+      copy.by = [...b.by];
+    }
+    return next;
+  }
+
   buffer(name: string): Commands {
     let b = this.buffers.get(name);
     if (!b || b.world !== this.world) {
@@ -153,14 +188,12 @@ export class Runner {
   step(): Step | null {
     const step = this.plan.steps[this.cursor];
     if (!step) return null;
-    if (this.cursor === 0) this.frameTouches = new Touches();
-    if (step.kind === "system") this.runSystem(step.system);
-    else this.sync(step);
-    this.last = step;
-    this.cursor++;
-    if (this.cursor >= this.plan.steps.length) {
-      this.cursor = 0;
-      this.frame++;
+    if (step.kind === "system") {
+      this.runSystem(step.system);
+      this.finish(step);
+    } else {
+      this.openSync();
+      while (this.syncing) this.applyNext();
     }
     return step;
   }
@@ -175,35 +208,90 @@ export class Runner {
     for (let i = 0; i < frames; i++) this.stepFrame();
   }
 
+  private finish(step: Step): void {
+    this.last = step;
+    this.cursor++;
+    if (this.cursor >= this.plan.steps.length) {
+      this.cursor = 0;
+      this.frame++;
+    }
+  }
+
   private runSystem(system: System): void {
     const world = this.world;
     world.tick++;
     const tick = world.tick;
     const since = this.lastRun.get(system.name) ?? 0;
-    const touches = new Touches();
+    const touches = this.tracing ? new Touches() : null;
     const reads = new Set(system.reads.map((c) => c.id));
     const writes = new Set(system.writes.map((c) => c.id));
     const commands = this.buffer(system.name);
     const before = commands.length;
+    const queries: Query[] = [];
     const ctx: SystemContext = {
       world,
       commands,
       random: this.random,
       dt: this.dt,
       frame: this.frame,
-      query: (query, visit) => world.query(query, visit, { since, tick, trace: touches, reads, writes }),
+      query: (query, visit) => {
+        queries.push(query);
+        const seen = (row: Cursor): void => {
+          commands.origin = row.entity;
+          visit(row);
+        };
+        world.query(query, system.commands ? seen : visit, { since, tick, trace: touches, reads, writes });
+        commands.origin = null;
+      },
     };
     system.run(ctx);
     this.lastRun.set(system.name, tick);
-    this.ran.set(system.name, { touches, recorded: commands.length - before, frame: this.frame, since, tick });
-    this.frameTouches.merge(touches);
+    if (!touches) return;
+    const walks = walksOf(world, queries);
+    this.ran.set(system.name, { touches, walks, rows: rowsWalked(walks), recorded: commands.length - before, frame: this.frame, since, tick });
   }
 
-  private sync(step: Extract<Step, { kind: "sync" }>): void {
+  pendingFor(step: Extract<Step, { kind: "sync" }>): Recorded[] {
+    const names = step.last ? [INPUT, ...step.applies] : step.applies;
+    return names.flatMap((name) => {
+      const b = this.buffers.get(name);
+      return b ? b.list.map((command, i) => ({ system: name, command, by: b.by[i] ?? null })) : [];
+    });
+  }
+
+  openSync(): OpenSync {
+    const step = this.next;
+    if (this.syncing) return this.syncing;
+    if (step?.kind !== "sync") throw new Error("The next step is not a sync point");
     this.world.tick++;
-    const result: Applied = { applied: 0, skipped: 0 };
-    for (const name of step.applies) this.buffers.get(name)?.apply(result);
-    this.synced.set(this.cursor, { ...result, frame: this.frame });
+    const names = step.last ? [INPUT, ...step.applies] : step.applies;
+    const queue = names.flatMap((name) => this.buffers.get(name)?.take(name) ?? []);
+    const open: OpenSync = { step, queue, gone: new Set(), at: 0 };
+    this.syncing = open;
+    if (!queue.length) this.closeSync(open);
+    return open;
+  }
+
+  applyNext(): Effect | null {
+    const open = this.syncing;
+    if (!open) return null;
+    const recorded = open.queue[open.at];
+    if (!recorded) {
+      this.closeSync(open);
+      return null;
+    }
+    const effect = this.tracing ? perform(this.world, recorded) : { ...recorded, done: applyCommand(this.world, recorded.command), shifts: [] };
+    if (!effect.done) open.gone.add(open.at);
+    open.at++;
+    if (open.at >= open.queue.length) this.closeSync(open);
+    return effect;
+  }
+
+  private closeSync(open: OpenSync): void {
+    this.synced.set(this.cursor, { applied: open.at - open.gone.size, skipped: open.gone.size, frame: this.frame });
+    this.syncing = null;
+    this.lastSync = open;
+    this.finish(open.step);
   }
 
   swapWorld(world: World): void {
@@ -211,6 +299,7 @@ export class Runner {
     for (const [name, old] of this.buffers) {
       const next = new Commands(world);
       next.list = old.list;
+      next.by = old.by;
       this.buffers.set(name, next);
     }
   }

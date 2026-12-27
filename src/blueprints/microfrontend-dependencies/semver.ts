@@ -137,3 +137,12 @@ export function maxSatisfying(versions: readonly string[], range: string): strin
 export function highest(versions: readonly string[]): string | null {
   return versions.reduce<string | null>((best, c) => (best === null || compare(parse(c), parse(best)) > 0 ? c : best), null);
 }
+
+export function bounds(range: string): { from: string; below: string } {
+  const found = comparators(range);
+  const text = (at: Version): string => `${at.major}.${at.minor}.${at.patch}`;
+  const lower = found.find((c) => c.op === ">=");
+  const upper = found.find((c) => c.op === "<");
+  if (!lower || !upper) throw new Error(`Not a bounded range: ${range}`);
+  return { from: text(lower.at), below: text(upper.at) };
+}

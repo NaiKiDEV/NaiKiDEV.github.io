@@ -1,5 +1,8 @@
-import { onChoice } from "../kit/client";
-import { STEPPER, money, sizeStyle, type SizeId, type UseId } from "./spec";
+import { onChoice } from "../kit/client.ts";
+import { onBoxChange } from "../kit/leaders.ts";
+import { tween } from "../kit/motion.ts";
+import { drawAnatomy } from "./anatomy.ts";
+import { STEPPER, money, sizeStyle, type SizeId, type UseId } from "./spec.ts";
 
 const root = document.querySelector<HTMLElement>('[data-specimen="stepper"]');
 const stepper = root?.querySelector<HTMLElement>("[data-stepper]");
@@ -9,9 +12,10 @@ if (root && stepper && field) {
   const steps = [...stepper.querySelectorAll<HTMLButtonElement>("[data-step]")];
   const message = stepper.querySelector<HTMLElement>("[data-message]");
   const total = root.querySelector<HTMLElement>("[data-total]");
-  const readout = root.querySelector<HTMLElement>("[data-readout]");
+  const layout = root.querySelector<HTMLElement>("[data-mirror]");
   let value: number = STEPPER.value;
   let use: UseId = "default";
+  let stop = () => {};
 
   const clamp = (n: number) => Math.min(STEPPER.max, Math.max(STEPPER.min, n));
 
@@ -19,6 +23,7 @@ if (root && stepper && field) {
     stepper.toggleAttribute("data-invalid", on);
     field.setAttribute("aria-invalid", on ? "true" : "false");
     if (message) message.textContent = on ? STEPPER.error : STEPPER.hint;
+    measure();
   };
 
   const syncButtons = () => {
@@ -38,9 +43,7 @@ if (root && stepper && field) {
   };
 
   const measure = () => {
-    if (!readout) return;
-    const box = steps[0].getBoundingClientRect();
-    readout.textContent = box.width ? `Buttons ${Math.round(box.width)} by ${Math.round(box.height)} px` : "No buttons";
+    if (layout) drawAnatomy(layout);
   };
 
   const typed = () => {
@@ -84,6 +87,9 @@ if (root && stepper && field) {
     if (detail.name === "size") {
       stepper.dataset.size = detail.value;
       stepper.setAttribute("style", sizeStyle(detail.value as SizeId));
+      stop();
+      stop = tween(280, measure, measure);
+      return;
     }
     if (detail.name === "use") {
       use = detail.value as UseId;
@@ -97,5 +103,5 @@ if (root && stepper && field) {
   });
 
   syncButtons();
-  measure();
+  if (layout) onBoxChange(layout, measure);
 }

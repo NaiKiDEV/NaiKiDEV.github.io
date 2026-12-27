@@ -54,6 +54,22 @@ export function particles(cells: number): Float32Array {
   return out;
 }
 
+export function rings(size = 256): { width: number; height: number; pixels: Uint8Array } {
+  const pixels = new Uint8Array(size * size * 4);
+  const low = [48, 66, 84];
+  const high = [226, 205, 170];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [dx, dy] = [x + 0.5 - size / 2, y + 0.5 - size / 2];
+      const t = 0.5 + 0.5 * Math.cos((Math.PI * (dx * dx + dy * dy)) / (size * 5));
+      const i = (y * size + x) * 4;
+      for (let k = 0; k < 3; k++) pixels[i + k] = Math.round(low[k]! + (high[k]! - low[k]!) * t);
+      pixels[i + 3] = 255;
+    }
+  }
+  return { width: size, height: size, pixels };
+}
+
 let valueCache: Uint32Array | null = null;
 
 export function values(): Uint32Array {

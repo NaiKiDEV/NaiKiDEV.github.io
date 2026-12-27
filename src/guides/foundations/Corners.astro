@@ -1,0 +1,69 @@
+---
+import Choices from "../kit/Choices.astro";
+import Specimen from "../kit/Specimen.astro";
+import { ORDER } from "../kit/example";
+import { CORNER_CHOICES, CORNER_START, VIEW, cornerOf, drawing, measures } from "./corners";
+
+const corner = cornerOf(CORNER_START);
+const view = drawing(corner);
+---
+
+<Specimen label="The corner of a card with a rounded surface inside it, and the same corner enlarged" name="corners" class="fd-corners">
+  <div class="gd-controls">
+    <Choices name="outer" label="Outer radius" options={CORNER_CHOICES.outer} value={String(CORNER_START.outer)} />
+    <Choices name="pad" label="Padding" options={CORNER_CHOICES.pad} value={String(CORNER_START.pad)} />
+    <Choices name="rule" label="Inner radius" options={CORNER_CHOICES.rule} value={CORNER_START.rule} />
+  </div>
+
+  <div class="fd-co-layout">
+    <div class="fd-co-stage">
+      <div class="ds fd-co-app" data-card style={`--fd-outer:${corner.outer}px;--fd-inner:${corner.inner}px;--fd-pad:${corner.pad}px`}>
+        <section class="fd-co-outer" aria-label="Order">
+          <div class="fd-co-inner">
+            <p class="ds-title">{ORDER.show.title}</p>
+            <p class="ds-text ds-small ds-muted">
+              {ORDER.show.hall}, {ORDER.show.when}
+            </p>
+            <p class="fd-co-total ds-label">
+              <span>Total</span>
+              <span class="ds-num">{ORDER.total}</span>
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <svg class="fd-co-zoom" viewBox={`0 0 ${VIEW.width} ${VIEW.height}`} data-zoom aria-hidden="true">
+      <path class="is-outer" d={view.outer} data-shape="outer" />
+      <path class="is-inner" d={view.inner} data-shape="inner" />
+      {
+        view.marks.map((m) => (
+          <g class="fd-co-mark" data-part={m.id} data-mark={m.id}>
+            {m.circle && <circle cx={m.circle.x} cy={m.circle.y} r={m.circle.r} />}
+            <path d={m.path} />
+            <text x={m.x} y={m.y} dominant-baseline="central" text-anchor={m.end ? "end" : undefined}>
+              {m.label}
+            </text>
+          </g>
+        ))
+      }
+    </svg>
+
+    <table class="fd-table fd-co-table fd-co-values">
+      <tbody>
+        {
+          measures(corner).map((m) => (
+            <tr data-term={m.id === "r-pad" ? "r-side" : m.id} tabindex="0">
+              <th scope="row">{m.label}</th>
+              <td data-measure={m.id}>{m.value}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+</Specimen>
+
+<script>
+  import "./corners-client.ts";
+</script>

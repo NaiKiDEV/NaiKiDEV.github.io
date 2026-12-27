@@ -1,23 +1,5 @@
 import type { Blueprint } from "../kit/types";
-
-const client = { x: 170, y: 10, w: 150, h: 36 };
-const booking = { x: 150, y: 104, w: 190, h: 50 };
-const pay = { x: 500, y: 92, w: 180, h: 42 };
-const repos = { x: 500, y: 150, w: 180, h: 42 };
-const order = { x: 30, y: 548, w: 140, h: 46 };
-const show = { x: 200, y: 548, w: 140, h: 46 };
-const customer = { x: 370, y: 548, w: 140, h: 46 };
-const promo = { x: 540, y: 548, w: 140, h: 46 };
-const pricing = { x: 225, y: 262, w: 130, h: 46 };
-const elig = { x: 530, y: 256, w: 150, h: 44 };
-
-const regions = {
-  app: { x: 20, y: 62, w: 440, h: 148 },
-  infra: { x: 480, y: 62, w: 220, h: 148 },
-  domain: { x: 20, y: 224, w: 680, h: 386 },
-};
-
-const outer = { client, booking, pay, repos };
+import { arrows, pieces, regions, variants } from "./layout";
 
 export const blueprint: Blueprint = {
   slug: "domain-services",
@@ -25,171 +7,15 @@ export const blueprint: Blueprint = {
   summary: "Where a business rule goes when no single entity owns it, and how domain services, policies and specifications hold it.",
   topics: ["domain", "structure"],
   order: 6,
-  size: { w: 720, h: 620 },
+  size: { w: 720, h: 570 },
   intro: [
     "Some business rules need facts from several [aggregates](/blueprints/aggregates/) (groups of objects loaded and saved as one unit) or from outside the model, so no single entity can own them. Domain-driven design has three patterns for such rules in the domain layer. A domain service is a stateless operation that holds the rule. A policy is one version of a rule that varies, held in an object and chosen per case, and a specification is a condition written as an object that combines with others through and, or and not. The variants differ in where the rule lives: in the application service that runs the use case, in one entity, or in a domain service, alone or with policies and specifications.",
     "The examples come from a ticketing service where a seat's price depends on its zone, members get 10% off, a promo code adds its own percentage, the total discount is capped at 20%, and a customer may hold at most eight tickets for one performance.",
   ],
-  pieces: [
-    { id: "client", label: "Box office app", sub: "browser", shape: "actor" },
-    { id: "booking", label: "Booking service", sub: "application service" },
-    { id: "pay", label: "Payment client", sub: "infrastructure service" },
-    { id: "repos", label: "Repositories", sub: "SQL" },
-    { id: "order", label: "Order", sub: "aggregate root", shape: "core" },
-    { id: "show", label: "Performance", sub: "zones, sale stage", shape: "core" },
-    { id: "customer", label: "Customer", sub: "membership", shape: "core" },
-    { id: "promo", label: "Promo code", sub: "percent off", shape: "core" },
-    { id: "pricing", label: "Pricing", sub: "domain service" },
-    { id: "elig", label: "Eligibility", sub: "domain service" },
-    { id: "policy", label: "Discount policy", sub: "per performance", shape: "port" },
-    { id: "std", label: "Standard discounts", sub: "member, code, cap 20%" },
-    { id: "prem", label: "Premiere discounts", sub: "members only, cap 10%" },
-    { id: "within", label: "Within limit", sub: "at most 8" },
-    { id: "sale", label: "Sale open" },
-    { id: "general", label: "General sale" },
-    { id: "presale", label: "Member presale" },
-  ],
-  regions: [
-    { id: "app", label: "Application" },
-    { id: "infra", label: "Infrastructure" },
-    { id: "domain", label: "Domain" },
-  ],
-  arrows: [
-    { id: "c-client-booking", from: "client", to: "booking", kind: "call" },
-    { id: "c-booking-repos", from: "booking", to: "repos", kind: "call" },
-    { id: "c-booking-pay", from: "booking", to: "pay", kind: "call" },
-    { id: "c-booking-order", from: "booking", to: "order", kind: "call" },
-
-    { id: "c-booking-show", from: "booking", to: "show", kind: "call" },
-    { id: "c-booking-customer", from: "booking", to: "customer", kind: "call" },
-    { id: "c-booking-promo", from: "booking", to: "promo", kind: "call" },
-
-    { id: "c-order-show", from: "order", to: "show", kind: "call" },
-    { id: "c-order-customer", from: "order", to: "customer", kind: "call" },
-    { id: "c-order-promo", from: "order", to: "promo", kind: "call" },
-    { id: "c-order-repos", from: "order", to: "repos", kind: "call" },
-
-    { id: "c-booking-pricing", from: "booking", to: "pricing", kind: "call" },
-    { id: "c-booking-elig", from: "booking", to: "elig", kind: "call", bend: 30 },
-    { id: "c-pricing-show", from: "pricing", to: "show", kind: "call" },
-    { id: "c-pricing-customer", from: "pricing", to: "customer", kind: "call" },
-    { id: "c-pricing-promo", from: "pricing", to: "promo", kind: "call", bend: 70 },
-
-    { id: "c-pricing-policy", from: "pricing", to: "policy", kind: "call" },
-    { id: "c-policy-std", from: "policy", to: "std", kind: "call" },
-    { id: "c-policy-prem", from: "policy", to: "prem", kind: "call" },
-    { id: "c-std-customer", from: "std", to: "customer", kind: "call" },
-    { id: "c-std-promo", from: "std", to: "promo", kind: "call" },
-    { id: "c-prem-customer", from: "prem", to: "customer", kind: "call" },
-
-    { id: "c-elig-within", from: "elig", to: "within", kind: "call", label: "and" },
-    { id: "c-elig-sale", from: "elig", to: "sale", kind: "call", label: "and" },
-    { id: "c-sale-general", from: "sale", to: "general", kind: "call", label: "or" },
-    { id: "c-sale-presale", from: "sale", to: "presale", kind: "call", label: "or" },
-    { id: "c-repos-elig", from: "repos", to: "elig", kind: "call" },
-  ],
-  variants: [
-    {
-      id: "use-case",
-      label: "In the use case",
-      pieces: { ...outer, order, show, customer, promo },
-      regions,
-      arrows: ["c-client-booking", "c-booking-repos", "c-booking-pay", "c-booking-order", "c-booking-show", "c-booking-customer", "c-booking-promo"],
-    },
-    {
-      id: "entity",
-      label: "In Order",
-      pieces: { ...outer, order: { x: 300, y: 330, w: 140, h: 46 }, show, customer, promo },
-      regions,
-      arrows: ["c-client-booking", "c-booking-repos", "c-booking-pay", "c-booking-order", "c-order-show", "c-order-customer", "c-order-promo", "c-order-repos"],
-    },
-    {
-      id: "service",
-      label: "Domain service",
-      pieces: { ...outer, order, show, customer, promo, pricing, elig },
-      regions,
-      arrows: [
-        "c-client-booking",
-        "c-booking-repos",
-        "c-booking-pay",
-        "c-booking-order",
-        "c-booking-pricing",
-        "c-booking-elig",
-        "c-pricing-show",
-        "c-pricing-customer",
-        "c-pricing-promo",
-      ],
-    },
-    {
-      id: "policy",
-      label: "Policies",
-      pieces: {
-        ...outer,
-        order,
-        show,
-        customer,
-        promo,
-        pricing,
-        elig,
-        policy: { x: 330, y: 370, w: 170, h: 40 },
-        prem: { x: 300, y: 462, w: 150, h: 40 },
-        std: { x: 480, y: 462, w: 150, h: 40 },
-      },
-      regions,
-      subs: { show: "zones, policy" },
-      arrows: [
-        "c-client-booking",
-        "c-booking-repos",
-        "c-booking-pay",
-        "c-booking-order",
-        "c-booking-pricing",
-        "c-booking-elig",
-        "c-pricing-show",
-        "c-pricing-policy",
-        "c-policy-std",
-        "c-policy-prem",
-        "c-std-customer",
-        "c-std-promo",
-        "c-prem-customer",
-      ],
-    },
-    {
-      id: "spec",
-      label: "Specification",
-      pieces: {
-        ...outer,
-        order,
-        show,
-        customer,
-        promo,
-        pricing,
-        elig,
-        within: { x: 390, y: 330, w: 115, h: 40 },
-        sale: { x: 560, y: 330, w: 110, h: 40 },
-        general: { x: 440, y: 400, w: 115, h: 38 },
-        presale: { x: 565, y: 400, w: 125, h: 38 },
-      },
-      regions,
-      labels: { elig: "Eligible" },
-      subs: { elig: "specification" },
-      arrows: [
-        "c-client-booking",
-        "c-booking-repos",
-        "c-booking-pay",
-        "c-booking-order",
-        "c-booking-pricing",
-        "c-booking-elig",
-        "c-pricing-show",
-        "c-pricing-customer",
-        "c-pricing-promo",
-        "c-elig-within",
-        "c-elig-sale",
-        "c-sale-general",
-        "c-sale-presale",
-        "c-repos-elig",
-      ],
-    },
-  ],
+  pieces,
+  regions,
+  arrows,
+  variants,
   scenarios: [
     { id: "price", label: "Member with a code", tone: "write" },
     { id: "premiere", label: "Premiere", tone: "write" },

@@ -1,5 +1,5 @@
-import { HclError, parse, refsOf, type Block, type Expr } from "./hcl";
-import { DATA, RESOURCES, UNKNOWN, Unknown, hasUnknown, hex, isMap, policyJson, type Attrs, type Value } from "./provider";
+import { HclError, parse, refsOf, type Block, type Expr } from "./hcl.ts";
+import { DATA, RESOURCES, UNKNOWN, Unknown, hasUnknown, hex, isMap, policyJson, type Attrs, type Value } from "./provider.ts";
 
 export interface StateObject {
   readonly address: string;
@@ -34,6 +34,7 @@ export interface Diag {
   readonly summary: string;
   readonly detail: string;
   readonly line: number;
+  readonly cycle?: readonly string[];
 }
 
 export type Action = "create" | "update" | "replace" | "delete" | "read" | "noop" | "forget";
@@ -61,15 +62,16 @@ export interface Change {
   readonly line: number;
   readonly endLine: number;
   readonly order: number;
+  readonly blocked?: boolean;
 }
 
 export type StepKind = "create" | "update" | "destroy" | "read" | "forget" | "deposed" | "replacement" | "import";
 
 export interface Step {
-  readonly step: number;
+  readonly key: string;
+  readonly after: readonly string[];
   readonly kind: StepKind;
   readonly change: Change;
-  readonly first: boolean;
 }
 
 export interface Drift {
@@ -129,13 +131,16 @@ interface Config {
 }
 
 class PlanError extends Error {
-  constructor(readonly diag: Diag) {
+  readonly diag: Diag;
+
+  constructor(diag: Diag) {
     super(diag.summary);
+    this.diag = diag;
   }
 }
 
-function fail(summary: string, detail: string, line: number): never {
-  throw new PlanError({ summary, detail, line });
+function fail(summary: string, detail: string, line: number, cycle?: readonly string[]): never {
+  throw new PlanError({ summary, detail, line, cycle });
 }
 
 export function emptyState(): State {
@@ -362,7 +367,7 @@ function topo(resources: readonly ResourceConfig[]): ResourceConfig[] {
     if (s === 2) return;
     if (s === 1) {
       const from = path.indexOf(r.address);
-      fail("Cycle", `Cycle: ${[...path.slice(from), r.address].join(", ")}`, r.block.line);
+      fail("Cycle", `Cycle: ${[...path.slice(from), r.address].join(", ")}`, r.block.line, path.slice(from));
     }
     state.set(r.address, 1);
     for (const d of r.deps) {
@@ -482,7 +487,7 @@ function shown(v: Value | undefined): boolean {
   return true;
 }
 
-function relevantDrift(prior: Attrs, real: Attrs, type: string): AttrChange[] {
+export function driftOf(prior: Attrs, real: Attrs, type: string): AttrChange[] {
   const out: AttrChange[] = [];
   const s = RESOURCES[type];
   const keys = [...schemaAttrs(type), ...(s?.computed ?? [])];
@@ -503,6 +508,7 @@ interface Planned {
   readonly config: Config | null;
   readonly prior: ReadonlyMap<string, StateObject>;
   readonly cbd: ReadonlySet<string>;
+  readonly args: ReadonlyMap<string, Attrs>;
 }
 
 function failedPlan(diag: Diag): Plan {
@@ -511,23 +517,23 @@ function failedPlan(diag: Diag): Plan {
 
 function run(inputs: Inputs): Planned {
   const { state, world } = inputs;
+  const args = new Map<string, Attrs>();
   let config: Config;
   try {
     config = buildConfig(inputs.text);
   } catch (e) {
-    if (e instanceof PlanError) return { plan: failedPlan(e.diag), config: null, prior: new Map(), cbd: new Set() };
+    if (e instanceof PlanError) return { plan: failedPlan(e.diag), config: null, prior: new Map(), cbd: new Set(), args };
     throw e;
   }
   try {
-    return planWith(config, state, world);
+    return planWith(config, state, world, args);
   } catch (e) {
-    if (e instanceof PlanError) return { plan: failedPlan(e.diag), config, prior: new Map(), cbd: new Set() };
+    if (e instanceof PlanError) return { plan: failedPlan(e.diag), config, prior: new Map(), cbd: new Set(), args };
     throw e;
   }
 }
 
-function planWith(config: Config, state: State, world: World): Planned {
-  const configured = new Map(config.resources.map((r) => [r.address, r]));
+function matchState(config: Config, state: State): { prior: Map<string, StateObject>; previous: Map<string, string> } {
   const prior = new Map<string, StateObject>();
   const previous = new Map<string, string>();
   for (const o of state.resources) if (o.mode === "managed") prior.set(o.address, o);
@@ -538,8 +544,15 @@ function planWith(config: Config, state: State, world: World): Planned {
     if (type !== obj.type) fail("Resource type mismatch", `This statement declares a move from an object of type ${obj.type} to an object of type ${type}.`, m.line);
     prior.delete(m.from);
     prior.set(m.to, { ...obj, address: m.to, name });
-    previous.set(m.to, m.from);
+    previous.set(m.to, previous.get(m.from) ?? m.from);
   }
+  return { prior, previous };
+}
+
+function planWith(config: Config, state: State, world: World, argsOf: Map<string, Attrs>): Planned {
+  const configured = new Map(config.resources.map((r) => [r.address, r]));
+  const { prior, previous } = matchState(config, state);
+  const blocked: Diag[] = [];
 
   const drift: Drift[] = [];
   const refreshed = new Map<string, StateObject>();
@@ -549,7 +562,7 @@ function planWith(config: Config, state: State, world: World): Planned {
       drift.push({ address: addr, kind: "deleted", attrs: [], hidden: 0 });
       continue;
     }
-    const diff = relevantDrift(obj.attrs, real.attrs, obj.type);
+    const diff = driftOf(obj.attrs, real.attrs, obj.type);
     if (diff.length) drift.push({ address: addr, kind: "changed", attrs: diff, hidden: Object.keys(real.attrs).length - diff.length });
     refreshed.set(addr, { ...obj, attrs: real.attrs });
   }
@@ -573,6 +586,7 @@ function planWith(config: Config, state: State, world: World): Planned {
     const line = r.block.line;
     const endLine = r.block.endLine;
     const args = evaluateBlock(r.block, scope);
+    argsOf.set(r.address, args);
     if (r.mode === "data") {
       const deferred = hasUnknown(args) ? "config" : r.explicit.some((d) => pending.has(d)) ? "depends" : "";
       if (deferred) {
@@ -668,12 +682,13 @@ function planWith(config: Config, state: State, world: World): Planned {
       for (const k of diffs) attrs.push({ name: k, op: shown(before.attrs[k]) ? (shown(effective[k]) ? "~" : "-") : "+", before: before.attrs[k] ?? null, after: effective[k] ?? null, sensitive: schema.sensitive?.includes(k) });
     }
     attrs.sort((a, b) => a.name.localeCompare(b.name));
-    if (action === "replace" && r.lifecycle.preventDestroy) {
-      fail(
-        "Instance cannot be destroyed",
-        `Resource ${r.address} has lifecycle.prevent_destroy set, but the plan calls for this resource to be destroyed. To avoid this error and continue with the plan, either disable lifecycle.prevent_destroy or reduce the scope of the plan using the -target option.`,
+    const stopped = action === "replace" && r.lifecycle.preventDestroy;
+    if (stopped) {
+      blocked.push({
+        summary: "Instance cannot be destroyed",
+        detail: `Resource ${r.address} has lifecycle.prevent_destroy set, but the plan calls for this resource to be destroyed. To avoid this error and continue with the plan, either disable lifecycle.prevent_destroy or reduce the scope of the plan using the -target option.`,
         line,
-      );
+      });
     }
     values.set(r.address, planned);
     if (action !== "noop") pending.add(r.address);
@@ -682,7 +697,7 @@ function planWith(config: Config, state: State, world: World): Planned {
     const hidden = Object.entries(before.attrs).filter(([k, v]) => shown(v) && !shownNames.has(k)).length;
     changes.push({
       address: r.address, type: r.type, mode: "managed", action, cbd: cbd.has(r.address), reason: "",
-      attrs, hidden: action === "noop" ? total : hidden, previous: prev, importing, line, endLine, order: r.order,
+      attrs, hidden: action === "noop" ? total : hidden, previous: prev, importing, line, endLine, order: r.order, blocked: stopped,
     });
   }
 
@@ -730,7 +745,7 @@ function planWith(config: Config, state: State, world: World): Planned {
   const lines: Record<string, [number, number]> = {};
   for (const r of config.resources) lines[r.address] = [r.block.line, r.block.endLine];
   const plan: Plan = {
-    errors: [],
+    errors: blocked,
     drift: shownDrift,
     changes,
     steps,
@@ -742,14 +757,13 @@ function planWith(config: Config, state: State, world: World): Planned {
     imports: changes.filter((c) => c.importing).length,
     lines,
   };
-  return { plan, config, prior: refreshed, cbd };
+  return { plan, config, prior: refreshed, cbd, args: argsOf };
 }
 
 interface Node {
   readonly key: string;
   readonly kind: StepKind;
   readonly change: Change;
-  readonly first: boolean;
 }
 
 function order(changes: readonly Change[], configured: ReadonlyMap<string, ResourceConfig>, prior: ReadonlyMap<string, StateObject>): Step[] {
@@ -760,38 +774,38 @@ function order(changes: readonly Change[], configured: ReadonlyMap<string, Resou
     const a = c.address;
     switch (c.action) {
       case "create":
-        nodes.push({ key: `c:${a}`, kind: "create", change: c, first: true });
+        nodes.push({ key: `c:${a}`, kind: "create", change: c });
         applyNode.set(a, `c:${a}`);
         break;
       case "update":
-        nodes.push({ key: `u:${a}`, kind: "update", change: c, first: true });
+        nodes.push({ key: `u:${a}`, kind: "update", change: c });
         applyNode.set(a, `u:${a}`);
         break;
       case "read":
-        nodes.push({ key: `r:${a}`, kind: "read", change: c, first: true });
+        nodes.push({ key: `r:${a}`, kind: "read", change: c });
         applyNode.set(a, `r:${a}`);
         break;
       case "delete":
-        nodes.push({ key: `d:${a}`, kind: "destroy", change: c, first: true });
+        nodes.push({ key: `d:${a}`, kind: "destroy", change: c });
         destroyNode.set(a, `d:${a}`);
         break;
       case "forget":
-        nodes.push({ key: `f:${a}`, kind: "forget", change: c, first: true });
+        nodes.push({ key: `f:${a}`, kind: "forget", change: c });
         break;
       case "replace":
         if (c.cbd) {
-          nodes.push({ key: `c:${a}`, kind: "create", change: c, first: true });
-          nodes.push({ key: `d:${a}`, kind: "deposed", change: c, first: false });
+          nodes.push({ key: `c:${a}`, kind: "create", change: c });
+          nodes.push({ key: `d:${a}`, kind: "deposed", change: c });
         } else {
-          nodes.push({ key: `d:${a}`, kind: "destroy", change: c, first: true });
-          nodes.push({ key: `c:${a}`, kind: "replacement", change: c, first: false });
+          nodes.push({ key: `d:${a}`, kind: "destroy", change: c });
+          nodes.push({ key: `c:${a}`, kind: "replacement", change: c });
         }
         applyNode.set(a, `c:${a}`);
         destroyNode.set(a, `d:${a}`);
         break;
       default:
         if (c.importing) {
-          nodes.push({ key: `i:${a}`, kind: "import", change: c, first: true });
+          nodes.push({ key: `i:${a}`, kind: "import", change: c });
           applyNode.set(a, `i:${a}`);
         }
         break;
@@ -840,17 +854,74 @@ function order(changes: readonly Change[], configured: ReadonlyMap<string, Resou
   return nodes
     .map((n, i) => ({ n, i, lv: level.get(n.key) ?? 0 }))
     .sort((x, y) => x.lv - y.lv || x.n.change.order - y.n.change.order || x.i - y.i)
-    .map(({ n, lv }) => ({ step: lv + 1, kind: n.kind, change: n.change, first: n.first }));
+    .map(({ n, lv }) => ({ key: n.key, after: [...(edges.get(n.key) ?? [])], kind: n.kind, change: n.change }));
 }
 
 export function plan(inputs: Inputs): Plan {
   return run(inputs).plan;
 }
 
+export interface BlockInfo {
+  readonly address: string;
+  readonly type: string;
+  readonly name: string;
+  readonly mode: "managed" | "data";
+  readonly deps: readonly string[];
+  readonly line: number;
+  readonly endLine: number;
+  readonly args: Attrs;
+  readonly stateAddress: string;
+  readonly importId: string;
+}
+
+export interface Inspection {
+  readonly plan: Plan;
+  readonly blocks: readonly BlockInfo[] | null;
+  readonly removed: readonly string[];
+}
+
+export function inspect(inputs: Inputs): Inspection {
+  const { plan: p, config, args } = run(inputs);
+  if (!config) return { plan: p, blocks: null, removed: [] };
+  let previous = new Map<string, string>();
+  try {
+    previous = matchState(config, inputs.state).previous;
+  } catch (e) {
+    if (!(e instanceof PlanError)) throw e;
+  }
+  const taken = new Set(previous.values());
+  const held = new Set(inputs.state.resources.map((o) => o.address));
+  const blind = makeScope(config, new Map());
+  const argsFor = (r: ResourceConfig): Attrs => {
+    const known = args.get(r.address);
+    if (known) return known;
+    try {
+      return evaluateBlock(r.block, blind);
+    } catch (e) {
+      if (e instanceof PlanError) return {};
+      throw e;
+    }
+  };
+  const blocks = config.resources.map((r) => ({
+    address: r.address, type: r.type, name: r.name, mode: r.mode, deps: r.deps, line: r.block.line, endLine: r.block.endLine,
+    args: argsFor(r),
+    stateAddress: previous.get(r.address) ?? (held.has(r.address) && !taken.has(r.address) ? r.address : ""),
+    importId: config.imports.find((i) => i.to === r.address)?.id ?? "",
+  }));
+  return { plan: p, blocks, removed: config.removed.map((r) => r.from) };
+}
+
+interface Failure {
+  readonly address: string;
+  readonly summary: string;
+}
+
 export interface Applied {
   readonly state: State;
   readonly world: World;
   readonly message: string;
+  readonly failed: readonly Failure[];
+  readonly skipped: readonly string[];
 }
 
 export function apply(inputs: Inputs): Applied | null {
@@ -863,11 +934,35 @@ export function apply(inputs: Inputs): Applied | null {
   const scope = makeScope(config, values);
   const next: StateObject[] = [];
   const byAddress = new Map(p.changes.map((c) => [c.address, c]));
+  const failed: Failure[] = [];
+  const skipped: string[] = [];
+  const stopped = new Set<string>();
+  const keep = (address: string): void => {
+    const old = prior.get(address);
+    stopped.add(address);
+    if (!old) return;
+    values.set(address, old.attrs);
+    next.push(old);
+  };
 
   for (const r of topo(config.resources)) {
-    const args = evaluateBlock(r.block, scope);
+    if (r.deps.some((d) => stopped.has(d))) {
+      skipped.push(r.address);
+      keep(r.address);
+      continue;
+    }
+    let args: Record<string, Value>;
+    let result: Attrs = {};
+    try {
+      args = evaluateBlock(r.block, scope);
+      if (r.mode === "data") result = readData(r.type, args, { objects, generation }, r.block.line);
+    } catch (e) {
+      if (!(e instanceof PlanError)) throw e;
+      failed.push({ address: r.address, summary: e.diag.summary });
+      keep(r.address);
+      continue;
+    }
     if (r.mode === "data") {
-      const result = readData(r.type, args, { objects, generation }, r.block.line);
       values.set(r.address, result);
       next.push({ address: r.address, type: r.type, name: r.name, mode: "data", id: String(result.id ?? ""), attrs: result, deps: r.deps, cbd: false });
       continue;
@@ -893,7 +988,18 @@ export function apply(inputs: Inputs): Applied | null {
       for (const k of keys) if (!(k in args) && k in made) attrs[k] = made[k] ?? null;
       id = String(made.id ?? "");
       const old = before?.id;
-      if (old !== undefined) objects = objects.filter((o) => !(o.type === r.type && o.id === old));
+      const without = old === undefined ? objects : objects.filter((o) => !(o.type === r.type && o.id === old));
+      const taken = (c?.cbd ? objects : without).some((o) => o.type === r.type && o.id === id);
+      if (taken) {
+        failed.push({ address: r.address, summary: `creating ${r.type} (${id}): already exists` });
+        if (c?.cbd) keep(r.address);
+        else {
+          objects = without;
+          stopped.add(r.address);
+        }
+        continue;
+      }
+      objects = [...without];
       objects.push({ id, type: r.type, attrs });
     } else {
       attrs = { ...before.attrs };
@@ -912,18 +1018,31 @@ export function apply(inputs: Inputs): Applied | null {
   for (const c of p.changes) {
     if (c.action !== "delete") continue;
     const obj = prior.get(c.address);
+    const waits = p.steps.find((x) => x.key === `d:${c.address}`)?.after ?? [];
+    if (obj && waits.some((key) => stopped.has(key.slice(2)))) {
+      skipped.push(c.address);
+      next.push(obj);
+      continue;
+    }
     if (obj) objects = objects.filter((o) => !(o.type === obj.type && o.id === obj.id));
   }
 
   const outputs: Record<string, Value> = {};
-  for (const o of config.outputs) outputs[o.name] = evaluate(o.expr, scope);
+  for (const o of config.outputs) {
+    const v = evaluate(o.expr, scope);
+    if (!hasUnknown(v)) outputs[o.name] = v;
+  }
 
   const imported = p.imports ? `${p.imports} imported, ` : "";
-  const message = `Apply complete! Resources: ${imported}${p.add} added, ${p.change} changed, ${p.destroy} destroyed.`;
+  const message = failed.length ? `Error: ${failed[0]?.summary ?? ""}` : `Apply complete! Resources: ${imported}${p.add} added, ${p.change} changed, ${p.destroy} destroyed.`;
+  const same = state.serial > 0 && JSON.stringify([next, outputs]) === JSON.stringify([state.resources, state.outputs]);
+  const lineage = state.lineage || `${hex(`lineage${generation}`, 8)}-${hex(`l2${generation}`, 4)}-${hex(`l3${generation}`, 4)}`;
   return {
-    state: { serial: state.serial + 1, lineage: state.lineage || hex(`lineage${generation}`, 8) + "-" + hex(`l2${generation}`, 4) + "-" + hex(`l3${generation}`, 4), resources: next, outputs },
+    state: same ? state : { serial: state.serial + 1, lineage, resources: next, outputs },
     world: { objects, generation },
     message,
+    failed,
+    skipped,
   };
 }
 
@@ -940,7 +1059,7 @@ export function refreshOnly(state: State, world: World): { state: State; changed
       changed++;
       continue;
     }
-    if (relevantDrift(o.attrs, real.attrs, o.type).length) changed++;
+    if (driftOf(o.attrs, real.attrs, o.type).length) changed++;
     resources.push({ ...o, attrs: real.attrs });
   }
   return { state: changed ? { ...state, serial: state.serial + 1, resources } : state, changed };

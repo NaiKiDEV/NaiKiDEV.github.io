@@ -87,12 +87,23 @@ export class EntryDb {
   }
 }
 
+export interface Delivery {
+  readonly message: Message;
+  state: "waiting" | "delivered" | "acknowledged";
+}
+
 export class World {
   readonly sales = new SalesDb();
   readonly entry = new EntryDb();
   readonly queue: Message[] = [];
   readonly busy: (number | null)[] = Array.from({ length: INSTANCES }, () => null);
+  readonly held: (Message | null)[] = Array.from({ length: INSTANCES }, () => null);
   readonly inflight = new Set<Promise<void>>();
+  readonly doing: string[] = Array.from({ length: INSTANCES }, () => "");
+  readonly log: Delivery[] = [];
+  tx: { readonly rows: Transaction; state: "open" | "committed" | "rolled back" } | null = null;
+  owed: { readonly message: Message; state: "to publish" | "published" | "lost" } | null = null;
+  batch: { readonly rows: readonly OutboxRow[]; state: "read" | "published" | "marked" | "lost" } | null = null;
   relayUp = true;
   nextOrder = 1041;
   private nextMessage = 1;
@@ -126,48 +137,38 @@ export class World {
     return { id: this.nextOrder++, seat, refunded: false };
   }
 
+  enqueue(message: Message): void {
+    this.queue.push(message);
+    this.log.push({ message, state: "waiting" });
+  }
+
+  settle(message: Message, state: Delivery["state"]): void {
+    const entry = this.log.find((d) => d.message === message && d.state !== "acknowledged");
+    if (entry) entry.state = state;
+  }
+
   claim(instance: number): Message | null {
     const keyed = isKeyed(this.variant);
     const index = this.queue.findIndex((m) => !keyed || !this.busy.includes(m.order));
     if (index < 0) return null;
     const [message] = this.queue.splice(index, 1);
     this.busy[instance] = message!.order;
+    this.held[instance] = message!;
+    this.doing[instance] = "receiving";
+    this.settle(message!, "delivered");
     return message!;
   }
 
   release(instance: number): void {
+    const message = this.held[instance];
+    if (message) this.settle(message, "acknowledged");
     this.busy[instance] = null;
-  }
-
-  findings(orders: readonly number[]): { text: string; ok: boolean }[] {
-    const out: { text: string; ok: boolean }[] = [];
-    for (const id of orders) {
-      const order = this.sales.orders.get(id);
-      const tickets = this.entry.tickets.filter((t) => t.order === id);
-      const valid = tickets.filter((t) => !t.voided).length;
-      if (!order) {
-        if (tickets.length > 0) out.push({ text: `Entry has a ticket for rolled-back order ${id}`, ok: false });
-        else out.push({ text: `no order ${id} in Sales, no ticket at Entry`, ok: true });
-        continue;
-      }
-      if (tickets.length === 0) out.push({ text: `Entry has no ticket for order ${id}`, ok: false });
-      else if (tickets.length > 1) out.push({ text: `Entry has ${tickets.length} tickets for order ${id}`, ok: false });
-      else if (order.refunded && valid > 0) out.push({ text: `order ${id} refunded, Entry's ticket still valid`, ok: false });
-      else out.push({ text: `Sales and Entry agree on order ${id}`, ok: true });
-    }
-    return out;
+    this.held[instance] = null;
+    this.doing[instance] = "";
   }
 
   marks(): Record<string, string> {
-    const orders = [...this.sales.orders.values()];
-    const refunded = orders.filter((o) => o.refunded).length;
-    const voided = this.entry.tickets.filter((t) => t.voided).length;
-    const out: Record<string, string> = {
-      "sales-db": `${plural(orders.length, "order")}${refunded ? `, ${refunded} refunded` : ""}`,
-      "entry-db": `${plural(this.entry.tickets.length, "ticket")}${voided ? `, ${voided} void` : ""}`,
-    };
-    if (usesOutbox(this.variant)) out.relay = this.relayMark();
-    return out;
+    return usesOutbox(this.variant) ? { relay: this.relayMark() } : {};
   }
 
   relayMark(): string {

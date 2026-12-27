@@ -1,4 +1,5 @@
-import { ConvertError, Int, byteCompare, goPrint, isMap, parseFirst, toJson, toValue, toYaml, YamlError, type V, type VMap } from "./yaml";
+import { Recorder, type Frame, type Span, type Trace } from "./trace.ts";
+import { ConvertError, Int, byteCompare, goPrint, isMap, parseFirst, toJson, toValue, toYaml, YamlError, type V, type VMap } from "./yaml.ts";
 
 export interface GoErr {
   readonly msg: string;
@@ -11,33 +12,46 @@ export function goErr(msg: string, wrapped: GoErr | null = null, exec = false): 
 }
 
 export class ParseError extends Error {
-  constructor(
-    readonly file: string,
-    readonly line: number,
-    readonly detail: string,
-  ) {
+  readonly file: string;
+  readonly line: number;
+  readonly detail: string;
+
+  constructor(file: string, line: number, detail: string) {
     super(`template: ${file}:${line}: ${detail}`);
+    this.file = file;
+    this.line = line;
+    this.detail = detail;
   }
 }
 
 export class ExecPanic extends Error {
-  constructor(
-    readonly err: GoErr,
-    readonly file: string,
-    readonly line: number,
-  ) {
+  readonly err: GoErr;
+  readonly file: string;
+  readonly line: number;
+
+  constructor(err: GoErr, file: string, line: number) {
     super(err.msg);
+    this.err = err;
+    this.file = file;
+    this.line = line;
   }
 }
 
 class FuncError extends Error {
-  constructor(readonly err: GoErr) {
+  readonly err: GoErr;
+
+  constructor(err: GoErr) {
     super(err.msg);
+    this.err = err;
   }
 }
 
 class Control {
-  constructor(readonly kind: "break" | "continue") {}
+  readonly kind: "break" | "continue";
+
+  constructor(kind: "break" | "continue") {
+    this.kind = kind;
+  }
 }
 
 type Val = V | undefined;
@@ -278,10 +292,12 @@ interface Pipe {
 type Node =
   | { t: "text"; text: string; pos: number }
   | { t: "action"; pipe: Pipe; pos: number }
-  | { t: "if" | "with" | "range"; pipe: Pipe; list: Node[]; elseList: Node[] | null; pos: number }
+  | { t: "if" | "with" | "range"; pipe: Pipe; list: Node[]; elseList: Node[] | null; pos: number; middle: number; end: number }
   | { t: "template"; name: string; pipe: Pipe | null; pos: number; namePos: number }
   | { t: "break" | "continue"; pos: number }
   | { t: "end" | "else"; pos: number };
+
+type Block = Extract<Node, { list: Node[] }>;
 
 export interface Template {
   name: string;
@@ -356,12 +372,16 @@ class TreeParser {
   private rangeDepth = 0;
   private lastPos = 0;
 
-  constructor(
-    private readonly file: string,
-    private readonly text: string,
-    private readonly hasFunc: (name: string) => boolean,
-    private readonly sink: (t: Template) => void,
-  ) {
+  private readonly file: string;
+  private readonly text: string;
+  private readonly hasFunc: (name: string) => boolean;
+  private readonly sink: (t: Template) => void;
+
+  constructor(file: string, text: string, hasFunc: (name: string) => boolean, sink: (t: Template) => void) {
+    this.file = file;
+    this.text = text;
+    this.hasFunc = hasFunc;
+    this.sink = sink;
     this.items = lex(text);
   }
 
@@ -499,26 +519,30 @@ class TreeParser {
     return { t: "action", pipe: this.pipeline("command", "right"), pos: at };
   }
 
-  private control(context: "if" | "with" | "range", pos: number): Node {
+  private control(context: "if" | "with" | "range", pos: number): Block {
     const mark = this.vars.length;
     const pipe = this.pipeline(context, "right");
     if (context === "range") this.rangeDepth++;
     const [list, next] = this.itemList();
     if (context === "range") this.rangeDepth--;
     let elseList: Node[] | null = null;
+    let end = next.pos;
     if (next.t === "else") {
       const p = this.peek();
       if ((context === "if" && p.type === "if") || (context === "with" && p.type === "with")) {
         this.next();
-        elseList = [this.control(context, p.pos)];
+        const inner = this.control(context, p.pos);
+        end = inner.end;
+        elseList = [inner];
       } else {
-        const [els, end] = this.itemList();
-        if (end.t !== "end") this.fail(`expected end; found {{${end.t}}}`);
+        const [els, last] = this.itemList();
+        if (last.t !== "end") this.fail(`expected end; found {{${last.t}}}`);
+        end = last.pos;
         elseList = els;
       }
     }
     this.vars.length = mark;
-    return { t: context, pipe, list, elseList, pos };
+    return { t: context, pipe, list, elseList, pos, middle: next.t === "else" ? next.pos : -1, end };
   }
 
   private pipeline(context: string, end: ItemType): Pipe {
@@ -1151,24 +1175,44 @@ type Final = Val | typeof MISSING;
 interface Scope {
   name: string;
   value: Val;
+  path: string | null;
 }
+
+const NOTHING = { reads: [], parts: [], pad: 0 } as const;
 
 class Exec {
   private out = "";
   private vars: Scope[] = [];
   private node: { pos: number; str: string } = { pos: 0, str: "" };
+  private here: string | null = null;
   private depth = 0;
+  readonly frame: Frame = { spans: [], gates: [] };
 
-  constructor(
-    private readonly set: Map<string, Template>,
-    private readonly tmpl: Template,
-    private readonly included: Map<string, number>,
-  ) {}
+  private readonly set: Map<string, Template>;
+  private readonly tmpl: Template;
+  private readonly included: Map<string, number>;
+  private readonly rec: Recorder | null;
+
+  constructor(set: Map<string, Template>, tmpl: Template, included: Map<string, number>, rec: Recorder | null) {
+    this.set = set;
+    this.tmpl = tmpl;
+    this.included = included;
+    this.rec = rec;
+  }
 
   run(dot: Val): string {
-    this.vars = [{ name: "$", value: dot }];
-    this.walk(dot, this.tmpl.root);
+    const path = this.rec?.pathOf(dot) ?? null;
+    this.vars = [{ name: "$", value: dot, path }];
+    this.walk(dot, this.tmpl.root, path);
     return this.out;
+  }
+
+  written(): string {
+    return this.out;
+  }
+
+  private span(kind: Span["kind"], from: number, pos: number, c: Omit<Span, "kind" | "from" | "to" | "pos"> = NOTHING): void {
+    if (this.rec) this.frame.spans.push({ kind, from, to: this.out.length, pos, reads: c.reads, parts: c.parts, pad: c.pad });
   }
 
   private location(pos: number): string {
@@ -1197,14 +1241,22 @@ class Exec {
     const count = this.included.get(name) ?? 0;
     if (count > 1000) throw new FuncError(goErr(`rendering template has a nested reference name: ${name}: unable to execute template`));
     this.included.set(name, count + 1);
+    this.rec?.include(name);
     try {
-      return new Exec(this.set, t, this.included).run(data);
+      return this.nested(t, data);
     } catch (e) {
       if (e instanceof ExecPanic) throw new FuncError(e.err);
       throw e;
     } finally {
       this.included.set(name, count);
     }
+  }
+
+  private nested(t: Template, data: Val): string {
+    const inner = new Exec(this.set, t, this.included, this.rec);
+    const text = inner.run(data);
+    this.rec?.part({ kind: "include", name: t.name, file: t.file, source: t.text, text, spans: inner.frame.spans });
+    return text;
   }
 
   tpl(text: string, data: Val): Val {
@@ -1217,51 +1269,67 @@ class Exec {
       throw e;
     }
     try {
-      return new Exec(local, { name: "gotpl", file: "gotpl", text, root }, this.included).run(data);
+      return new Exec(local, { name: "gotpl", file: "gotpl", text, root }, this.included, this.rec).run(data);
     } catch (e) {
       if (e instanceof ExecPanic) throw new FuncError(goErr(`error during tpl function execution for ${goQuote(text)}: ${e.err.msg}`, e.err));
       throw e;
     }
   }
 
-  private lookup(name: string): Val {
-    for (let i = this.vars.length - 1; i >= 0; i--) if (this.vars[i]?.name === name) return this.vars[i]?.value;
+  private lookup(name: string): Scope {
+    for (let i = this.vars.length - 1; i >= 0; i--) {
+      const v = this.vars[i] as Scope;
+      if (v.name === name) return v;
+    }
     this.errorf(`undefined variable: ${name}`);
   }
 
-  private setVar(name: string, value: Val): void {
+  private setVar(name: string, value: Val, path: string | null): void {
     for (let i = this.vars.length - 1; i >= 0; i--) {
       const v = this.vars[i] as Scope;
       if (v.name === name) {
         v.value = value;
+        v.path = path;
         return;
       }
     }
     this.errorf(`undefined variable: ${name}`);
   }
 
-  private walk(dot: Val, list: Node[]): void {
+  private walk(dot: Val, list: Node[], here: string | null): void {
+    this.here = here;
     for (const n of list) {
+      const from = this.out.length;
       switch (n.t) {
         case "text":
           this.out += n.text;
+          this.span("text", from, n.pos);
           break;
         case "action": {
+          const seen = this.rec?.begin();
           const v = this.pipeline(dot, n.pipe);
+          this.rec?.end();
           if (n.pipe.decl.length === 0) this.out += v === undefined || v === null ? "<no value>" : goPrint(v);
+          this.span("action", from, n.pos, seen);
           break;
         }
         case "if":
         case "with": {
           const mark = this.vars.length;
+          const seen = this.rec?.begin();
           const v = this.pipeline(dot, n.pipe);
-          if (truth(v)) this.walk(n.t === "with" ? v : dot, n.list);
-          else if (n.elseList) this.walk(dot, n.elseList);
+          this.rec?.end();
+          const on = truth(v);
+          if (seen) this.frame.gates.push({ kind: n.t, pos: n.pos, middle: n.middle, end: n.end, runs: on ? 1 : 0, other: !on && n.elseList !== null, reads: seen.reads });
+          if (on) this.walk(n.t === "with" ? v : dot, n.list, n.t === "with" ? this.pathFrom(n.pipe, v) : here);
+          else if (n.elseList) this.walk(dot, n.elseList, here);
+          this.here = here;
           this.vars.length = mark;
           break;
         }
         case "range":
-          this.range(dot, n);
+          this.range(dot, n, here);
+          this.here = here;
           break;
         case "template": {
           const t = this.set.get(n.name);
@@ -1269,11 +1337,15 @@ class Exec {
             this.at(n.namePos, `{{template ${goQuote(n.name)}${n.pipe ? ` ${pipeString(n.pipe)}` : ""}}}`);
             this.errorf(`template ${goQuote(n.name)} not defined`);
           }
+          const seen = this.rec?.begin();
           const data = n.pipe ? this.pipeline(dot, n.pipe) : undefined;
           this.depth++;
           if (this.depth > 100000) this.errorf("exceeded maximum template depth (100000)");
-          this.out += new Exec(this.set, t, this.included).run(data);
+          this.rec?.include(n.name);
+          this.out += this.nested(t, data);
           this.depth--;
+          this.rec?.end();
+          this.span("action", from, n.pos, seen);
           break;
         }
         case "break":
@@ -1286,19 +1358,31 @@ class Exec {
     }
   }
 
-  private range(dot: Val, n: Extract<Node, { list: Node[] }>): void {
+  private pathFrom(pipe: Pipe, v: Val): string | null {
+    const only = pipe.cmds.length === 1 && pipe.cmds[0]?.args.length === 1 ? pipe.cmds[0].args[0] : null;
+    const direct = only && (only.t === "field" || only.t === "var" || only.t === "dot" || only.t === "chain");
+    return this.rec?.pathOf(v, direct ? this.rec.last : null) ?? null;
+  }
+
+  private range(dot: Val, n: Block, here: string | null): void {
     const mark = this.vars.length;
+    const seen = this.rec?.begin();
     const v = this.pipeline(dot, n.pipe);
+    this.rec?.end();
+    const base = this.rec?.pathOf(v) ?? null;
+    let runs = 0;
     const one = (index: Val, elem: Val): boolean => {
       const inner = this.vars.length;
+      const path = base === null ? null : typeof index === "string" ? `${base}.${index}` : `${base}[${runs}]`;
+      runs++;
       if (n.pipe.decl.length > 0) {
         if (n.pipe.decl.length > 1) {
-          this.setTop(2, index);
-          this.setTop(1, elem);
-        } else this.setTop(1, elem);
+          this.setTop(2, index, null);
+          this.setTop(1, elem, path);
+        } else this.setTop(1, elem, path);
       }
       try {
-        this.walk(elem, n.list);
+        this.walk(elem, n.list, this.rec?.pathOf(elem, path) ?? null);
       } catch (e) {
         if (e instanceof Control) {
           this.vars.length = inner;
@@ -1330,13 +1414,16 @@ class Exec {
       this.at(n.pipe.pos, pipeString(n.pipe));
       this.errorf(`range can't iterate over ${goPrint(v)}`);
     }
-    if (!ran && n.elseList) this.walk(dot, n.elseList);
+    if (seen) this.frame.gates.push({ kind: "range", pos: n.pos, middle: n.middle, end: n.end, runs, other: !ran && n.elseList !== null, reads: seen.reads });
+    if (!ran && n.elseList) this.walk(dot, n.elseList, here);
     this.vars.length = mark;
   }
 
-  private setTop(k: number, value: Val): void {
+  private setTop(k: number, value: Val, path: string | null): void {
     const v = this.vars[this.vars.length - k];
-    if (v) v.value = value;
+    if (!v) return;
+    v.value = value;
+    v.path = path;
   }
 
   private pipeline(dot: Val, pipe: Pipe): Val {
@@ -1346,9 +1433,10 @@ class Exec {
       if (value === null) value = undefined;
     }
     const result = value === MISSING ? undefined : value;
+    const path = pipe.decl.length ? this.pathFrom(pipe, result) : null;
     for (const name of pipe.decl) {
-      if (pipe.assign) this.setVar(name, result);
-      else this.vars.push({ name, value: result });
+      if (pipe.assign) this.setVar(name, result, path);
+      else this.vars.push({ name, value: result, path });
     }
     return result;
   }
@@ -1381,6 +1469,7 @@ class Exec {
       case "bool":
         return first.v;
       case "dot":
+        this.rec?.read(this.rec.pathOf(dot, this.here), dot);
         return dot;
       case "nil":
         this.errorf("nil is not a command");
@@ -1397,33 +1486,38 @@ class Exec {
 
   private fieldNode(dot: Val, f: Extract<Arg, { t: "field" }>, args: Arg[] | null, final: Final): Val {
     this.at(f.pos, argString(f));
-    return this.fieldChain(dot, f.idents, args, final);
+    return this.fieldChain(dot, f.idents, args, final, this.rec?.pathOf(dot, this.here) ?? null);
   }
 
   private chainNode(dot: Val, c: Extract<Arg, { t: "chain" }>, args: Arg[] | null, final: Final): Val {
     this.at(c.pos, argString(c));
     const base = this.evalArg(dot, "none", c.node);
     this.at(c.pos, argString(c));
-    return this.fieldChain(base, c.fields, args, final);
+    return this.fieldChain(base, c.fields, args, final, this.rec?.pathOf(base) ?? null);
   }
 
   private variableNode(dot: Val, v: Extract<Arg, { t: "var" }>, args: Arg[] | null, final: Final): Val {
     this.at(v.pos, argString(v));
-    const value = this.lookup(v.idents[0] as string);
+    const { value, path } = this.lookup(v.idents[0] as string);
     if (v.idents.length === 1) {
       if (args) this.notAFunction(args, final);
+      this.rec?.read(path, value);
       return value;
     }
     void dot;
-    return this.fieldChain(value, v.idents.slice(1), args, final);
+    return this.fieldChain(value, v.idents.slice(1), args, final, path);
   }
 
-  private fieldChain(receiver: Val, idents: string[], args: Arg[] | null, final: Final): Val {
+  private fieldChain(receiver: Val, idents: string[], args: Arg[] | null, final: Final, base: string | null): Val {
     let r = receiver;
+    let path = base;
     idents.forEach((name, i) => {
       const last = i === idents.length - 1;
+      if (r === null) this.rec?.read(path, null);
       r = this.field(name, last ? args : null, last ? final : MISSING, r);
+      if (path !== null) path = path ? `${path}.${name}` : name;
     });
+    this.rec?.read(path, r);
     return r;
   }
 
@@ -1459,13 +1553,27 @@ class Exec {
     const argv: Val[] = explicit.map((a, i) => this.evalArg(dot, kindAt(i), a));
     if (final !== MISSING) argv.push(this.validate(final, kindAt(explicit.length)));
     try {
-      return fn.call(argv, this);
+      const value = fn.call(argv, this);
+      if (this.rec) this.note(ident.name, argv, value);
+      return value;
     } catch (e) {
       if (e instanceof FuncError) {
         this.at(cmd.pos, cmdString(cmd));
         this.errorf(`error calling ${ident.name}: ${e.err.msg}`, e.err);
       }
       throw e;
+    }
+  }
+
+  private note(name: string, argv: Val[], value: Val): void {
+    const rec = this.rec as Recorder;
+    if (name === "indent" || name === "nindent") rec.pad((argv[0] as Int).n);
+    else if (name === "toYaml") rec.part({ kind: "yaml", name: rec.pathOf(argv[0], rec.last) ?? "", file: "", source: "", text: value as string, spans: [] });
+    else if (name === "index" || name === "get" || name === "hasKey" || name === "dig") {
+      const from = name === "dig" ? argv[argv.length - 1] : argv[0];
+      const keys = name === "dig" ? argv.slice(0, -2) : argv.slice(1);
+      const base = rec.pathOf(from);
+      if (base !== null) rec.read(keys.reduce<string>((p, k) => (k instanceof Int ? `${p}[${k.n}]` : `${p}.${String(k)}`), base), name === "hasKey" ? (value ? true : null) : value);
     }
   }
 
@@ -1491,6 +1599,7 @@ class Exec {
     this.at(n.pos, argString(n));
     switch (n.t) {
       case "dot":
+        this.rec?.read(this.rec.pathOf(dot, this.here), dot);
         return this.validate(dot, kind);
       case "nil":
         if (kind === "any" || kind === "map" || kind === "list") return null;
@@ -1553,10 +1662,20 @@ export function parseTemplates(files: readonly TemplateFile[]): Map<string, Temp
   return set;
 }
 
-export function execute(set: Map<string, Template>, name: string, data: V): string {
+export function executeTraced(set: Map<string, Template>, name: string, data: V): { trace: Trace; panic: ExecPanic | null } {
   const t = set.get(name);
-  if (!t) return "";
-  return new Exec(set, t, new Map()).run(data);
+  if (!t) return { trace: { text: "", frame: { spans: [], gates: [] }, failed: null }, panic: null };
+  const rec = new Recorder(data);
+  const exec = new Exec(set, t, new Map(), rec);
+  let panic: ExecPanic | null = null;
+  try {
+    exec.run(data);
+  } catch (e) {
+    if (!(e instanceof ExecPanic)) throw e;
+    panic = e;
+  }
+  const open = panic ? rec.stack[0] : undefined;
+  return { trace: { text: exec.written(), frame: exec.frame, failed: panic ? { reads: open?.reads ?? [], names: open?.names ?? [] } : null }, panic };
 }
 
 export function unwrapChain(err: GoErr): GoErr[] {

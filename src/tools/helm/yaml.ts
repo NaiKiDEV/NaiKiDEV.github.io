@@ -1,8 +1,11 @@
 export class Int {
-  constructor(
-    readonly n: number,
-    readonly kind: "int" | "int64" = "int64",
-  ) {}
+  readonly n: number;
+  readonly kind: "int" | "int64";
+
+  constructor(n: number, kind: "int" | "int64" = "int64") {
+    this.n = n;
+    this.kind = kind;
+  }
 }
 
 export type V = null | boolean | string | number | Int | V[] | VMap;
@@ -19,13 +22,17 @@ export interface Mark {
 }
 
 export class YamlError extends Error {
-  constructor(
-    readonly problem: string,
-    readonly mark: Mark,
-    readonly scanner: boolean,
-    readonly context: Mark | null,
-  ) {
+  readonly problem: string;
+  readonly mark: Mark;
+  readonly scanner: boolean;
+  readonly context: Mark | null;
+
+  constructor(problem: string, mark: Mark, scanner: boolean, context: Mark | null) {
     super(problem);
+    this.problem = problem;
+    this.mark = mark;
+    this.scanner = scanner;
+    this.context = context;
   }
 
   get text(): string {
@@ -619,7 +626,11 @@ function node(kind: YNode["kind"], start: Mark, extra: Partial<YNode> = {}): YNo
 }
 
 class Parser {
-  constructor(private readonly sc: Scanner) {}
+  private readonly sc: Scanner;
+
+  constructor(sc: Scanner) {
+    this.sc = sc;
+  }
 
   private fail(problem: string, at: Mark, context: Mark | null = null): never {
     throw new YamlError(problem, at, false, context);

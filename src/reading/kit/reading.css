@@ -258,6 +258,28 @@
 .rd-code .line[data-hit="teal"] { --tone: var(--teal); }
 .rd-code .line[data-hit="text"] { --tone: var(--text-soft); }
 
+.rd-code .line[data-mark]:not([data-hit])::before {
+  color: var(--mark);
+}
+
+.rd-code .line:is([data-mark="accent"], [data-cue="accent"]) { --mark: var(--accent); }
+.rd-code .line:is([data-mark="ok"], [data-cue="ok"]) { --mark: var(--ok); }
+.rd-code .line:is([data-mark="blue"], [data-cue="blue"]) { --mark: var(--blue); }
+.rd-code .line:is([data-mark="violet"], [data-cue="violet"]) { --mark: var(--violet); }
+.rd-code .line:is([data-mark="error"], [data-cue="error"]) { --mark: var(--error); }
+.rd-code .line:is([data-mark="teal"], [data-cue="teal"]) { --mark: var(--teal); }
+.rd-code .line:is([data-mark="text"], [data-cue="text"]) { --mark: var(--text); }
+
+.rd-code .line.is-cue {
+  animation: rd-cue 1.1s var(--ease-out);
+}
+
+@keyframes rd-cue {
+  from {
+    background: color-mix(in srgb, var(--mark) 26%, transparent);
+  }
+}
+
 .rd-code .line.is-flash::after {
   content: "";
   position: absolute;

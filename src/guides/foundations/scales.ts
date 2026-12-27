@@ -1,4 +1,4 @@
-import type { Overrides } from "../kit/resolve";
+import type { Overrides } from "../kit/resolve.ts";
 
 export type Grid = "4" | "8";
 export type Density = "comfortable" | "compact";

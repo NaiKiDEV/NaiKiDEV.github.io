@@ -1,4 +1,5 @@
 import { BUFFER, STAGE, TEXTURE, type Gpu } from "./gpu.ts";
+import { cross, dot, identity, lookAt, multiply, perspective, rotateX, rotateY, sub, unit, type Mat4, type V3 } from "./matrix.ts";
 import type { ResolvedScene } from "./preset.ts";
 
 export const FLOATS_PER_VERTEX = 8;
@@ -62,20 +63,6 @@ export function mipChain(img: Image): Image[] {
     out.push(cur);
   }
   return out;
-}
-
-type V3 = [number, number, number];
-
-function sub(a: V3, b: V3): V3 {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function cross(a: V3, b: V3): V3 {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-function dot(a: V3, b: V3): number {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
 function pushTriangle(out: number[], verts: [V3, V3, [number, number]][]): void {
@@ -160,101 +147,25 @@ export function checker(size = 256, tiles = 8): { width: number; height: number;
   return { width: size, height: size, pixels };
 }
 
-export type Mat4 = Float32Array;
-
-function identity(): Mat4 {
-  const m = new Float32Array(16);
-  m[0] = m[5] = m[10] = m[15] = 1;
-  return m;
-}
-
-export function multiply(a: Mat4, b: Mat4): Mat4 {
-  const out = new Float32Array(16);
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) sum += a[k * 4 + r]! * b[c * 4 + k]!;
-      out[c * 4 + r] = sum;
-    }
-  }
-  return out;
-}
-
-function rotateX(angle: number): Mat4 {
-  const m = identity();
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  m[5] = c;
-  m[6] = s;
-  m[9] = -s;
-  m[10] = c;
-  return m;
-}
-
-function rotateY(angle: number): Mat4 {
-  const m = identity();
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  m[0] = c;
-  m[2] = -s;
-  m[8] = s;
-  m[10] = c;
-  return m;
-}
-
-function perspective(fov: number, aspect: number, near: number, far: number): Mat4 {
-  const f = 1 / Math.tan(fov / 2);
-  const m = new Float32Array(16);
-  m[0] = f / aspect;
-  m[5] = f;
-  m[10] = far / (near - far);
-  m[11] = -1;
-  m[14] = (near * far) / (near - far);
-  return m;
-}
-
-function lookAt(eye: V3, target: V3, up: V3): Mat4 {
-  const zRaw = sub(eye, target);
-  const zl = Math.hypot(...zRaw);
-  const z: V3 = [zRaw[0] / zl, zRaw[1] / zl, zRaw[2] / zl];
-  const xRaw = cross(up, z);
-  const xl = Math.hypot(...xRaw);
-  const x: V3 = [xRaw[0] / xl, xRaw[1] / xl, xRaw[2] / xl];
-  const y = cross(z, x);
-  const m = identity();
-  m[0] = x[0];
-  m[4] = x[1];
-  m[8] = x[2];
-  m[1] = y[0];
-  m[5] = y[1];
-  m[9] = y[2];
-  m[2] = z[0];
-  m[6] = z[1];
-  m[10] = z[2];
-  m[12] = -dot(x, eye);
-  m[13] = -dot(y, eye);
-  m[14] = -dot(z, eye);
-  return m;
-}
-
 export interface FrameValues {
   readonly viewProj: Mat4;
   readonly model: Mat4;
   readonly light: V3;
+  readonly eye: V3;
+  readonly near: number;
+  readonly far: number;
   readonly time: number;
   readonly width: number;
   readonly height: number;
 }
 
 export function frameValues(scene: ResolvedScene, time: number, width: number, height: number): FrameValues {
-  const { distance, tilt, fov } = scene.camera;
+  const { distance, tilt, fov, near, far } = scene.camera;
   const eye: V3 = [0, Math.sin(tilt) * distance, Math.cos(tilt) * distance];
   const view = lookAt(eye, [0, 0, 0], [0, 1, 0]);
-  const proj = perspective(fov, width / Math.max(1, height), 0.1, 20);
+  const proj = perspective(fov, width / Math.max(1, height), near, far);
   const model = scene.mesh === "screen" ? identity() : multiply(rotateY(time * scene.spin), rotateX(1.05));
-  const l: V3 = [0.45, 0.8, 0.4];
-  const ll = Math.hypot(...l);
-  return { viewProj: multiply(proj, view), model, light: [l[0] / ll, l[1] / ll, l[2] / ll], time, width, height };
+  return { viewProj: multiply(proj, view), model, light: unit([0.45, 0.8, 0.4]), eye, near, far, time, width, height };
 }
 
 export function packFrame(v: FrameValues): Float32Array {

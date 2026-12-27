@@ -1,0 +1,82 @@
+---
+import { resolve } from "../kit/resolve";
+import { BOX_OFFICE } from "../kit/tokens";
+import { START, overrides, row } from "./decisions";
+import { MAP_HEIGHT, PRIMITIVES, ROLES, WIRE_A, WIRE_B, aliasWire, primitiveOf, primitiveY, useWire } from "./map";
+
+const resolved = resolve(BOX_OFFICE, { mode: START.mode, overrides: overrides(START) });
+const used = new Set(ROLES.map((r) => primitiveOf(resolved, r.path)));
+const kind = (path: string) => (path.startsWith("color") ? "is-colour" : "is-radius");
+const swatch = (path: string, value: string) => (path.startsWith("color") ? `background:${value}` : `border-top-left-radius:${value}`);
+const valueOf = (path: string) => resolved.get(path)?.value ?? "";
+---
+
+<div class="fl-map" data-map data-part="tokens" style={`--fl-h:${MAP_HEIGHT}px;--fl-wa:${WIRE_A}px;--fl-wb:${WIRE_B}px`}>
+  <div class="fl-heads">
+    <p class="fl-head-value">Value</p>
+    <p class="fl-head-p" data-part="tier-primitive">Primitive token</p>
+    <p class="fl-head-s" data-part="tier-semantic">Semantic token</p>
+    <p class="fl-head-c" data-part="tier-component">Component token</p>
+  </div>
+  <div class="fl-field">
+    <ul class="fl-prims">
+      {
+        PRIMITIVES.map((p) => (
+          <li class="fl-node fl-prim" data-prim={p.path} data-used={used.has(p.path) ? "" : undefined} data-part="tier-primitive" style={`--y:${p.y}px`}>
+            <span class:list={["fl-swatch", kind(p.path)]} style={swatch(p.path, valueOf(p.path))} />
+            <span class="fl-value">{valueOf(p.path)}</span>
+            <span class="fl-name">{p.path}</span>
+          </li>
+        ))
+      }
+    </ul>
+
+    <svg class="fl-wires fl-wires-a" width={WIRE_A} height={MAP_HEIGHT} aria-hidden="true">
+      {ROLES.map((r) => <path class="fl-wire" data-alias={r.path} d={aliasWire(r, primitiveY(primitiveOf(resolved, r.path)))} />)}
+    </svg>
+    <svg class="fl-wires fl-wires-b" width={WIRE_B} height={MAP_HEIGHT} aria-hidden="true">
+      {
+        ROLES.flatMap((r) =>
+          r.uses.map((u) => (
+            <>
+              <path class="fl-wire" data-use={u.path} d={useWire(r, u)} />
+              <path class="fl-run" data-run={u.path} pathLength="1" d={useWire(r, u)} />
+            </>
+          )),
+        )
+      }
+    </svg>
+
+    <ul class="fl-roles">
+      {
+        ROLES.map((r) => {
+          const now = row(resolved, r.uses[0].path);
+          return (
+            <li class="fl-role" data-role={r.path}>
+              <p class="fl-now" data-part="tier-primitive" data-now>
+                <span class:list={["fl-swatch", kind(r.path)]} data-cell="swatch" style={swatch(r.path, now.value)} />
+                <span class="fl-value" data-cell="value">
+                  {now.value}
+                </span>
+                <span class="fl-name" data-cell="primitive">
+                  {now.primitive}
+                </span>
+              </p>
+              <p class="fl-node fl-sem" tabindex="0" data-node={r.path} data-part="tier-semantic" style={`--y:${r.y}px`}>
+                <span class="fl-name">{r.path}</span>
+              </p>
+              <ul class="fl-uses">
+                {r.uses.map((u) => (
+                  <li class="fl-node fl-comp" tabindex="0" data-node={u.path} data-part="tier-component" style={`--y:${u.y}px`}>
+                    <span class="fl-name">{u.path}</span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })
+      }
+    </ul>
+    <span class="fl-rail" data-trunk="library" aria-hidden="true"></span>
+  </div>
+</div>

@@ -1,7 +1,5 @@
 import type { Blueprint } from "../kit/types";
-
-const checkout = { x: 285, y: 24, w: 150, h: 46 };
-const order = { x: 285, y: 480, w: 150, h: 54 };
+import { arrows, pieces, regions, variants } from "./layout";
 
 export const blueprint: Blueprint = {
   slug: "composition",
@@ -9,91 +7,19 @@ export const blueprint: Blueprint = {
   summary: "How a class adds behaviour through a subclass, a wrapper or a part it calls, and why I build on composition.",
   topics: ["structure"],
   order: 11,
-  size: { w: 720, h: 600 },
+  size: { w: 720, h: 570 },
   intro: [
     "Inheritance and composition are the two ways a class in an object-oriented language reuses the behaviour of another. A subclass inherits the code of its base class and overrides the methods it changes. A composed class holds other objects and calls them through their interfaces, so it depends only on what those interfaces promise. The authors of Design Patterns (1994) recommend favouring composition, because a subclass depends on how its base class is implemented and its combination of behaviour is fixed when the code is written. The variants differ in where an added rule lives: in a subclass, in a wrapper that forwards to the original object, or in a part that the class calls.",
     "The example is an order for seats, where an online order accepts at most 6 seats and members pay 10% less.",
   ],
-  pieces: [
-    { id: "checkout", label: "Checkout", sub: "application service" },
-    { id: "onlineMember", label: "Online member order", sub: "6 seats, 10% off" },
-    { id: "online", label: "Online order", sub: "at most 6 seats" },
-    { id: "member", label: "Member order", sub: "10% off" },
-    { id: "order", label: "Order", sub: "base class", shape: "core" },
-    { id: "rule", label: "Seat rule", sub: "interface", shape: "port" },
-    { id: "pricing", label: "Pricing", sub: "interface", shape: "port" },
-    { id: "standard", label: "Standard price", sub: "full price" },
-  ],
-  regions: [],
-  arrows: [
-    { id: "i-checkout-om", from: "checkout", to: "onlineMember", kind: "depends" },
-    { id: "i-checkout-online", from: "checkout", to: "online", kind: "depends" },
-    { id: "i-om-online", from: "onlineMember", to: "online", kind: "depends", label: "extends" },
-    { id: "online-order", from: "online", to: "order", kind: "depends", label: "extends" },
-    { id: "i-member-order", from: "member", to: "order", kind: "depends", label: "extends" },
-
-    { id: "w-checkout-member", from: "checkout", to: "member", kind: "depends" },
-    { id: "w-checkout-online", from: "checkout", to: "online", kind: "depends" },
-    { id: "w-member-online", from: "member", to: "online", kind: "depends", label: "wraps" },
-
-    { id: "p-checkout-order", from: "checkout", to: "order", kind: "depends" },
-    { id: "p-order-rule", from: "order", to: "rule", kind: "depends" },
-    { id: "p-order-pricing", from: "order", to: "pricing", kind: "depends" },
-    { id: "p-limit-rule", from: "online", to: "rule", kind: "depends", label: "implements" },
-    { id: "p-standard-pricing", from: "standard", to: "pricing", kind: "depends", label: "implements" },
-    { id: "p-member-pricing", from: "member", to: "pricing", kind: "depends", label: "implements" },
-  ],
-  variants: [
-    {
-      id: "inherit",
-      label: "Inheritance",
-      pieces: {
-        checkout,
-        onlineMember: { x: 40, y: 180, w: 210, h: 50 },
-        online: { x: 150, y: 330, w: 180, h: 50 },
-        member: { x: 430, y: 330, w: 170, h: 50 },
-        order,
-      },
-      regions: {},
-      arrows: ["i-checkout-om", "i-checkout-online", "i-om-online", "online-order", "i-member-order"],
-    },
-    {
-      id: "wrap",
-      label: "Wrappers",
-      pieces: {
-        checkout,
-        member: { x: 110, y: 175, w: 180, h: 50 },
-        online: { x: 270, y: 330, w: 180, h: 50 },
-        order,
-      },
-      regions: {},
-      labels: { online: "Seat limit", member: "Member price" },
-      subs: { order: "wrapped class" },
-      arrowLabels: { "online-order": "wraps" },
-      arrows: ["w-checkout-member", "w-checkout-online", "w-member-online", "online-order"],
-    },
-    {
-      id: "parts",
-      label: "Parts",
-      pieces: {
-        checkout,
-        order: { x: 285, y: 180, w: 150, h: 54 },
-        rule: { x: 80, y: 330, w: 170, h: 46 },
-        pricing: { x: 470, y: 330, w: 170, h: 46 },
-        online: { x: 80, y: 480, w: 170, h: 50 },
-        standard: { x: 360, y: 480, w: 150, h: 50 },
-        member: { x: 550, y: 480, w: 140, h: 50 },
-      },
-      regions: {},
-      labels: { online: "Seat limit", member: "Member price" },
-      subs: { order: "rules and pricing" },
-      arrows: ["p-checkout-order", "p-order-rule", "p-order-pricing", "p-limit-rule", "p-standard-pricing", "p-member-pricing"],
-    },
-  ],
+  pieces,
+  regions,
+  arrows,
+  variants,
   scenarios: [
     { id: "four", label: "Member, four seats", tone: "write" },
     { id: "eight", label: "Eight seats", tone: "write" },
-    { id: "change", label: "After Order changes", tone: "write" },
+    { id: "change", label: "Order changed", tone: "write" },
     { id: "join", label: "Joins as a member", tone: "event" },
   ],
   sections: [

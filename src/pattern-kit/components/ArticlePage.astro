@@ -5,7 +5,7 @@ import StageToggle from "../../components/StageToggle.astro";
 import Board from "../../components/Board.astro";
 import Prose from "./Prose.astro";
 import Windows from "./Windows.astro";
-import { codeTokens, lessonJson, paragraphs, termPieces } from "../view";
+import { codeTokens, lessonJson, paragraphs, termPieces, windowTitles } from "../view";
 import { url } from "../../lib/url";
 import type { Pattern } from "../../lib/content";
 
@@ -21,6 +21,7 @@ const tokens = codeTokens(pattern);
 const steps = data.steps.map((s) => ({ ...s, text: [...paragraphs(s.body), ...paragraphs(s.detail)] }));
 const lessonData = lessonJson(pattern);
 const codeHref = url(`/patterns/${pattern.id}/code/`);
+const titles = windowTitles(pattern);
 const marks = [data.title, ...steps.map((s) => s.title)];
 ---
 
@@ -90,6 +91,11 @@ const marks = [data.title, ...steps.map((s) => s.title)];
           <Windows pattern={pattern} />
         </div>
         <div class="stage-bar">
+          <div class="stage-views" role="group" aria-label="Windows">
+            {data.windows.map((id) => (
+              <button type="button" class="stage-view" data-view={id} aria-pressed="false">{titles[id]}</button>
+            ))}
+          </div>
           <button type="button" class="stage-replay" data-replay disabled>Run again</button>
         </div>
       </aside>

@@ -2,6 +2,7 @@
 import GuidePage from "../kit/GuidePage.astro";
 import Prose from "../kit/Prose.astro";
 import Section from "../kit/Section.astro";
+import Corners from "./Corners.astro";
 import Roles from "./Roles.astro";
 import Scales from "./Scales.astro";
 import { guide } from "./guide";
@@ -93,6 +94,7 @@ import "./foundations.css";
         "When a rounded shape sits inside another, the inner radius is usually the outer radius minus the padding between them, which keeps the two curves concentric. With equal radii the gap between the shapes is wider at the corners than along the sides.",
       ]}
     />
+    <Corners />
   </Section>
 
   <Section id="elevation" title="Elevation">

@@ -2,14 +2,15 @@
 import { Code } from "astro:components";
 import CopyButton from "../../components/CopyButton.astro";
 import { numberedLines } from "./lines";
-import { permalink, type Excerpt, type Source } from "./source";
+import { permalink, type Excerpt, type Source, type Tone } from "./source";
 
 interface Props {
   source: Source;
   excerpt: Excerpt;
+  marks?: ReadonlyMap<string, Tone>;
 }
 
-const { source, excerpt } = Astro.props;
+const { source, excerpt, marks } = Astro.props;
 const href = permalink(source, excerpt);
 ---
 
@@ -22,7 +23,7 @@ const href = permalink(source, excerpt);
     </a>
   </figcaption>
   <div class="code-block rd-code">
-    <Code code={excerpt.code.trimEnd()} lang="ts" theme="github-dark-dimmed" transformers={[numberedLines(excerpt.file, excerpt.start)]} />
+    <Code code={excerpt.code.trimEnd()} lang="ts" theme="github-dark-dimmed" transformers={[numberedLines(excerpt.file, excerpt.start, marks)]} />
     <CopyButton />
   </div>
 </figure>

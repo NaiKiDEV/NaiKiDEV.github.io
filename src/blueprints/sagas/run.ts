@@ -1,39 +1,29 @@
-import type { BlueprintRuntime, RunContext } from "../kit/types";
-import { paint, type Flow, type Scenario } from "./common";
-import { one } from "./one";
+import type { BlueprintRuntime, Runner } from "../kit/types";
 import { choreo } from "./choreo";
+import type { Flow } from "./common";
 import { managed } from "./managed";
+import { one } from "./one";
+import { view } from "./view";
+import type { SagaWorld, Scenario } from "./world";
 
-const flows: Readonly<Record<string, Flow>> = { one, choreo, pm: managed };
+const flows: Readonly<Record<string, Flow<SagaWorld>>> = { one, choreo, pm: managed };
+const worlds = new Map<string, SagaWorld>();
 
-function writes(ctx: RunContext): RunContext {
-  return {
-    variant: ctx.variant,
-    signal: ctx.signal,
-    hop: (arrow, label, options = {}) => ctx.hop(arrow, label, { tone: "write", ...options }),
-    note: (text, tone) => ctx.note(text, tone),
-    mark: (piece, text, tone) => ctx.mark(piece, text, tone),
-    wait: (ms) => ctx.wait(ms),
-  };
+function world(variant: string, scenario?: Scenario): SagaWorld {
+  let w = scenario ? undefined : worlds.get(variant);
+  if (!w) {
+    w = flows[variant]!.start(scenario ?? "order");
+    worlds.set(variant, w);
+  }
+  return w;
 }
 
-function scenario(id: Scenario) {
-  return async (outer: RunContext): Promise<void> => {
-    const ctx = writes(outer);
-    const flow = flows[ctx.variant];
-    if (!flow) throw new Error(`No flow for ${ctx.variant}`);
-    flow.reset(id);
-    paint(ctx, flow.marks());
-    await flow.run(ctx, id);
-  };
-}
+const play = (scenario: Scenario): Runner => async (ctx) => {
+  await ctx.wait(0);
+  await flows[ctx.variant]!.run(ctx, world(ctx.variant, scenario), scenario);
+};
 
 export const runtime: BlueprintRuntime = {
-  scenarios: {
-    order: scenario("order"),
-    declined: scenario("declined"),
-    timeout: scenario("timeout"),
-    twice: scenario("twice"),
-  },
-  marks: (variant) => flows[variant]?.marks() ?? {},
+  scenarios: { order: play("order"), declined: play("declined"), timeout: play("timeout"), twice: play("twice") },
+  view: (variant) => view(world(variant)),
 };

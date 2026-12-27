@@ -1,6 +1,7 @@
 ---
 import Specimen from "../kit/Specimen.astro";
 import Choices from "../kit/Choices.astro";
+import Leaders from "../kit/Leaders.astro";
 import { LOCALES, START, STORED, ZONES, render } from "./locale";
 
 const r = render(START.locale, START.zone);
@@ -13,7 +14,7 @@ const locales = LOCALES.map((l) => ({ id: l.id, label: l.label }));
     <Choices name="zone" label="Reader's time zone" options={ZONES} value={START.zone} />
   </div>
 
-  <div class="pf-layout">
+  <div class="pf-layout" data-mirror>
     <div class="ds pf-app" lang={r.lang} data-app>
       <section class="ds-screen pf-screen" aria-label="Order">
         <header class="ds-bar">
@@ -65,6 +66,8 @@ const locales = LOCALES.map((l) => ({ id: l.id, label: l.label }));
         }
       </tbody>
     </table>
+
+    <Leaders name="formats" />
   </div>
 </Specimen>
 

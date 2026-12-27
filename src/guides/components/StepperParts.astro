@@ -1,0 +1,17 @@
+---
+import { STEPPER, sizeStyle } from "./spec";
+---
+
+<div class="cp-stepper" style={sizeStyle("medium")}>
+  <span class="ds-label cp-label">{STEPPER.label}</span>
+  <div class="cp-control">
+    <span class="cp-step">
+      <svg viewBox="0 0 16 16"><path d="M3.5 8h9" /></svg>
+    </span>
+    <span class="cp-value">{STEPPER.value}</span>
+    <span class="cp-step">
+      <svg viewBox="0 0 16 16"><path d="M3.5 8h9M8 3.5v9" /></svg>
+    </span>
+  </div>
+  <p class="cp-message">{STEPPER.hint}</p>
+</div>

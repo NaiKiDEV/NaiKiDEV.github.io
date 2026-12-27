@@ -1,5 +1,5 @@
 import type { Query, QueryCacheNotifyEvent, QueryClient } from "@tanstack/react-query";
-import { emitTrace } from "../../../pattern-kit/bus";
+import { emitTrace, type TraceTone } from "../../../pattern-kit/bus";
 import type { RestoreRecord } from "./demo";
 
 interface Screen {
@@ -9,6 +9,26 @@ interface Screen {
 }
 
 const screen: Screen = { ranking: "", climate: "", offline: false };
+const latest = new Map<string, number>();
+let root: number | null = null;
+
+export function noteRoot(trace: number): void {
+  root = trace;
+  latest.clear();
+}
+
+export function causeFor(family: string): number | null {
+  return latest.get(family) ?? root;
+}
+
+export function noteLatest(family: string, trace: number): void {
+  latest.set(family, trace);
+}
+
+function traceHook(query: Query, label: string, tone: TraceTone = "call", detail?: string): void {
+  const family = String(query.queryKey[0]);
+  noteLatest(family, emitTrace({ layer: "logic", piece: "hook", label, tone, detail, from: causeFor(family) }).id);
+}
 
 function keyOf(query: Query): string {
   return `[${query.queryKey.map((part) => JSON.stringify(part)).join(", ")}]`;
@@ -24,11 +44,11 @@ function sizeOfData(data: unknown): number {
 
 function onUpdated(query: Query, type: string): void {
   const key = keyOf(query);
-  if (type === "fetch" && query.state.fetchStatus === "fetching") emitTrace({ layer: "logic", piece: "hook", label: `fetch ${key}` });
-  else if (type === "pause") emitTrace({ layer: "logic", piece: "hook", label: `${key} paused, offline`, tone: "error" });
-  else if (type === "continue") emitTrace({ layer: "logic", piece: "hook", label: `${key} resumed` });
-  else if (type === "success") emitTrace({ layer: "logic", piece: "hook", label: `${key}: ${plural(sizeOfData(query.state.data), "place")}`, tone: "return" });
-  else if (type === "error") emitTrace({ layer: "logic", piece: "hook", label: `${key} failed`, detail: query.state.error?.message, tone: "error" });
+  if (type === "fetch" && query.state.fetchStatus === "fetching") traceHook(query, `fetch ${key}`);
+  else if (type === "pause") traceHook(query, `${key} paused, offline`, "error");
+  else if (type === "continue") traceHook(query, `${key} resumed`);
+  else if (type === "success") traceHook(query, `${key}: ${plural(sizeOfData(query.state.data), "place")}`, "return");
+  else if (type === "error") traceHook(query, `${key} failed`, "error", query.state.error?.message);
 }
 
 export function traceCache(client: QueryClient, restore: RestoreRecord | null): () => void {
@@ -42,12 +62,12 @@ export function traceCache(client: QueryClient, restore: RestoreRecord | null): 
       flush = window.setTimeout(() => {
         const dropped = restore?.dropped.length ?? 0;
         const label = dropped > 0 ? `restored ${restored}, dropped ${dropped}` : `restored ${plural(restored, "query", "queries")}`;
-        emitTrace({ layer: "logic", piece: "cache", label: `${label} from IndexedDB`, tone: "return" });
+        emitTrace({ layer: "logic", piece: "cache", label: `${label} from IndexedDB`, tone: "return", from: root });
       }, 0);
       return;
     }
     if (event.type === "observerAdded" && query.state.status === "success" && query.state.fetchStatus === "idle" && !query.isStale()) {
-      emitTrace({ layer: "logic", piece: "hook", label: `${keyOf(query)} from cache`, tone: "return" });
+      traceHook(query, `${keyOf(query)} from cache`, "return");
       return;
     }
     if (event.type === "updated") onUpdated(query, event.action.type);
@@ -78,19 +98,19 @@ export function readScreen(host: HTMLElement): void {
     screen.ranking = ranking;
     screen.offline = false;
     const top = scored[0];
-    emitTrace({ layer: "services", piece: "core", label: `rankPlaces: ${text(top?.querySelector(".place-name") ?? null)} first`, detail: ranking.split(",").join("\n"), tone: "return" });
-    emitTrace({ layer: "presentation", piece: "list", label: `SunnyPlaces: ${plural(rows.length, "row")}`, tone: "return" });
+    const ranked = emitTrace({ layer: "services", piece: "core", label: `rankPlaces: ${text(top?.querySelector(".place-name") ?? null)} first`, detail: ranking.split(",").join("\n"), tone: "return", from: causeFor("forecasts") });
+    emitTrace({ layer: "presentation", piece: "list", label: `SunnyPlaces: ${plural(rows.length, "row")}`, tone: "return", from: ranked.id });
   }
   const hours = rows.map((row) => [text(row.querySelector(".place-name")), text(row.querySelector(".place-last"))]).filter(([, h]) => h !== "");
   const climate = hours.map(([name, h]) => `${name}:${h}`).sort().join(",");
   if (hours.length > 0 && climate !== screen.climate) {
     screen.climate = climate;
-    emitTrace({ layer: "services", piece: "core", label: `averageHours: ${plural(hours.length, "place")}`, tone: "return" });
+    emitTrace({ layer: "services", piece: "core", label: `averageHours: ${plural(hours.length, "place")}`, tone: "return", from: causeFor("climate") });
   }
   const offline = scored.length === 0 && text(rows[0]?.querySelector(".place-score") ?? null) === "Offline";
   if (offline && !screen.offline) {
     screen.offline = true;
     screen.ranking = "";
-    emitTrace({ layer: "presentation", piece: "list", label: `SunnyPlaces: ${plural(rows.length, "row")}, no forecast`, tone: "error" });
+    emitTrace({ layer: "presentation", piece: "list", label: `SunnyPlaces: ${plural(rows.length, "row")}, no forecast`, tone: "error", from: causeFor("forecasts") });
   }
 }

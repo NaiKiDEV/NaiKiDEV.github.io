@@ -1,20 +1,25 @@
-import { choiceValues, onChoice } from "../kit/client";
-import { applyTokens, resolve } from "../kit/resolve";
+import { choiceValues, onChoice } from "../kit/client.ts";
+import { onBoxChange } from "../kit/leaders.ts";
+import { flash, still } from "../kit/motion.ts";
+import { applyTokens, resolve } from "../kit/resolve.ts";
 import {
   API_SLOTS,
   CONTROLS,
   CURRENT_VERSION,
+  LANES,
   LEVEL_LABEL,
   TOKENS,
   api,
+  bump,
   changelog,
+  digits,
   examples,
   levelOf,
   nextVersion,
   overrides,
   release,
   type Release,
-} from "./changes";
+} from "./changes.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -25,6 +30,21 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
 
 function setText(node: Element | null, value: string): void {
   if (node && node.textContent !== value) node.textContent = value;
+}
+
+function mark(node: Element): string {
+  const { variant, size } = (node as HTMLElement).dataset;
+  return [(node.textContent ?? "").replace(/\s+/g, ""), variant, size].join("|");
+}
+
+function swap(host: Element, next: readonly HTMLElement[], show: (el: HTMLElement) => void): void {
+  const before = new Set([...host.children].map(mark));
+  host.replaceChildren(...next);
+  for (const child of next) if (!before.has(mark(child)) && child.textContent) show(child);
+}
+
+function appear(node: HTMLElement): void {
+  if (!still()) node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "ease-out" });
 }
 
 const fig = document.querySelector<HTMLElement>('[data-specimen="release"]');
@@ -54,7 +74,7 @@ if (fig) {
       }
       out.push(tr);
     }
-    body.replaceChildren(...out);
+    swap(body, out, flash);
   };
 
   const renderLog = (r: Release) => {
@@ -64,19 +84,22 @@ if (fig) {
       log.replaceChildren(el("li", "ds-muted", `No changes since ${CURRENT_VERSION}.`));
       return;
     }
-    log.replaceChildren(
-      ...entries.map((e) => {
+    swap(
+      log,
+      entries.map((e) => {
         const li = el("li");
         li.append(el("span", "rl-cat", e.category), el("span", undefined, e.text));
         return li;
       }),
+      flash,
     );
   };
 
   const renderExamples = (r: Release) => {
     if (!shelf) return;
-    shelf.replaceChildren(
-      ...examples(r).map((e) => {
+    swap(
+      shelf,
+      examples(r).map((e) => {
         const b = el("button", "ds-button", e.label);
         b.type = "button";
         b.tabIndex = -1;
@@ -84,7 +107,45 @@ if (fig) {
         b.dataset.size = e.size;
         return b;
       }),
+      appear,
     );
+  };
+
+  const changes = fig.querySelector<HTMLElement>("[data-changes]");
+  const marks = [...fig.querySelectorAll<HTMLElement>("[data-mark]")];
+  const tracks = new Map([...fig.querySelectorAll<HTMLElement>("[data-track]")].map((track) => [track.dataset.track, track]));
+  const cells = [...fig.querySelectorAll<HTMLElement>("[data-digits] > span")];
+  let top = bump(release(choiceValues(fig)));
+
+  const drawLanes = (r: Release) => {
+    if (!changes) return;
+    const start = changes.getBoundingClientRect().top;
+    const rows = marks.map((mark) => {
+      const box = mark.getBoundingClientRect();
+      return { mark, level: levelOf(mark.dataset.mark as keyof Release, r), y: (box.top + box.bottom) / 2 - start };
+    });
+    const next = bump(r);
+    const digit = digits(r);
+    for (const { mark, level } of rows) {
+      mark.toggleAttribute("data-on", level !== null);
+      mark.toggleAttribute("data-top", level !== null && level === next);
+      if (level) mark.style.setProperty("--lane", String(LANES.findIndex((lane) => lane.id === level)));
+    }
+    for (const { id } of LANES) {
+      const track = tracks.get(id);
+      const from = rows.find((row) => row.level === id)?.y;
+      if (!track) continue;
+      track.toggleAttribute("data-top", id === next);
+      track.style.setProperty("--from", from === undefined ? "100%" : `${from}px`);
+      if (id === next && next !== top && !still()) track.animate([{ "--to": "100%" }, { "--to": "0%" }], { duration: 420, easing: "ease-in-out" });
+    }
+    cells.forEach((cell, i) => {
+      if (cell.textContent !== (digit[i]?.text ?? "")) appear(cell);
+      cell.textContent = digit[i]?.text ?? "";
+      cell.dataset.role = digit[i]?.role ?? "";
+    });
+    fig.querySelector("[data-none]")?.toggleAttribute("hidden", next !== null);
+    top = next;
   };
 
   const update = () => {
@@ -95,8 +156,12 @@ if (fig) {
     }
     const next = nextVersion(r);
     setText(fig.querySelector("[data-next]"), next ?? "None");
-    setText(fig.querySelector("[data-doc-version]"), next ?? CURRENT_VERSION);
-    setText(fig.querySelector("[data-log-version]"), next ?? CURRENT_VERSION);
+    for (const tag of fig.querySelectorAll<HTMLElement>("[data-doc-version], [data-log-version]")) {
+      const changed = tag.textContent?.trim() !== (next ?? CURRENT_VERSION);
+      setText(tag, next ?? CURRENT_VERSION);
+      if (changed) flash(tag);
+    }
+    drawLanes(r);
     renderApi(r);
     renderLog(r);
     renderExamples(r);
@@ -104,4 +169,5 @@ if (fig) {
   };
 
   onChoice(fig, update);
+  if (changes) onBoxChange(changes, () => drawLanes(release(choiceValues(fig))));
 }

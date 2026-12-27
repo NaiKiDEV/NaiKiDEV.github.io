@@ -1,18 +1,25 @@
-import type { Preset } from "../kit/types";
+import type { Preset } from "../kit/types.ts";
 
-export type View = "values" | "manifest";
+export const VIEWS = ["values", "manifest", "indent", "revisions"] as const;
+export type View = (typeof VIEWS)[number];
+
+export type FileId = "values.yaml" | "values-staging.yaml" | "values-production.yaml" | "deployment.yaml" | "_helpers.tpl";
+export type Files = Readonly<Record<FileId, string>>;
+
+export interface Past {
+  readonly command: string;
+  readonly changes?: Partial<Files>;
+}
 
 export interface HelmPreset extends Preset {
-  readonly files: {
-    readonly "values.yaml": string;
-    readonly "values-staging.yaml": string;
-    readonly "values-production.yaml": string;
-    readonly "deployment.yaml": string;
-    readonly "_helpers.tpl": string;
-  };
+  readonly files: Files;
   readonly command: string;
   readonly view: View;
-  readonly tab: string;
+  readonly tab: FileId;
+  readonly before?: { readonly command?: string; readonly changes?: Partial<Files> };
+  readonly play?: "write" | "helpers" | "chart";
+  readonly past?: readonly Past[];
+  readonly ran?: boolean;
 }
 
 export const VALUES = `replicaCount: 1
@@ -142,8 +149,31 @@ export const CMD_STAGING_TAG = "helm template api ./api -n shop -f values-stagin
 export const CMD_SET = "helm template api ./api -n shop --set database.host=postgres.dev.internal --set 'env[1].value=debug'";
 export const CMD_PRODUCTION = "helm upgrade --install api ./api -n shop -f values-production.yaml --set image.tag=1.4.3";
 export const CMD_DEFAULTS = "helm template api ./api -n shop";
+export const CMD_AUTOSCALING = "helm template api ./api -n shop -f values-production.yaml --set autoscaling.enabled=true";
+export const CMD_PRODUCTION_TEMPLATE = "helm template api ./api -n shop -f values-production.yaml";
+export const CMD_ROLLBACK = "helm rollback api 4 -n shop";
 
-const FILES: HelmPreset["files"] = {
+const SMALL_PRODUCTION = PRODUCTION.replace("replicaCount: 3", "replicaCount: 2").replace("memory: 512Mi", "memory: 384Mi");
+
+function upgrade(tag: string, flags = ""): string {
+  return `helm upgrade api ./api -n shop -f values-production.yaml --set image.tag=${tag}${flags}`;
+}
+
+export const PAST: readonly Past[] = [{ command: "helm install api ./api -n shop -f values-production.yaml" }];
+
+export const PAST_BEFORE_UPGRADE: readonly Past[] = [
+  { command: upgrade("1.4.0", " --install"), changes: { "values-production.yaml": SMALL_PRODUCTION } },
+  { command: upgrade("1.4.1"), changes: { "values-production.yaml": SMALL_PRODUCTION } },
+  { command: upgrade("1.4.2") },
+];
+
+export const PAST_BEFORE_ROLLBACK: readonly Past[] = [
+  ...PAST_BEFORE_UPGRADE,
+  { command: upgrade("1.4.3") },
+  { command: upgrade("1.5.0", " --wait") },
+];
+
+export const FILES: Files = {
   "values.yaml": VALUES,
   "values-staging.yaml": STAGING,
   "values-production.yaml": PRODUCTION,
@@ -151,6 +181,10 @@ const FILES: HelmPreset["files"] = {
   "_helpers.tpl": HELPERS,
 };
 
-export function preset(command: string, view: View, tab: keyof HelmPreset["files"], changes: Partial<HelmPreset["files"]> = {}): HelmPreset {
-  return { files: { ...FILES, ...changes }, command, view, tab };
+type Extras = Pick<HelmPreset, "before" | "play" | "past" | "ran"> & { readonly changes?: Partial<Files> };
+
+export function preset(command: string, view: View, tab: FileId, { changes, ...rest }: Extras = {}): HelmPreset {
+  return { files: { ...FILES, ...changes }, command, view, tab, ...rest };
 }
+
+export const ROLLBACK = preset(CMD_ROLLBACK, "revisions", "values-production.yaml", { past: PAST_BEFORE_ROLLBACK, ran: true });

@@ -8,7 +8,7 @@ import CopyButton from "../../components/CopyButton.astro";
 import Drawing from "./Drawing.astro";
 import Prose from "./Prose.astro";
 import { url } from "../../lib/url";
-import type { Blueprint } from "./types";
+import type { Blueprint } from "./types.ts";
 import "./blueprint.css";
 
 interface Props {
@@ -146,12 +146,27 @@ const data = JSON.stringify({
           <div class="bp-runs" role="group" aria-label="Send">
             {
               bp.scenarios.map((s) => (
-                <button type="button" class="bp-run" data-run={s.id} data-tone={s.tone}>
+                <button type="button" class="bp-run" data-run={s.id} data-tone={s.tone} aria-pressed="false">
                   {s.label}
                 </button>
               ))
             }
           </div>
+          {
+            bp.scenarios.length > 0 && (
+              <div class="bp-transport">
+                <button type="button" class="bp-act" data-play disabled>Play</button>
+                <button type="button" class="bp-act" data-step disabled>Step</button>
+              </div>
+            )
+          }
+          {
+            bp.scenarios.length > 0 && (
+              <div class="bp-strip" role="slider" tabindex="0" aria-label="Run" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" data-strip-slider>
+                <svg class="bp-strip-svg" data-strip aria-hidden="true" />
+              </div>
+            )
+          }
         </div>
       </aside>
     </div>

@@ -279,6 +279,10 @@ html.article-root {
   height: 100%;
 }
 
+.stage-frame.is-low {
+  --slot-a: calc(40% - var(--slot-gap));
+}
+
 .stage .win.is-primary {
   box-shadow:
     0 0 0 1px rgb(255 178 62 / 0.4),
@@ -291,6 +295,29 @@ html.article-root {
   align-items: center;
   justify-content: flex-end;
   padding: 0 0.15rem;
+}
+
+.stage-views {
+  display: none;
+}
+
+.stage-view {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: none;
+  color: var(--text-soft);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    color 160ms ease,
+    border-color 160ms ease;
+}
+
+.stage-view[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .stage-replay {
@@ -414,7 +441,24 @@ html.article-root {
   }
 
   .stage {
-    --stage-bar: 1.6rem;
+    --stage-bar: 2.4rem;
+  }
+
+  .stage-bar {
+    gap: 0.75rem;
+    align-items: stretch;
+    justify-content: space-between;
+    padding-top: 0.35rem;
+  }
+
+  .stage-views {
+    display: flex;
+    gap: 0.9rem;
+  }
+
+  .stage-replay {
+    flex: none;
+    font-size: 0.8125rem;
   }
 
   .rail {

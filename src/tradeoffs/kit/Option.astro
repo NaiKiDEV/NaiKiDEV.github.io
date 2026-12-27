@@ -19,5 +19,8 @@ const { id, name, file, code } = Astro.props;
     </h2>
     <slot />
   </div>
-  <Source code={code} file={file} />
+  <div class="tk-side">
+    <slot name="drawing" />
+    <Source code={code} file={file} />
+  </div>
 </section>

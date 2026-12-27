@@ -10,15 +10,17 @@ interface AxisProps {
   readonly marks: readonly Mark[];
 }
 
-const EVENTS = new Set(["focus", "blur", "online", "offline"]);
+const CAUSES = ["focus", "online"];
+const LOSSES = ["blur", "offline"];
 
 export function Axis({ t0, now, start, length, grid, marks }: AxisProps) {
   const nowP = pct(now, start, length) ?? 100;
   const ticks = grid
     .map((t) => ({ t, p: pct(t, start, length) }))
     .filter((g): g is { t: number; p: number } => g.p !== null && nowP - g.p >= 9);
+  const latest = [...marks].reverse();
   const events = spaced(
-    marks.filter((m) => EVENTS.has(m.kind)).flatMap((m) => {
+    [...latest.filter((m) => CAUSES.includes(m.kind)), ...latest.filter((m) => LOSSES.includes(m.kind))].flatMap((m) => {
       const p = pct(m.t, start, length);
       return p === null ? [] : [{ mark: m, p }];
     }),
@@ -26,7 +28,7 @@ export function Axis({ t0, now, start, length, grid, marks }: AxisProps) {
     9,
   );
   return (
-    <svg className="tq-axis" width="100%" height={30} aria-hidden="true">
+    <svg className="tq-axis" width="100%" height={30} aria-hidden="true" data-floating>
       {ticks.map(({ t, p }) => (
         <text key={t} className="tq-tick" x={`${p}%`} y={10} textAnchor={anchor(p)}>
           {Math.round((t - t0) / 1000)} s

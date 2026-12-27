@@ -2,7 +2,7 @@ export type Policy = "conformist" | "acl" | "ohs";
 export type SeatState = "free" | "sold" | "taken" | "blocked";
 export type Channel = "COUNTER" | "PHONE" | "WEB";
 
-export const SHOW = "performance 12";
+const SHOW = "performance 12";
 export const PRICE = "45.00";
 const LEGACY_PRICE = "45,00";
 const SEEDED = ["A1", "A2", "A3", "A4"];
@@ -11,7 +11,8 @@ const PREFER = {
   online: ["C4", "C5", "C6", "C7", "C8"],
   hold: ["C3", "D1", "D2", "D3"],
 } as const;
-const SEATS: readonly string[] = [...PREFER.counter, ...PREFER.online, ...PREFER.hold];
+export const PER_ROW = 12;
+export const SEATS: readonly string[] = ["A", "B", "C", "D"].flatMap((row) => Array.from({ length: PER_ROW }, (_, i) => `${row}${i + 1}`));
 
 export type Pick = keyof typeof PREFER;
 
@@ -52,6 +53,10 @@ export class CounterSystem {
     return this.changes;
   }
 
+  get upgraded(): boolean {
+    return this.holds || this.paid !== "PAID";
+  }
+
   statuses(): string[] {
     return [this.paid, "CANC", ...(this.holds ? ["HELD"] : [])];
   }
@@ -85,17 +90,9 @@ export class CounterSystem {
     return { ok: true, booking: this.add(input) };
   }
 
-  rename(): boolean {
-    if (this.paid === "SETTLED") return false;
+  rename(): void {
     this.paid = "SETTLED";
     for (const b of this.bookings) if (b.status === "PAID") b.status = "SETTLED";
-    return true;
-  }
-
-  addHolds(): boolean {
-    if (this.holds) return false;
-    this.holds = true;
-    return true;
   }
 
   private add(input: NewBooking): Booking {
@@ -143,8 +140,27 @@ type SeatMeaning = "sold" | "released";
 
 export type Inbound = { ok: true; sale: CounterSale; meaning: SeatMeaning } | { ok: false; reason: string };
 
+export interface Crossing {
+  readonly booking: NewBooking;
+  readonly out: boolean;
+  readonly inbound?: Inbound;
+  readonly published?: readonly Published[];
+  readonly order?: number;
+}
+
+export interface Question {
+  readonly ref: string;
+  readonly status: string;
+  readonly admit: boolean;
+}
+
 export class World {
+  readonly policy: Policy;
   readonly counter = new CounterSystem();
+  crossing: Crossing | null = null;
+  question: Question | null = null;
+  focus = "";
+  readonly sent = new Set<Published["type"]>();
   cursor: number;
   readonly copies: Booking[] = [];
   readonly orders = new Map<string, Order>();
@@ -158,7 +174,8 @@ export class World {
   readonly host: Record<string, readonly Published["type"][]> = { PAID: ["SeatTaken", "TicketPaid"], CANC: ["SeatReleased"] };
   private nextOrder = 1041;
 
-  constructor(readonly policy: Policy) {
+  constructor(policy: Policy) {
+    this.policy = policy;
     this.cursor = this.counter.head;
     for (const seat of SEEDED) this.counter.sell(seat);
     for (const b of this.counter.since(this.cursor)) {
@@ -169,6 +186,19 @@ export class World {
       } else for (const event of this.hostTranslate(b) ?? []) this.receive(event);
     }
     this.cursor = this.counter.head;
+    this.sent.clear();
+  }
+
+  double(seat: string): boolean {
+    const booked = this.copies.find((b) => b.channel === "WEB" && b.seat === legacySeat(seat))?.ref ?? (this.orders.has(seat) ? `WEB-${this.orders.get(seat)!.id}` : undefined);
+    const occupant = this.counter.occupant(legacySeat(seat));
+    return booked !== undefined && occupant !== undefined && occupant.ref !== booked;
+  }
+
+  wrong(seat: string): boolean {
+    const occupant = this.counter.occupant(legacySeat(seat));
+    if (!occupant || occupant.change > this.cursor) return false;
+    return this.state(seat) === "free" || this.double(seat);
   }
 
   state(seat: string): SeatState {
@@ -182,7 +212,7 @@ export class World {
 
   pick(kind: Pick): string | null {
     const free = (s: string): boolean => !this.counter.occupant(legacySeat(s)) && this.state(s) === "free";
-    return PREFER[kind].find(free) ?? SEATS.find(free) ?? null;
+    return PREFER[kind].find(free) ?? null;
   }
 
   copy(b: Booking): void {
@@ -197,8 +227,9 @@ export class World {
 
   translate(b: Booking): Inbound {
     const meaning = this.translations[b.status];
-    if (!meaning) return { ok: false, reason: `unknown status ${b.status}` };
-    return { ok: true, meaning, sale: { ref: b.ref, seat: seatFrom(b.seat), price: `${b.price.replace(",", ".")} EUR` } };
+    const inbound: Inbound = meaning ? { ok: true, meaning, sale: { ref: b.ref, seat: seatFrom(b.seat), price: `${b.price.replace(",", ".")} EUR` } } : { ok: false, reason: `unknown status ${b.status}` };
+    this.crossing = { booking: b, out: false, inbound };
+    return inbound;
   }
 
   accept(r: Extract<Inbound, { ok: true }>): void {
@@ -221,10 +252,13 @@ export class World {
     const types = this.host[b.status];
     if (!types) return null;
     const seat = seatFrom(b.seat);
-    return types.map((type) => (type === "TicketPaid" ? { type, seat, barcode: b.ref } : { type, seat }));
+    const published = types.map((type): Published => (type === "TicketPaid" ? { type, seat, barcode: b.ref } : { type, seat }));
+    this.crossing = { booking: b, out: false, published };
+    return published;
   }
 
   receive(event: Published): void {
+    this.sent.add(event.type);
     if (event.type === "SeatTaken") this.taken.add(event.seat);
     else if (event.type === "SeatReleased") this.taken.delete(event.seat);
     else this.tickets.set(event.barcode, event.seat);
@@ -254,44 +288,32 @@ export class World {
 
   outbound(order: Order): NewBooking {
     const status = Object.keys(this.translations).find((k) => this.translations[k] === "sold") ?? "PAID";
-    return { seat: legacySeat(order.seat), ref: `WEB-${order.id}`, status, price: LEGACY_PRICE, channel: "WEB" };
+    const booking: NewBooking = { seat: legacySeat(order.seat), ref: `WEB-${order.id}`, status, price: LEGACY_PRICE, channel: "WEB" };
+    this.crossing = { booking, out: true, order: order.id };
+    return booking;
   }
 
   hostOutbound(order: Order): NewBooking {
-    return { seat: legacySeat(order.seat), ref: `WEB-${order.id}`, status: this.counter.paid, price: LEGACY_PRICE, channel: "WEB" };
+    const booking: NewBooking = { seat: legacySeat(order.seat), ref: `WEB-${order.id}`, status: this.counter.paid, price: LEGACY_PRICE, channel: "WEB" };
+    this.crossing = { booking, out: true, order: order.id };
+    return booking;
   }
 
-  rename(): boolean {
-    const first = this.counter.rename();
-    if (first && this.policy === "ohs") this.host.SETTLED = this.host.PAID ?? [];
-    return first;
+  rename(): void {
+    this.counter.rename();
+    if (this.policy === "ohs") this.host.SETTLED = this.host.PAID ?? [];
   }
 
-  addHolds(): boolean {
-    const first = this.counter.addHolds();
-    if (first && this.policy === "ohs") this.host.HELD = ["SeatTaken"];
-    return first;
+  addHolds(): void {
+    this.counter.holds = true;
+    if (this.policy === "ohs") this.host.HELD = ["SeatTaken"];
   }
 
   admits(barcode: string): { admit: boolean; status: string } {
-    if (this.policy === "conformist") {
-      const status = this.counter.find(barcode)?.status ?? "not found";
-      return { admit: status === "PAID", status };
-    }
-    return { admit: this.tickets.has(barcode), status: "" };
-  }
-
-  marks(): Record<string, string> {
-    const all = [...SEEDED, ...SEATS];
-    const count = (state: SeatState): number => all.filter((s) => this.state(s) === state).length;
-    if (this.policy === "conformist") return { sales: `${count("sold")} sold` };
-    const sold = count("sold");
-    const sales =
-      this.policy === "acl"
-        ? this.blocked.size > 0
-          ? `${sold} sold, ${this.blocked.size} blocked`
-          : `${sold} sold`
-        : `${sold + count("taken")} taken`;
-    return { sales, entry: `${this.tickets.size} tickets` };
+    if (this.policy !== "conformist") return { admit: this.tickets.has(barcode), status: "" };
+    const status = this.counter.find(barcode)?.status ?? "not found";
+    const admit = status === "PAID";
+    this.question = { ref: barcode, status, admit };
+    return { admit, status };
   }
 }

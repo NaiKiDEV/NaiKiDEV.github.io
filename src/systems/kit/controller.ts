@@ -3,26 +3,28 @@ import type { ScreenInsets } from "../../scene/types";
 import { createFlatView } from "./flat";
 import { formatPeople } from "./format";
 import { createReadouts } from "./readouts";
-import { createSim, type Sim } from "./sim";
-import type { Stage, SystemDef } from "./types";
+import type { Sim } from "./sim";
+import type { Drawing, Stage, SystemDef } from "./types";
 import type { View } from "./view";
+import { createWarmer, type VariantName } from "./warm";
 
 const AUTO_AFTER = 6;
-const WARM = 12;
-const WARM_STEP = 0.25;
 const READ_EVERY = 0.25;
+const DESCRIBE_EVERY = 4;
 const MAX_DT = 1 / 15;
 const NARROW = 820;
 const GAP = 16;
-
-type Variant = "before" | "after";
+const HAND_OVER = { built: 0.95, changed: 0.3, still: 0 };
+const SETTLED = 3;
+const WARM_MS = { waiting: 9, ahead: 2.5 };
 
 interface Dom {
+  stage: HTMLElement;
   canvas: HTMLCanvasElement;
   flat: SVGSVGElement;
   lede: HTMLElement;
   dock: HTMLElement;
-  scale: HTMLElement;
+  legend: HTMLElement;
   range: HTMLInputElement;
   live: HTMLElement;
   header: HTMLElement | null;
@@ -39,11 +41,12 @@ function must<T extends Element>(root: ParentNode, selector: string): T {
 
 function readDom(root: HTMLElement): Dom {
   return {
+    stage: must<HTMLElement>(root, "[data-view]"),
     canvas: must<HTMLCanvasElement>(root, "[data-canvas]"),
     flat: must<SVGSVGElement>(root, "[data-flat]"),
     lede: must<HTMLElement>(root, "[data-lede]"),
     dock: must<HTMLElement>(root, "[data-dock]"),
-    scale: must<HTMLElement>(root, "[data-scale]"),
+    legend: must<HTMLElement>(root, "[data-legend]"),
     range: must<HTMLInputElement>(root, "[data-range]"),
     live: must<HTMLElement>(root, "[data-live]"),
     header: root.querySelector<HTMLElement>("[data-site]"),
@@ -53,33 +56,32 @@ function readDom(root: HTMLElement): Dom {
   };
 }
 
-function measureInsets(root: HTMLElement, dom: Dom): ScreenInsets {
-  const host = root.getBoundingClientRect();
+function measureInsets(dom: Dom): ScreenInsets {
+  if (window.innerWidth <= NARROW) return { left: GAP / 2, right: GAP / 2, top: GAP / 2, bottom: GAP / 2 };
+  const host = dom.stage.getBoundingClientRect();
   const lede = dom.lede.getBoundingClientRect();
   const dock = dom.dock.getBoundingClientRect();
-  const scale = dom.scale.getBoundingClientRect();
+  const legend = dom.legend.getBoundingClientRect();
   const header = dom.header?.getBoundingClientRect().bottom ?? 0;
-  if (host.width <= NARROW) {
-    return { left: GAP / 2, right: GAP / 2, top: lede.bottom - host.top + GAP / 2, bottom: host.bottom - dock.top + GAP / 2 };
-  }
+  const across = dock.left > lede.right;
   return {
-    left: Math.max(lede.right, dock.right) - host.left + GAP * 2,
-    right: GAP * 2,
-    top: header - host.top + GAP,
-    bottom: host.bottom - scale.top + GAP,
+    left: (across ? lede.right : Math.max(lede.right, dock.right)) - host.left + GAP * 2,
+    right: across ? host.right - dock.left + GAP * 1.5 : GAP * 1.75,
+    top: header - host.top + GAP * 0.75,
+    bottom: host.bottom - legend.top + GAP * 0.5,
   };
 }
 
-function createView<Setup>(root: HTMLElement, dom: Dom, def: SystemDef<Setup>, insets: () => ScreenInsets, build3d: (() => View) | null): View {
+async function createView(root: HTMLElement, dom: Dom, drawing: Drawing, insets: () => ScreenInsets, build3d: (() => Promise<View>) | null): Promise<View> {
   if (build3d) {
     try {
-      return build3d();
+      return await build3d();
     } catch (error: unknown) {
       console.error("The 3D drawing could not start; showing the flat plan instead.", error);
     }
   }
   root.classList.add("no-gl");
-  return createFlatView(dom.flat, dom.tags, insets);
+  return createFlatView({ svg: dom.flat, drawing, tags: dom.tags, insets });
 }
 
 export interface ViewHost {
@@ -99,26 +101,37 @@ const STEP_KEYS: Readonly<Record<string, number | "first" | "last">> = {
   End: "last",
 };
 
-export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, build3d: ((host: ViewHost) => View) | null): () => void {
+export async function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, build3d: ((host: ViewHost) => Promise<View>) | null, reducedMotion: boolean): Promise<() => void> {
   const dom = readDom(root);
-  const insets = (): ScreenInsets => measureInsets(root, dom);
-  const view = createView(root, dom, def, insets, build3d && canRunScene() ? () => build3d({ canvas: dom.canvas, tags: dom.tags, insets }) : null);
+  const insets = (): ScreenInsets => measureInsets(dom);
+  const view = await createView(root, dom, def.drawing, insets, build3d && canRunScene() ? () => build3d({ canvas: dom.canvas, tags: dom.tags, insets }) : null);
   const readouts = createReadouts(root, def, dom.tags);
-  let sim: Sim = createSim(def.model.seed, def.model.pools);
+  const warmer = createWarmer(def);
+  let sim: Sim | null = null;
+  let handOver = 0;
+  let rendered = 0;
 
-  function restart(setup: Setup, people: number): void {
-    sim = createSim(def.model.seed, def.model.pools);
-    sim.setSources(def.model.sources(setup, people));
-    for (let t = 0; t < WARM; t += WARM_STEP) {
-      sim.advance(WARM_STEP);
-      if (t > WARM - 2) readouts.update(sim.snapshot());
-    }
+  const state = { stage: 0, variant: "after" as VariantName, auto: 0 };
+  const stageAt = (i: number): Stage<Setup> => def.stages[Math.min(Math.max(i, 0), def.stages.length - 1)];
+  const setupOf = (stage: Stage<Setup>, variant: VariantName): Setup => (variant === "before" && stage.before ? stage.before.setup : stage.after.setup);
+
+  function attach(): void {
+    const warmed = warmer.take(state.stage, state.variant);
+    sim = warmed.sim;
+    warmer.want(state.stage, state.variant);
     view.attach(sim);
+    view.setHot(readouts.update(warmed.seen));
+    describe();
   }
 
-  const state = { stage: 0, variant: "after" as Variant, auto: 0, manual: false };
-  const stageAt = (i: number): Stage<Setup> => def.stages[Math.min(Math.max(i, 0), def.stages.length - 1)];
-  const setupOf = (stage: Stage<Setup>, variant: Variant): Setup => (variant === "before" && stage.before ? stage.before.setup : stage.after.setup);
+  function read(): void {
+    if (sim) view.setHot(readouts.update(sim.snapshot()));
+  }
+
+  function describe(): void {
+    const present = new Set(def.model.layout(setupOf(stageAt(state.stage), state.variant)).pieces);
+    dom.canvas.setAttribute("aria-label", readouts.describe(present));
+  }
 
   const stopAt = (dom.range.dataset.stopAt ?? "").split(",").map(Number);
   const nearest = (fraction: number): number =>
@@ -130,15 +143,22 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
     dom.range.value = String(Math.round(at * Number(dom.range.max)));
   }
 
-  function apply(fresh: readonly string[]): void {
+  function apply(added: readonly string[], stepped: boolean): void {
     const stage = stageAt(state.stage);
     const setup = setupOf(stage, state.variant);
     readouts.setSetup(setup, stage.people);
-    restart(setup, stage.people);
-    const layout = def.model.layout(setup);
-    const frame = new Set([...def.model.layout(stage.after.setup).pieces, ...(stage.before ? def.model.layout(stage.before.setup).pieces : [])]);
-    view.setLayout(layout, [...frame].sort(), fresh);
-    view.setHot(readouts.update(sim.snapshot()));
+    warmer.want(state.stage, state.variant);
+    if (sim) view.detach();
+    sim = null;
+    view.show({
+      step: state.stage,
+      layout: def.model.layout(setup),
+      variants: [stage.after, ...(stage.before ? [stage.before] : [])].map((v) => def.model.layout(v.setup)),
+      counts: def.model.counts(setup, stage.people),
+      added,
+    });
+    view.setHot(new Set());
+    handOver = reducedMotion || rendered === 0 ? HAND_OVER.still : added.length > 0 || stepped ? HAND_OVER.built : HAND_OVER.changed;
     dom.layers.forEach((layer, i) => {
       const on = i === state.stage;
       layer.classList.toggle("is-shown", on);
@@ -161,23 +181,22 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
     const stage = stageAt(next);
     state.variant = stage.before ? "before" : "after";
     state.auto = stage.before ? AUTO_AFTER : 0;
-    state.manual = false;
-    apply([]);
+    apply([], true);
     dom.live.textContent = `${stage.title}, ${formatPeople(stage.people)} people`;
   }
 
-  function choose(variant: Variant, byHand: boolean): void {
+  function choose(variant: VariantName, byHand: boolean): void {
     const stage = stageAt(state.stage);
     const before = stage.before;
     if (!before) return;
     const was = state.variant;
     state.variant = variant;
     if (byHand) {
-      state.manual = true;
       state.auto = 0;
+      dom.live.textContent = variant === "before" ? before.label : stage.after.label;
     }
     const added = variant === "after" && was === "before" ? def.model.layout(stage.after.setup).pieces.filter((p) => !def.model.layout(before.setup).pieces.includes(p)) : [];
-    apply(added);
+    apply(added, false);
   }
 
   const listeners = new AbortController();
@@ -203,63 +222,100 @@ export function startSystem<Setup>(root: HTMLElement, def: SystemDef<Setup>, bui
 
   let last = performance.now();
   let frame = 0;
-  let sinceRead = READ_EVERY;
+  let timer = 0;
+  let sinceRead = 0;
+  let sinceDescribed = 0;
   let running = false;
-  let rendered = 0;
+  let inView = true;
+
+  function next(): void {
+    if (!reducedMotion || !sim || rendered <= SETTLED) frame = requestAnimationFrame(tick);
+    else timer = window.setTimeout(() => (frame = requestAnimationFrame(tick)), READ_EVERY * 1000);
+  }
+
+  function run(dt: number, raw: number): void {
+    if (sim) {
+      sim.advance(dt);
+      sinceRead += dt;
+      sinceDescribed += dt;
+      warmer.work(WARM_MS.ahead);
+    } else {
+      handOver -= dt;
+      if (!warmer.ready(state.stage, state.variant)) warmer.work(WARM_MS.waiting);
+      else if (handOver <= 0) attach();
+    }
+    if (state.auto > 0) {
+      state.auto -= dt;
+      if (state.auto <= 0) {
+        state.auto = 0;
+        choose("after", false);
+      }
+    }
+    if (sinceRead >= READ_EVERY) {
+      sinceRead = 0;
+      read();
+    }
+    if (sinceDescribed >= DESCRIBE_EVERY) {
+      sinceDescribed = 0;
+      describe();
+    }
+    if (!sim && rendered === 0) return;
+    if (!view.ready()) return;
+    view.frame(dt, raw);
+    if (++rendered === SETTLED) root.classList.add("is-live");
+  }
 
   function tick(now: number): void {
-    frame = requestAnimationFrame(tick);
     const raw = (now - last) / 1000;
     last = now;
-    const dt = Math.min(raw, MAX_DT);
     try {
-      sim.advance(dt);
-      if (state.auto > 0) {
-        state.auto -= dt;
-        if (state.auto <= 0) {
-          state.auto = 0;
-          choose("after", false);
-        }
-      }
-      sinceRead += dt;
-      if (sinceRead >= READ_EVERY) {
-        sinceRead = 0;
-        view.setHot(readouts.update(sim.snapshot()));
-      }
-      view.frame(dt, raw);
-      if (++rendered === 2) root.classList.add("is-live");
+      run(Math.min(raw, reducedMotion ? READ_EVERY : MAX_DT), raw);
+      next();
     } catch (error: unknown) {
       console.error("The systems drawing stopped after a frame failed.", error);
-      cancelAnimationFrame(frame);
       running = false;
     }
   }
 
+  function halt(): void {
+    cancelAnimationFrame(frame);
+    window.clearTimeout(timer);
+  }
+
   function sync(): void {
-    const want = !document.hidden;
+    const want = !document.hidden && inView;
     if (want === running) return;
     running = want;
     if (want) {
       last = performance.now();
       frame = requestAnimationFrame(tick);
-    } else cancelAnimationFrame(frame);
+    } else halt();
   }
 
   document.addEventListener("visibilitychange", sync, { signal });
   const observer = new ResizeObserver(() => view.resize());
-  observer.observe(root);
+  observer.observe(dom.stage);
   observer.observe(dom.lede);
+  const sight = new IntersectionObserver((entries) => {
+    inView = entries.some((e) => e.isIntersecting);
+    sync();
+  });
+  sight.observe(dom.stage);
+  void document.fonts.ready.then(() => {
+    if (!signal.aborted) view.refit();
+  });
 
   state.stage = 0;
   state.variant = stageAt(0).before ? "before" : "after";
   view.resize();
-  apply([]);
+  apply([], true);
   sync();
 
   return () => {
     listeners.abort();
     observer.disconnect();
-    cancelAnimationFrame(frame);
+    sight.disconnect();
+    halt();
     view.dispose();
   };
 }

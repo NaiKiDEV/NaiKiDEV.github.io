@@ -20,6 +20,7 @@ export interface Piece {
   label: string;
   sub?: string;
   shape?: PieceShape;
+  sheet?: boolean;
 }
 
 export interface Region {
@@ -34,6 +35,16 @@ export interface RegionPlace extends Box {
   quiet?: boolean;
 }
 
+export type Side = "top" | "right" | "bottom" | "left";
+
+export interface Route {
+  out: Side;
+  in: Side;
+  outAt?: number;
+  inAt?: number;
+  mid?: number;
+}
+
 export interface Arrow {
   id: string;
   from: string;
@@ -41,6 +52,7 @@ export interface Arrow {
   kind: ArrowKind;
   label?: string;
   bend?: number;
+  route?: Route;
 }
 
 export interface Variant {
@@ -52,6 +64,7 @@ export interface Variant {
   labels?: Readonly<Record<string, string>>;
   subs?: Readonly<Record<string, string>>;
   arrowLabels?: Readonly<Record<string, string>>;
+  routes?: Readonly<Record<string, Route>>;
 }
 
 export interface Snippet {
@@ -74,6 +87,7 @@ export interface ScenarioMeta {
   id: string;
   label: string;
   tone: Tone;
+  variants?: readonly string[];
 }
 
 export interface CompareRow {
@@ -102,17 +116,84 @@ export interface Blueprint extends BlueprintMeta {
   related?: readonly { label: string; href: string }[];
 }
 
+export type CellTone = Tone | "muted" | "strong";
+
+export interface Row {
+  key: string;
+  cells: readonly string[];
+  tone?: CellTone;
+  struck?: boolean;
+  open?: boolean;
+}
+
+export interface Column {
+  w: number;
+  label?: string;
+  end?: boolean;
+}
+
+export interface RowsPart {
+  kind: "rows";
+  id: string;
+  title?: string;
+  count?: string;
+  columns: readonly Column[];
+  rows: readonly Row[];
+  max?: number;
+  keep?: "first" | "last";
+}
+
+export type CellFill = "empty" | "half" | "full" | "cross" | "dash";
+
+export interface Cell {
+  key: string;
+  fill?: CellFill;
+  tone?: CellTone;
+  text?: string;
+}
+
+export interface CellsPart {
+  kind: "cells";
+  id: string;
+  title?: string;
+  count?: string;
+  cells: readonly Cell[];
+  size: { w: number; h: number };
+  gap?: number;
+  per?: number;
+}
+
+export interface LinePart {
+  kind: "line";
+  id: string;
+  text: string;
+  value?: string;
+  tone?: CellTone;
+}
+
+export interface DrawPart {
+  kind: "draw";
+  id: string;
+  h: number;
+  state: unknown;
+  draw: (host: SVGGElement, w: number, h: number, before: unknown) => void;
+}
+
+export type Part = RowsPart | CellsPart | LinePart | DrawPart;
+
+export type View = Readonly<Record<string, readonly Part[]>>;
+
 export interface HopOptions {
   back?: boolean;
   tone?: Tone;
   ms?: number;
+  carry?: string;
 }
 
 export interface RunContext {
   readonly variant: string;
   readonly signal: AbortSignal;
   hop(arrow: string, label: string, options?: HopOptions): Promise<void>;
-  note(text: string, tone?: Tone): void;
   mark(piece: string, text: string, tone?: Tone): void;
   wait(ms: number): Promise<void>;
 }
@@ -123,4 +204,5 @@ export interface BlueprintRuntime {
   scenarios: Readonly<Record<string, Runner>>;
   reset?: () => void;
   marks?: (variant: string) => Readonly<Record<string, string>>;
+  view?: (variant: string) => View;
 }

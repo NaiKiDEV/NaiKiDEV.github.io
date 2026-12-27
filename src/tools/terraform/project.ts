@@ -1,17 +1,28 @@
 import type { Preset } from "../kit/types";
-import { apply, emptyState, type RealObject, type State, type World } from "./model";
-import { RESOURCES } from "./provider";
+import { apply, emptyState, type RealObject, type State, type World } from "./model.ts";
+import { RESOURCES } from "./provider.ts";
 
-export interface Outside {
+interface Outside {
   readonly address: string;
   readonly kind: "edit" | "delete";
 }
+
+export interface Neighbour {
+  readonly name: string;
+  readonly text: string;
+}
+
+type Play = "outside" | "lock" | "open" | "saved";
 
 export interface TerraformPreset extends Preset {
   readonly files: { readonly "main.tf": string };
   readonly before?: string;
   readonly outside?: readonly Outside[];
   readonly unmanaged?: readonly RealObject[];
+  readonly name?: string;
+  readonly beside?: Neighbour;
+  readonly ownNetwork?: boolean;
+  readonly play?: Play;
 }
 
 export const VPC: RealObject = {
@@ -169,11 +180,78 @@ removed {
 }
 `;
 
+const SHARED = `
+resource "aws_s3_bucket" "exports" {
+  bucket_prefix = "api-exports-"
+}
+`;
+
+const REPORTS = `
+resource "aws_db_instance" "reports" {
+  identifier        = "reports"
+  engine            = "postgres"
+  engine_version    = "17"
+  instance_class    = "db.t4g.micro"
+  allocated_storage = 20
+  username          = "reports"
+  password          = "kTq7-vR2m-Zx9w"
+}
+`;
+
+const NETWORK = `resource "aws_vpc" "main" {
+  cidr_block = "10.20.0.0/16"
+
+  tags = {
+    Name = "main"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "flow_logs" {
+  name              = "/vpc/main"
+  retention_in_days = 90
+}
+`;
+
+function environment(name: string, version: string): string {
+  return `provider "aws" {
+  region = "eu-central-1"
+}
+
+resource "aws_db_parameter_group" "api" {
+  name_prefix = "api-${name}-"
+  family      = "postgres${version}"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_db_instance" "api" {
+  identifier                  = "api-${name}"
+  engine                      = "postgres"
+  engine_version              = "${version}"
+  instance_class              = "db.t4g.micro"
+  allocated_storage           = 20
+  username                    = "api"
+  manage_master_user_password = true
+  parameter_group_name        = aws_db_parameter_group.api.name
+}
+
+resource "aws_s3_bucket" "uploads" {
+  bucket = "api-uploads-${name}"
+}
+
+output "database_address" {
+  value = aws_db_instance.api.address
+}
+`;
+}
+
 const at = (text: string): TerraformPreset["files"] => ({ "main.tf": text });
 
 export const PRESETS = {
   base: { files: at(BASE) },
-  drift: { files: at(BASE), outside: [{ address: "aws_db_instance.api", kind: "edit" }, { address: "aws_s3_bucket.uploads", kind: "edit" }] },
+  drift: { files: at(BASE), play: "outside", outside: [{ address: "aws_db_instance.api", kind: "edit" }, { address: "aws_s3_bucket.uploads", kind: "edit" }] },
   changes: { files: at(main({ storage: 50, logs: "", extra: EXPORTS })) },
   replace: { files: at(main({ description: "Postgres access for the api service" })) },
   order: { files: at(main({ version: "18" })) },
@@ -181,6 +259,11 @@ export const PRESETS = {
   prevent: { files: at(main({ bucket: "api-uploads-production" })) },
   moved: { files: at(main({ logs: MOVED })) },
   import: { files: at(main({ logs: "", extra: IMPORT })), unmanaged: [ASSETS] },
+  lock: { files: at(main({ extra: SHARED })), play: "lock" },
+  split: { files: at(main({ storage: 50 })), before: BASE, name: "services/api", beside: { name: "platform/network", text: NETWORK }, ownNetwork: true },
+  environments: { files: at(environment("production", "18")), before: environment("production", "17"), name: "environments/production", beside: { name: "environments/staging", text: environment("staging", "18") }, ownNetwork: true },
+  saved: { files: at(main({ storage: 50, extra: EXPORTS })), play: "saved" },
+  secrets: { files: at(main({ extra: REPORTS })), before: main({ extra: REPORTS }) },
 } satisfies Record<string, TerraformPreset>;
 
 export function editObject(world: World, state: State, address: string): World {
@@ -193,18 +276,36 @@ export function editObject(world: World, state: State, address: string): World {
   };
 }
 
-export function seed(preset: TerraformPreset): { state: State; world: World } {
+interface Seeded {
+  readonly state: State;
+  readonly world: World;
+  readonly matched: World;
+  readonly beside: State | null;
+  readonly gone: readonly RealObject[];
+}
+
+export function seed(preset: TerraformPreset): Seeded {
   const before = preset.before ?? BASE;
-  let world: World = { objects: [VPC, ...(preset.unmanaged ?? [])], generation: 0 };
+  let world: World = { objects: [...(preset.ownNetwork ? [] : [VPC]), ...(preset.unmanaged ?? [])], generation: 0 };
+  let beside: State | null = null;
+  if (preset.beside) {
+    const other = apply({ text: preset.beside.text, state: emptyState(), world });
+    beside = other ? other.state : emptyState();
+    world = other ? other.world : world;
+  }
   const done = apply({ text: before, state: emptyState(), world });
   const state = done ? done.state : emptyState();
   world = done ? done.world : world;
+  const matched = world;
+  const gone: RealObject[] = [];
   for (const ev of preset.outside ?? []) {
     if (ev.kind === "edit") world = editObject(world, state, ev.address);
     else {
       const obj = state.resources.find((o) => o.address === ev.address);
-      if (obj) world = { ...world, objects: world.objects.filter((o) => !(o.type === obj.type && o.id === obj.id)) };
+      if (!obj) continue;
+      gone.push({ id: obj.id, type: obj.type, attrs: obj.attrs });
+      world = { ...world, objects: world.objects.filter((o) => !(o.type === obj.type && o.id === obj.id)) };
     }
   }
-  return { state, world };
+  return { state, world, matched, beside, gone };
 }

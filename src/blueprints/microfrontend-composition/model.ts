@@ -1,8 +1,7 @@
 export type PartId = "events" | "seats" | "checkout";
 export type VariantId = "build" | "server" | "client" | "iframe";
-export type Policy = "immutable" | "no-cache";
+type Policy = "immutable" | "no-cache";
 
-export const VARIANTS: readonly VariantId[] = ["build", "server", "client", "iframe"];
 export const PARTS: readonly PartId[] = ["events", "seats", "checkout"];
 export const NAMES: Readonly<Record<PartId, string>> = { events: "Events", seats: "Seats", checkout: "Checkout" };
 
@@ -38,7 +37,7 @@ export function satisfies(version: string, range: string): boolean {
   return parse(version)[0] === major && compare(version, floor) >= 0;
 }
 
-export function nextMinor(version: string): string {
+function nextMinor(version: string): string {
   const [a, b] = parse(version);
   return `${a}.${b + 1}.0`;
 }
@@ -49,7 +48,7 @@ export interface Route {
   readonly parts: readonly PartId[];
 }
 
-const ROUTES: readonly Route[] = [
+export const ROUTES: readonly Route[] = [
   { pattern: "/events/:id/seats", page: "seat page", parts: ["events", "seats"] },
   { pattern: "/events", page: "event list", parts: ["events"] },
   { pattern: "/checkout", page: "checkout", parts: ["checkout"] },
@@ -79,7 +78,7 @@ export interface Origin {
   get(path: string): File | undefined;
 }
 
-export class Cdn implements Origin {
+class Cdn implements Origin {
   readonly files = new Map<string, File>();
   blocked: string | null = null;
 
@@ -92,6 +91,10 @@ export class Cdn implements Origin {
   get(path: string): File | undefined {
     if (this.blocked && path.startsWith(this.blocked)) return undefined;
     return this.files.get(path);
+  }
+
+  list(policy: Policy): File[] {
+    return [...this.files.values()].filter((f) => f.policy === policy).sort((a, b) => (a.path < b.path ? -1 : 1));
   }
 }
 
@@ -126,7 +129,7 @@ export class Manifest implements Origin {
 
 export type Outcome = "cached" | "not-modified" | "fetched" | "missing";
 
-export class HttpCache {
+class HttpCache {
   private readonly entries = new Map<string, { etag: string; policy: Policy; body: string }>();
 
   lookup(path: string): string | null {
@@ -141,22 +144,6 @@ export class HttpCache {
     if (held && held.etag === file.etag) return { outcome: "not-modified", body: held.body };
     this.entries.set(path, { etag: file.etag, policy: file.policy, body: file.body });
     return { outcome: "fetched", body: file.body };
-  }
-}
-
-export class Tally {
-  private readonly counts: Record<Outcome, number> = { fetched: 0, "not-modified": 0, cached: 0, missing: 0 };
-
-  add(outcome: Outcome): void {
-    this.counts[outcome] += 1;
-  }
-
-  text(): string {
-    const words: Record<Outcome, string> = { fetched: "fetched", "not-modified": "not modified", cached: "from cache", missing: "failed" };
-    return (Object.keys(words) as Outcome[])
-      .filter((k) => this.counts[k] > 0)
-      .map((k) => `${this.counts[k]} ${words[k]}`)
-      .join(", ");
   }
 }
 
@@ -182,9 +169,10 @@ export interface Bundle {
   readonly parts: Readonly<Record<PartId, string>>;
 }
 
-export class ShellBuild {
+class ShellBuild {
   readonly ranges: Readonly<Record<PartId, string>> = { events: "^1.8.0", seats: "^2.3.0", checkout: "^3.1.0" };
   readonly bundles: Bundle[] = [];
+  installed: Bundle | null = null;
   live = -1;
 
   build(registry: Registry): Bundle {
@@ -205,10 +193,7 @@ export class ShellBuild {
     cdn.put(`/app.${bundle.hash}.js`, JSON.stringify(bundle.parts), "immutable");
     cdn.put("/index.html", bundle.hash, "no-cache");
     this.live = this.bundles.indexOf(bundle);
-  }
-
-  byHash(h: string): Bundle | undefined {
-    return this.bundles.find((b) => b.hash === h);
+    this.installed ??= bundle;
   }
 }
 
@@ -218,14 +203,39 @@ export function entryPath(variant: VariantId, part: PartId, version: string): st
   return `/${part}/${version}/${name}.${hash(`${variant}:${part}@${version}`)}.${ext}`;
 }
 
-export const SHELL_FILE = `/shell.${hash("shell@5.2.0")}.js`;
+const SHELL_FILE = `/shell.${hash("shell@5.2.0")}.js`;
+
+const HALL = ["ffsffsff", "sffsffsf", "fsffsffs", "ffsffsff", "sffsffsf"];
+
+export interface Screen {
+  readonly lines?: readonly string[];
+  readonly seats?: readonly string[];
+  readonly fields?: readonly string[];
+}
+
+export function render(part: PartId, version: string): Screen {
+  if (part === "events") return { lines: ["Night Trains", "21 March"] };
+  if (part === "checkout") return { fields: ["Name", "Card"] };
+  const aisle = compare(version, "2.4.0") >= 0;
+  return { seats: aisle ? HALL.map((row) => `${row.slice(0, 4)} ${row.slice(4)}`) : HALL };
+}
 
 export type Mounted = string | "fallback";
 
+interface Calls {
+  bootstrap: number;
+  mount: number;
+  unmount: number;
+}
+
 export class Tab {
   readonly mounted = new Map<PartId, Mounted>();
+  readonly loading = new Set<PartId>();
+  readonly calls = new Map<PartId, Calls>();
   manifest: Record<PartId, string> | null = null;
   bundle: Record<PartId, string> | null = null;
+  ready = false;
+
   path: string;
 
   constructor(path: string) {
@@ -235,6 +245,29 @@ export class Tab {
   get route(): Route {
     return match(this.path);
   }
+
+  count(part: PartId, call: keyof Calls): void {
+    const calls = this.calls.get(part) ?? { bootstrap: 0, mount: 0, unmount: 0 };
+    calls[call] += 1;
+    this.calls.set(part, calls);
+  }
+}
+
+interface Step {
+  readonly name: string;
+  done: boolean;
+}
+
+export interface Job {
+  readonly title: string;
+  readonly version: string;
+  readonly steps: readonly Step[];
+}
+
+interface Response {
+  readonly parts: readonly PartId[];
+  readonly html: Map<PartId, Mounted>;
+  sent: boolean;
 }
 
 export class World {
@@ -243,12 +276,13 @@ export class World {
   readonly registry = new Registry();
   readonly shell = new ShellBuild();
   readonly services: Record<PartId, Set<string>> = { events: new Set([FIRST.events]), seats: new Set([FIRST.seats]), checkout: new Set([FIRST.checkout]) };
-  readonly released: Record<PartId, string[]> = { events: [FIRST.events], seats: [FIRST.seats], checkout: [FIRST.checkout] };
-  cache = new HttpCache();
-  tab: Tab | null = null;
+  readonly cache = new HttpCache();
+  readonly tabs: Tab[] = [];
+  readonly outcomes = new Map<string, Outcome>();
+  readonly fresh = new Set<string>();
+  response: Response | null = null;
+  job: Job | null = null;
   down: PartId | null = null;
-  lastLoad = "";
-  releasing = "";
 
   constructor(readonly variant: VariantId) {
     if (variant === "build") {
@@ -262,26 +296,19 @@ export class World {
     for (const p of PARTS) this.upload(p, FIRST[p]);
   }
 
+  get tab(): Tab | null {
+    return this.tabs[this.tabs.length - 1] ?? null;
+  }
+
+  get release(): string {
+    return nextMinor(FIRST.seats);
+  }
+
   upload(part: PartId, version: string): File {
     return this.cdn.put(entryPath(this.variant, part, version), `${part}@${version}`, "immutable");
   }
 
-  newest(part: PartId): string {
-    return [...this.released[part]].sort(compare).at(-1)!;
-  }
-
-  marks(): Record<string, { text: string; tone?: "fail" | "ok" | "write" | "read" }> {
-    const out: Record<string, { text: string; tone?: "fail" | "ok" | "write" | "read" }> = {};
-    out.browser = { text: this.lastLoad, tone: "read" };
-    out.cdn = { text: `${this.cdn.files.size} files` };
-    out.pipeline = { text: this.releasing, tone: "write" };
-    if (this.variant === "build") out.registry = { text: `seats ${this.registry.latest("seats")}` };
-    else out.manifest = { text: `seats ${this.manifest.current.seats}` };
-    out.shell = { text: this.tab ? this.tab.route.page : "" };
-    for (const p of PARTS) {
-      const m = this.tab?.mounted.get(p);
-      out[p] = m === undefined ? { text: "" } : m === "fallback" ? { text: "fallback", tone: "fail" } : { text: m, tone: "ok" };
-    }
-    return out;
+  isFresh(part: PartId, version: string): boolean {
+    return this.fresh.has(`${part}@${version}`);
   }
 }
